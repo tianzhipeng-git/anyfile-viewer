@@ -33,6 +33,9 @@ export async function rasterizeSealDocument(bytes: Uint8Array, signal: AbortSign
     const page = await loadOfdPage(await loadOfdDocument(pkg), 0);
     const loaded = await assets.acquire(page);
     try {
+      if (!Number.isFinite(page.width) || !Number.isFinite(page.height) || page.width <= 0 || page.height <= 0) {
+        return null;
+      }
       const area = page.width * page.height;
       const scale = Math.min(OFD_LIMITS.sealPixelsPerMm, Math.sqrt(OFD_LIMITS.sealMaxPixels / area));
       const canvas = document.createElement("canvas");
@@ -86,6 +89,9 @@ export function createOfdView(fileName: string, locale: Locale, doc: OfdDocument
     const loaded = await assets.acquire(model);
     try {
       if (disposed || drawSignal.aborted) return undefined;
+      if (!Number.isFinite(model.width) || !Number.isFinite(model.height) || model.width <= 0 || model.height <= 0) {
+        return undefined;
+      }
       canvas.width = Math.max(1, Math.round(width));
       canvas.height = Math.max(1, Math.round(height));
       const ctx = canvas.getContext("2d");
@@ -171,6 +177,9 @@ export function createOfdView(fileName: string, locale: Locale, doc: OfdDocument
       throw new ViewerError("open-failed", "OFD viewer has been disposed.");
     }
 
+    if (!Number.isFinite(model.width) || !Number.isFinite(model.height) || model.width <= 0 || model.height <= 0) {
+      throw new ViewerError("invalid-file", "OFD page has invalid dimensions.");
+    }
     const maxDim = Math.round(options.maxDimension);
     const naturalWidth = Math.max(1, model.width * PX_PER_MM * 2);
     const naturalHeight = Math.max(1, model.height * PX_PER_MM * 2);

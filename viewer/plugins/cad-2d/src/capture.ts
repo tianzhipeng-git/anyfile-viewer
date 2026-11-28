@@ -8,6 +8,7 @@ import {
 import type { CadPoint, CadPrimitive, CadScene } from "./scene";
 
 const PADDING_RATIO = 0.05;
+const MAX_CAPTURE_PIXELS = 16 * 1024 * 1024;
 
 function inkColor(color: string): string {
   return color.toLowerCase() === "#ffffff" ? "#111111" : color;
@@ -101,10 +102,17 @@ export async function captureCadSceneImage(
   const paddedW = bounds.spanX * (1 + PADDING_RATIO * 2);
   const paddedH = bounds.spanY * (1 + PADDING_RATIO * 2);
 
-  const width =
+  let width =
     paddedW >= paddedH ? maxDim : Math.max(1, Math.round(maxDim * (paddedW / paddedH)));
-  const height =
+  let height =
     paddedH > paddedW ? maxDim : Math.max(1, Math.round(maxDim * (paddedH / paddedW)));
+  const pixels = width * height;
+  if (pixels > MAX_CAPTURE_PIXELS) {
+    const downscale = Math.sqrt(MAX_CAPTURE_PIXELS / pixels);
+    width = Math.max(1, Math.floor(width * downscale));
+    height = Math.max(1, Math.floor(height * downscale));
+  }
+  const effectiveMaxDim = Math.max(width, height);
 
   const scale = Math.min(width / paddedW, height / paddedH);
   const offsetX = (width - bounds.spanX * scale) / 2;
@@ -125,8 +133,8 @@ export async function captureCadSceneImage(
     ctx.fillRect(0, 0, width, height);
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
-    ctx.lineWidth = Math.max(1, Math.min(2, maxDim / 800));
-    const pointRadius = Math.max(1.5, maxDim / 400);
+    ctx.lineWidth = Math.max(1, Math.min(2, effectiveMaxDim / 800));
+    const pointRadius = Math.max(1.5, effectiveMaxDim / 400);
 
     for (const primitive of primitives) {
       const color = inkColor(primitive.color);
@@ -159,7 +167,9 @@ export async function captureCadSceneImage(
           pointRadius * 2,
         );
       } else {
-        const fontPx = Math.max(8, Math.min(72, primitive.height * scale));
+        const rawFontPx =
+          Number.isFinite(primitive.height) && primitive.height > 0 ? primitive.height * scale : 12;
+        const fontPx = Math.max(8, Math.min(72, rawFontPx));
         ctx.save();
         ctx.translate(toX(primitive.position.x), toY(primitive.position.y));
         if (primitive.rotation) ctx.rotate((-primitive.rotation * Math.PI) / 180);
