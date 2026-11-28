@@ -23,6 +23,7 @@ const MAX_OUTLINE_TITLES = 200;
 const MAX_TEXT_SAMPLED_PAGES = 200;
 
 let runtime: Promise<DjvuEngine> | undefined;
+let queue: Promise<unknown> = Promise.resolve();
 
 /** One djvulibre instance per worker; the engine holds one open document at a time. */
 function loadEngine(context: ExtractContext): Promise<DjvuEngine> {
@@ -53,22 +54,27 @@ function mapError(error: unknown): never {
   throw new AgentError("invalid-file", "The file is not a readable DjVu document.", { pluginId: PLUGIN_ID, cause: error });
 }
 
-/** djvulibre parses from its in-memory FS, so the whole file is read under the 128 MiB viewer cap. */
-async function withDocument<T>(context: ExtractContext, run: (engine: DjvuEngine, doc: DjvuOpenResult) => Promise<T>): Promise<T> {
-  if (context.signal.aborted) throw abortError();
-  if (context.source.size > DJVU_LIMITS.maxInputBytes) {
-    throw new AgentError("resource-limit", "The DjVu file exceeds the 128 MiB safety limit.", { pluginId: PLUGIN_ID });
-  }
-  const bytes = await context.source.read(0, context.source.size, context.signal);
-  const engine = await loadEngine(context);
-  if (context.signal.aborted) throw abortError();
-  try {
-    return await run(engine, engine.open(bytes));
-  } catch (error) {
-    return mapError(error);
-  } finally {
-    engine.close();
-  }
+/** djvulibre parses from its in-memory FS, so the whole file is read under the 128 MiB viewer cap; calls are serialized per worker. */
+function withDocument<T>(context: ExtractContext, run: (engine: DjvuEngine, doc: DjvuOpenResult) => Promise<T>): Promise<T> {
+  const task = async () => {
+    if (context.signal.aborted) throw abortError();
+    if (context.source.size > DJVU_LIMITS.maxInputBytes) {
+      throw new AgentError("resource-limit", "The DjVu file exceeds the 128 MiB safety limit.", { pluginId: PLUGIN_ID });
+    }
+    const bytes = await context.source.read(0, context.source.size, context.signal);
+    const engine = await loadEngine(context);
+    if (context.signal.aborted) throw abortError();
+    try {
+      return await run(engine, engine.open(bytes));
+    } catch (error) {
+      return mapError(error);
+    } finally {
+      engine.close();
+    }
+  };
+  const result = queue.then(task, task);
+  queue = result.catch(() => undefined);
+  return result;
 }
 
 /** Groups hidden-text words into lines (top to bottom, overlapping vertical centres), each read left to right. */

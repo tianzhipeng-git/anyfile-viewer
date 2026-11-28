@@ -21,7 +21,8 @@
       ],
       "implementationFiles": [
         "viewer/plugins/scientific-data/src/types.ts",
-        "viewer/plugins/scientific-data/src/hdf5.worker.ts"
+        "viewer/plugins/scientific-data/src/hdf5.worker.ts",
+        "viewer/plugins/scientific-data/src/hdf5-node.ts"
       ],
       "requiredMarkers": [
         "0.10.3",

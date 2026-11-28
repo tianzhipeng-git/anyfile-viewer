@@ -13,10 +13,10 @@ import {
   type TargetEntry,
 } from "@anyfile/viewer-protocol";
 
-import { IwaLimitError } from "./iwa";
-import { detectIworkLayout, iworkAppFromName, previewPath } from "./layout";
+import { IwaFormatError, IwaLimitError } from "./iwa";
+import { detectIworkLayout, iworkAppFromName, previewPath, type IworkLayout } from "./layout";
 import { buildIworkModel } from "./load";
-import type { IworkModel, IworkSection } from "./model";
+import type { IworkApp, IworkModel, IworkSection } from "./model";
 import { IworkPackage, PackageEncryptedError, PackageLimitError } from "./package";
 
 const PLUGIN_ID = "iwork";
@@ -38,17 +38,54 @@ function mapError(error: unknown): never {
   throw new AgentError("invalid-file", "The file is not a readable Pages or Keynote document.", { pluginId: PLUGIN_ID, cause: error });
 }
 
+async function isZipHeader(context: ExtractContext): Promise<boolean> {
+  const head = await context.source.read(0, 4, context.signal);
+  return head.length >= 4 && head[0] === 0x50 && head[1] === 0x4b && head[2] === 0x03 && head[3] === 0x04;
+}
+
+async function resolveModel(
+  pkg: IworkPackage,
+  namedApp: IworkApp | undefined,
+  signal: AbortSignal,
+): Promise<{ readonly model: IworkModel; readonly layout: Exclude<IworkLayout, { kind: "encrypted" }> }> {
+  if (namedApp) {
+    const layout = detectIworkLayout(pkg.names, namedApp);
+    if (!layout) throw new AgentError("invalid-file", "The file is not a readable Pages or Keynote document.", { pluginId: PLUGIN_ID });
+    if (layout.kind === "encrypted") throw new PackageEncryptedError("Password-protected package.");
+    return { model: await buildIworkModel(pkg, layout, namedApp, signal), layout };
+  }
+  const pagesLayout = detectIworkLayout(pkg.names, "pages");
+  const keynoteLayout = detectIworkLayout(pkg.names, "keynote");
+  if (pagesLayout?.kind === "encrypted" || keynoteLayout?.kind === "encrypted") {
+    throw new PackageEncryptedError("Password-protected package.");
+  }
+  if (pagesLayout?.kind === "xml") {
+    return { model: await buildIworkModel(pkg, pagesLayout, "pages", signal), layout: pagesLayout };
+  }
+  if (keynoteLayout?.kind === "xml") {
+    return { model: await buildIworkModel(pkg, keynoteLayout, "keynote", signal), layout: keynoteLayout };
+  }
+  const layout = pagesLayout ?? keynoteLayout;
+  if (!layout) throw new AgentError("invalid-file", "The file is not a readable Pages or Keynote document.", { pluginId: PLUGIN_ID });
+  try {
+    return { model: await buildIworkModel(pkg, layout, "pages", signal), layout };
+  } catch (error) {
+    if (!(error instanceof IwaFormatError)) throw error;
+    const iwaLayout: Exclude<IworkLayout, { kind: "encrypted" }> = { kind: "iwa", prefix: layout.prefix };
+    return { model: await buildIworkModel(pkg, iwaLayout, "keynote", signal), layout: iwaLayout };
+  }
+}
+
 async function loadModel(context: ExtractContext) {
   if (context.signal.aborted) throw abortError();
-  const app = iworkAppFromName(context.file.name);
-  if (!app) throw new AgentError("invalid-file", "Expected a .pages or .key file.", { pluginId: PLUGIN_ID });
+  if (!(await isZipHeader(context))) {
+    throw new AgentError("invalid-file", "The file is not a readable Pages or Keynote document.", { pluginId: PLUGIN_ID });
+  }
+  const namedApp = iworkAppFromName(context.file.name);
   let pkg: IworkPackage | undefined;
   try {
     pkg = await IworkPackage.open(context.file, context.signal);
-    const layout = detectIworkLayout(pkg.names, app);
-    if (!layout) throw new AgentError("invalid-file", "The file is not a readable Pages or Keynote document.", { pluginId: PLUGIN_ID });
-    if (layout.kind === "encrypted") throw new PackageEncryptedError("Password-protected package.");
-    const model = await buildIworkModel(pkg, layout, app, context.signal);
+    const { model, layout } = await resolveModel(pkg, namedApp, context.signal);
     return { model, hasPreview: previewPath(pkg.names, layout.prefix) !== undefined };
   } catch (error) {
     return mapError(error);

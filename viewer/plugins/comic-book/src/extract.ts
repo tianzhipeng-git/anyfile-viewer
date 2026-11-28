@@ -56,20 +56,29 @@ function mapError(error: unknown): never {
   throw new AgentError(code, message, options);
 }
 
+let archiveRuntime: Promise<ArchiveModule> | undefined;
+
+/** One libarchive WASM instance per worker; `readCompressedArchive` runs synchronously and releases buffers in `finally`. */
+function loadArchiveModule(context: ExtractContext): Promise<ArchiveModule> {
+  archiveRuntime ??= (async () => {
+    const { default: create } = await importRuntime<{ default(options: Record<string, unknown>): Promise<ArchiveModule> }>(
+      await context.vendor.url(`${COMIC_ARCHIVE_RUNTIME}comic-archive.js`),
+    );
+    return create({ wasmBinary: await context.vendor.bytes(`${COMIC_ARCHIVE_RUNTIME}comic-archive.wasm`), print: () => {}, printErr: () => {} });
+  })().catch((error: unknown) => {
+    archiveRuntime = undefined;
+    throw new AgentError("runtime-unavailable", "The comic archive decoder (libarchive WASM) is not available locally.", { pluginId: PLUGIN_ID, cause: error });
+  });
+  return archiveRuntime;
+}
+
 /** CBR/CB7 through the same libarchive WASM build the browser Worker loads, read from the local vendor cache. */
 async function openCompressed(context: ExtractContext): Promise<BookSource> {
   if (context.file.size > COMPRESSED_COMIC_LIMIT) throw new ViewerError("resource-limit", "Compressed comic size limit.");
   const bytes = await readBlob(context.file, context.signal);
   if (!comicArchiveKind(bytes)) throw new ViewerError("invalid-file", "Not a RAR or 7z archive.");
-  let mod: ArchiveModule;
-  try {
-    const { default: create } = await importRuntime<{ default(options: Record<string, unknown>): Promise<ArchiveModule> }>(
-      await context.vendor.url(`${COMIC_ARCHIVE_RUNTIME}comic-archive.js`),
-    );
-    mod = await create({ wasmBinary: await context.vendor.bytes(`${COMIC_ARCHIVE_RUNTIME}comic-archive.wasm`), print: () => {}, printErr: () => {} });
-  } catch (error) {
-    throw new AgentError("runtime-unavailable", "The comic archive decoder (libarchive WASM) is not available locally.", { pluginId: PLUGIN_ID, cause: error });
-  }
+  const mod = await loadArchiveModule(context);
+  if (context.signal.aborted) throw abortError();
   const { entries, stored } = readCompressedArchive(bytes, mod);
   return {
     entries: new Map(entries.map((entry) => [entry.filename, entry])),
@@ -168,6 +177,7 @@ const comicBookExtractor: StructuredExtractor = {
   },
 
   async read(context: ExtractContext, params: ReadParams): Promise<ReadResult> {
+    if (context.signal.aborted) throw abortError();
     if (params.target !== undefined && params.target !== "info" && params.target !== "pages") {
       throw new AgentError("target-not-found", `Comic target not found: "${params.target}".`, { pluginId: PLUGIN_ID });
     }

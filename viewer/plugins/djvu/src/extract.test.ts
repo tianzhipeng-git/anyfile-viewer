@@ -52,4 +52,17 @@ describe("djvu ./extract", () => {
     expect(doc.content.startsWith("# lizard2002.djvu\n")).toBe(true);
     expect(doc.content.indexOf("## Page 1")).toBeLessThan(doc.content.indexOf("## Page 2"));
   }, 30_000);
+
+  it("serializes concurrent inspect and read calls without clobbering the active document", async () => {
+    const [specInspect, lizardInspect, specPage, lizardDoc] = await Promise.all([
+      extractor.inspect(context("djvu3spec.djvu")),
+      extractor.inspect(context("lizard2002.djvu")),
+      extractor.read(context("djvu3spec.djvu"), { target: "page:1", maxBytes: DEFAULT_READ_MAX_BYTES }),
+      extractor.read(context("lizard2002.djvu"), { maxBytes: DEFAULT_READ_MAX_BYTES }),
+    ]);
+    expect(specInspect.metadata).toMatchObject({ pageCount: 71 });
+    expect(lizardInspect.metadata).toMatchObject({ pageCount: 2 });
+    expect(specPage.content).toMatch(/DjVu/);
+    expect(lizardDoc.content.startsWith("# lizard2002.djvu\n")).toBe(true);
+  }, 30_000);
 });

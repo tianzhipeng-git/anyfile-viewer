@@ -144,6 +144,7 @@ const cameraRawExtractor: StructuredExtractor = {
   },
 
   async read(context: ExtractContext, params: ReadParams): Promise<ReadResult> {
+    if (context.signal.aborted) throw abortError();
     checkTarget(params.target);
     const metadata = await withRaw(context, true, (raw, format) => summarize(raw.metadata(true) ?? {}, format));
     let lines = [`# Camera RAW (${String(metadata.format)})`, "", ...Object.entries(metadata).map(([key, value]) => `- **${key}**: ${formatValue(value)}`)];
@@ -161,6 +162,7 @@ const cameraRawExtractor: StructuredExtractor = {
 
   /** Half-size LibRaw development (camera WB + matrix, sRGB, file orientation); embedded JPEG previews need a JPEG decoder Node lacks. */
   async renderImage(context: ExtractContext, params: { readonly target?: string; readonly maxDimension: number }): Promise<RgbaImage> {
+    if (context.signal.aborted) throw abortError();
     if (!Number.isFinite(params.maxDimension) || params.maxDimension < 1) {
       fail("invalid-argument", `maxDimension must be a positive number, received ${params.maxDimension}.`);
     }

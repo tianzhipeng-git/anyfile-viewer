@@ -1,5 +1,5 @@
 import { importRuntime } from "@anyfile/runtime-assets";
-import { AgentError, type BinarySource, type ExtractContext } from "@anyfile/viewer-protocol";
+import { AgentError, abortError, type BinarySource, type ExtractContext } from "@anyfile/viewer-protocol";
 import { Hdf5Engine, type H5FileLike } from "./hdf5-engine";
 import { H5WASM_RUNTIME_BASE, type ContainerFormat, type ScientificDataSource } from "./types";
 
@@ -84,6 +84,7 @@ function createSourceFile(fs: EmFs, source: BinarySource): { readonly path: stri
 /** Opens an HDF5-based container (HDF5, NetCDF-4, MATLAB v7.3) in Node through the shared `Hdf5Engine`. */
 export async function openHdf5NodeSource(context: ExtractContext, format: ContainerFormat): Promise<ScientificDataSource> {
   const { h5, fs } = await loadRuntime(context);
+  if (context.signal.aborted) throw abortError();
   const mounted = createSourceFile(fs, context.source);
   let engine: Hdf5Engine;
   try {

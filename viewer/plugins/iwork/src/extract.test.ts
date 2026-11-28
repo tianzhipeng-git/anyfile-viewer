@@ -68,4 +68,23 @@ describe("iwork ./extract", () => {
   it("reports password-protected documents as encrypted", async () => {
     await expect(extractor.inspect(context("testPagesPwdProtected.pages"))).rejects.toMatchObject({ code: "encrypted-file" });
   });
+
+  it("inspects extensionless and renamed iWork packages via ZIP magic bytes", async () => {
+    for (const [sample, expectedApp] of [
+      ["testPages2013.pages", "pages"],
+      ["testKeynote2013.key", "keynote"],
+      ["testPages.pages", "pages"],
+    ] as const) {
+      const filePath = resolve(EXAMPLES, sample);
+      const bytes = new Uint8Array(readFileSync(filePath));
+      const renamed: ExtractContext = {
+        source: createBufferBinarySource(bytes, "document", filePath),
+        file: new File([bytes], "document"),
+        vendor: NOOP_VENDOR,
+        signal: new AbortController().signal,
+      };
+      const inspected = await extractor.inspect(renamed);
+      expect(inspected.metadata.app).toBe(expectedApp);
+    }
+  });
 });
