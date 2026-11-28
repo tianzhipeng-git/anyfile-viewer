@@ -121,9 +121,12 @@ describe("djvuViewer", () => {
   it("opens a DjVu document, mounts outline, text layer, source link, and cleans up on dispose", async () => {
     installEnvironmentMocks();
     const { context, container } = createViewerTestContext(new File([makeDjvuHeader()], "sample.djvu"));
+    const reportPreview = vi.fn();
 
-    const instance = await djvuViewer.open(context);
+    const instance = await djvuViewer.open({ ...context, reportPreview });
     await new Promise((resolve) => setTimeout(resolve, 25));
+
+    expect(reportPreview).toHaveBeenCalledExactlyOnceWith({ outcome: "success", kind: "static" });
 
     const root = container.querySelector(".anyfile-djvu-viewer");
     expect(root).not.toBeNull();
@@ -232,7 +235,27 @@ describe("djvuViewer", () => {
       expect(error).toBeInstanceOf(AgentError);
       expect((error as AgentError).code).toBe("target-not-found");
     }
+
+    for (const maxDimension of [0, -100, Number.NaN]) {
+      const error = await instance.captureImage!({ maxDimension }).catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(AgentError);
+      expect((error as AgentError).code).toBe("invalid-argument");
+    }
+
+    const aborted = new AbortController();
+    aborted.abort();
+    await expect(instance.captureImage!({ maxDimension: 400, signal: aborted.signal })).rejects.toMatchObject({ name: "AbortError" });
+
     instance.dispose();
     await expect(instance.captureImage!({ maxDimension: 400 })).rejects.toMatchObject({ code: "open-failed" });
+
+    // Empty pageCount rejects captureImage with target-not-found instead of throwing TypeError.
+    MockDjvuWorker.nextOpenResult = { docType: "bundled", pageCount: 0, pages: [], outline: [] };
+    const emptyPreview = vi.fn();
+    const emptyCtx = createViewerTestContext(new File([makeDjvuHeader()], "empty.djvu"));
+    const emptyInstance = await djvuViewer.open({ ...emptyCtx.context, reportPreview: emptyPreview });
+    expect(emptyPreview).toHaveBeenCalledExactlyOnceWith({ outcome: "success", kind: "static" });
+    await expect(emptyInstance.captureImage!({ maxDimension: 400 })).rejects.toMatchObject({ code: "target-not-found" });
+    emptyInstance.dispose();
   });
 });

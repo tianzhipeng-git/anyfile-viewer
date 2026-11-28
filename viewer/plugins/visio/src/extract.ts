@@ -5,6 +5,7 @@ import {
   abortError,
   isViewerAbortError,
   paginateLines,
+  parsePageTarget,
   type ExtractContext,
   type InspectPayload,
   type ReadResult,
@@ -66,8 +67,8 @@ function summarize(svg: string): PageSummary {
   };
 }
 
-/** Opens the drawing and summarizes the requested pages (all when `only` is omitted). */
-async function openPages(context: ExtractContext, only?: number) {
+/** Opens the drawing and summarizes the requested pages (all when `target` is omitted). */
+async function openPages(context: ExtractContext, target?: string) {
   if (context.signal.aborted) throw abortError();
   const { source } = context;
   if (source.size > INPUT_LIMIT) throw new AgentError("resource-limit", "The drawing exceeds the Visio size limit.", { pluginId: PLUGIN_ID });
@@ -76,9 +77,12 @@ async function openPages(context: ExtractContext, only?: number) {
   if (context.signal.aborted) throw abortError();
   try {
     const count = openDrawing(visio, bytes);
-    if (only !== undefined && only >= count) throw new AgentError("target-not-found", `Page ${only + 1} does not exist.`, { pluginId: PLUGIN_ID });
+    const only = target === undefined ? undefined : parsePageTarget(target, count, PLUGIN_ID);
     const indexes = only === undefined ? Array.from({ length: count }, (_, index) => index) : [only];
-    const pages = indexes.map((index) => ({ index, ...summarize(pageSvg(visio, index)) }));
+    const pages = indexes.map((index) => {
+      if (context.signal.aborted) throw abortError();
+      return { index, ...summarize(pageSvg(visio, index)) };
+    });
     return { format: bytes[0] === 0x50 && bytes[1] === 0x4b ? "vsdx" : "vsd", count, pages };
   } catch (error) {
     if (error instanceof AgentError || isViewerAbortError(error)) throw error;
@@ -88,12 +92,6 @@ async function openPages(context: ExtractContext, only?: number) {
 }
 
 const size = ({ width, height }: PageSummary) => (width && height ? `${width} × ${height} in` : "unknown size");
-
-function pageTarget(target: string): number {
-  const match = /^page:([1-9]\d*)$/.exec(target);
-  if (!match) throw new AgentError("target-not-found", `Unknown Visio target: "${target}".`, { pluginId: PLUGIN_ID });
-  return Number(match[1]) - 1;
-}
 
 const visioExtractor: StructuredExtractor = {
   async inspect(context): Promise<InspectPayload> {
@@ -112,7 +110,8 @@ const visioExtractor: StructuredExtractor = {
   },
 
   async read(context, params): Promise<ReadResult> {
-    const { pages } = await openPages(context, params.target === undefined ? undefined : pageTarget(params.target));
+    if (context.signal.aborted) throw abortError();
+    const { pages } = await openPages(context, params.target);
     const needle = params.filter?.trim().toLowerCase();
     const lines = pages.flatMap((page) => {
       const texts = needle ? page.texts.filter((text) => text.toLowerCase().includes(needle)) : page.texts;

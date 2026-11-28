@@ -65,8 +65,14 @@ export const djvuViewer: FileViewerPlugin = {
         renderPage: (pageIndex, width, height, options) => client!.renderPage(pageIndex, width, height, options),
         getPageText: (pageIndex, callSignal) => client!.getPageText(pageIndex, callSignal),
       };
-      view = createDjvuView(context.file.name, context.locale, document, copy, renderer);
+      const reportInitialPreview = () => {
+        if (!disposed && !lifetime.signal.aborted) {
+          context.reportPreview?.({ outcome: "success", kind: "static" });
+        }
+      };
+      view = createDjvuView(context.file.name, context.locale, document, copy, renderer, reportInitialPreview);
       context.container.append(view.root);
+      if (document.pageCount === 0) reportInitialPreview();
       return {
         dispose,
         captureImage(options) {

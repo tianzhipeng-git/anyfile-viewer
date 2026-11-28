@@ -41,7 +41,9 @@ async function withBook<T>(context: ExtractContext, run: (book: Fb2Book) => Prom
   let zip: BookZip | undefined;
   try {
     let bytes: Uint8Array;
-    if (/\.zip$/i.test(context.file.name)) {
+    const head = await context.source.read(0, 4, context.signal);
+    const isZip = head.length >= 4 && head[0] === 0x50 && head[1] === 0x4b && head[2] === 0x03 && head[3] === 0x04;
+    if (isZip) {
       zip = await openBookZip(context.file, context.signal);
       const path = singleFb2(zip.entries.keys());
       if (!path) throw new ViewerError("invalid-file", "The ZIP archive does not contain exactly one FB2 book.");

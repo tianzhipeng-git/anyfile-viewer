@@ -6,6 +6,9 @@ import type { DjvuOpenResult } from "./types";
 
 /** `page:<n>` or a bare 1-based page number; defaults to the first page. */
 export function parseCaptureTarget(target: string | undefined, pageCount: number): number {
+  if (pageCount < 1) {
+    throw new AgentError("target-not-found", "DjVu document has no pages.");
+  }
   const trimmed = target?.trim() ?? "";
   if (!trimmed) return 0;
   const page = Number(/^(?:page:)?([1-9]\d*)$/.exec(trimmed)?.[1] ?? Number.NaN);
@@ -26,8 +29,11 @@ export async function captureDjvuPage(
   if (!Number.isFinite(options.maxDimension) || options.maxDimension < 1) {
     throw new AgentError("invalid-argument", "maxDimension must be a positive number.");
   }
-  const pageIndex = parseCaptureTarget(options.target, doc.pageCount);
-  const metrics = doc.pages[pageIndex]!;
+  const pageIndex = parseCaptureTarget(options.target, Math.min(doc.pageCount, doc.pages.length));
+  const metrics = doc.pages[pageIndex];
+  if (!metrics) {
+    throw new AgentError("target-not-found", "DjVu document has no pages.");
+  }
   const maxDimension = Math.round(options.maxDimension);
   let scale = Math.min(1, maxDimension / Math.max(metrics.width, metrics.height));
   const pixels = metrics.width * scale * metrics.height * scale;

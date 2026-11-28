@@ -34,8 +34,10 @@ export function createDjvuView(
   doc: DjvuOpenResult,
   copy: DjvuCopy,
   renderer: DjvuRenderer,
+  onInitialRender?: () => void,
 ) {
   let disposed = false;
+  let initialRenderReported = false;
   let renderChain: Promise<void> = Promise.resolve();
 
   const enqueueRender = <T>(task: () => Promise<T>): Promise<T> => {
@@ -61,6 +63,10 @@ export function createDjvuView(
       );
       if (disposed || request.signal.aborted) return;
       paintRgbaToCanvas(canvas, result.width, result.height, result.rgba);
+      if (!initialRenderReported) {
+        initialRenderReported = true;
+        onInitialRender?.();
+      }
     },
     async renderThumbnail(pageIndex, canvas, width, height, signal) {
       const result = await enqueueRender(() =>

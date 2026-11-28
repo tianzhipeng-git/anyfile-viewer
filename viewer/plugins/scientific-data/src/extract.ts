@@ -224,8 +224,8 @@ async function datasetTablePage(
   let position = start;
   let included = 0;
   let bytes = 0;
-  const chunkRows = Math.max(1, Math.floor(SLICE_CELLS / layout.colCount));
-  while (position < layout.totalRows && rows.length < MAX_SCAN_ROWS && included < MAX_PAGE_ROWS && bytes <= maxBytes) {
+  const chunkRows = Math.max(1, Math.floor(SLICE_CELLS / Math.max(1, layout.colCount)));
+  while (position < layout.totalRows && layout.colCount > 0 && rows.length < MAX_SCAN_ROWS && included < MAX_PAGE_ROWS && bytes <= maxBytes) {
     if (signal.aborted) throw abortError();
     let outer = Math.floor(position / layout.rowsPerSlice);
     const rowOffset = position % layout.rowsPerSlice;
@@ -267,7 +267,7 @@ async function datasetTablePage(
     start,
     maxBytes,
     cursorPrefix: "row:",
-    hasMoreAfter: () => position < layout.totalRows,
+    hasMoreAfter: () => layout.colCount > 0 && position < layout.totalRows,
   });
   return needle ? { ...result, filterApplied: true } : result;
 }
@@ -282,7 +282,7 @@ async function readDataset(source: ScientificDataSource, path: string, params: R
   }
   // The first page leads with dtype/shape/attributes (`line:` cursors) and continues into the values table (`row:` cursors).
   const head = pageLines(datasetInfoLines(info, layout), params);
-  if (head.nextCursor || layout.totalRows === 0) return head;
+  if (head.nextCursor || layout.totalRows === 0 || layout.colCount === 0) return head;
   const room = params.maxBytes - encoder.encode(head.content).byteLength - 2;
   if (room < MIN_TABLE_BYTES) return { ...head, truncated: true, nextCursor: "row:0" };
   const table = await datasetTablePage(source, info, layout, 0, room, needle, signal);

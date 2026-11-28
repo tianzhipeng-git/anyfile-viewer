@@ -83,7 +83,8 @@ async function topicMarkdown(book: ChmBook, index: number, signal: AbortSignal) 
   const entry = book.directory.byExactPath.get(`/${key}`);
   if (!entry) throw new AgentError("missing-related-file", `CHM topic is missing: ${key}`, { pluginId: PLUGIN_ID });
   const html = decodeChmText(await book.reader.readEntry(entry, CHM_LIMITS.maxTopicBytes, signal), book.metadata.encoding, true);
-  const text = markupToMarkdown(parseHtmlText(html).body, { headingOffset: 2 });
+  const doc = parseHtmlText(html);
+  const text = markupToMarkdown(doc.body ?? doc.documentElement, { headingOffset: 2 });
   return [`## Topic ${index + 1}: ${book.titles[index]}`, "", text || "(no text in this topic)"].join("\n");
 }
 
