@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import { DEFAULT_READ_MAX_BYTES, type ExtractContext, type VendorAssets } from "@anyfile/viewer-protocol";
 import { assertExtractorCompliance, createBufferBinarySource } from "@anyfile/viewer-test";
 
+import { PureDomMatrix, installDomMatrixPolyfill } from "./dom-matrix-polyfill";
 import extractor from "./extract";
 
 const EXAMPLES = resolve(process.cwd(), "examples");
@@ -77,4 +78,18 @@ describe("pdf ./extract", () => {
   it("maps password-protected PDFs to encrypted-file", async () => {
     await expect(extractor.inspect(context("encrypted-password.pdf"))).rejects.toMatchObject({ code: "encrypted-file" });
   }, 30_000);
+
+  it("provides a pure-JS 2D DOMMatrix polyfill for Node runtimes", () => {
+    const scope: { DOMMatrix?: unknown } = {};
+    installDomMatrixPolyfill(scope as typeof globalThis);
+    expect(scope.DOMMatrix).toBe(PureDomMatrix);
+
+    const m = new PureDomMatrix().translate(10, 20).scale(2, 3);
+    expect(m.transformPoint({ x: 4, y: 5 })).toEqual({ x: 18, y: 35, z: 0, w: 1 });
+    const roundTrip = m.multiply(m.inverse());
+    expect(roundTrip.a).toBeCloseTo(1);
+    expect(roundTrip.d).toBeCloseTo(1);
+    expect(roundTrip.e).toBeCloseTo(0);
+    expect(roundTrip.f).toBeCloseTo(0);
+  });
 });

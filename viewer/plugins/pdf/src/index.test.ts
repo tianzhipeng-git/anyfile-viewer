@@ -306,4 +306,64 @@ describe("PDF viewer protocol compliance", () => {
     await expect(controller.captureImage!({ maxDimension: 400 })).rejects.toMatchObject({ code: "encrypted-file" });
     await controller.dispose();
   });
+
+  it("reports preview readiness once the document is shown", async () => {
+    const pdf = mockPdfDocument();
+    vi.spyOn(URL, "createObjectURL").mockReturnValue("about:blank#preview-pdf");
+    vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => undefined);
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({} as CanvasRenderingContext2D);
+    const context = testContext(validPdf());
+    const reportPreview = vi.fn();
+
+    const controller = await pdfViewer.open({ ...context.context, reportPreview });
+    await vi.waitFor(() => expect(pdf.document.getPage).toHaveBeenCalledWith(1));
+    await vi.waitFor(() => expect(reportPreview).toHaveBeenCalledExactlyOnceWith({ outcome: "success", kind: "static" }));
+    await controller.dispose();
+  });
+
+  it("rejects captureImage on invalid maxDimension, aborted signal, dispose, and bad page metrics", async () => {
+    const pdf = mockPdfDocument();
+    pdf.task.promise = new Promise(() => undefined);
+    vi.spyOn(URL, "createObjectURL").mockReturnValue("about:blank#guard-pdf");
+    vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => undefined);
+    const context = testContext(validPdf());
+    const controller = await pdfViewer.open(context.context);
+
+    for (const maxDimension of [0, -10, Number.NaN]) {
+      await expect(controller.captureImage!({ maxDimension })).rejects.toMatchObject({ code: "invalid-argument" });
+    }
+
+    const preAborted = new AbortController();
+    preAborted.abort();
+    await expect(controller.captureImage!({ maxDimension: 400, signal: preAborted.signal })).rejects.toMatchObject({ name: "AbortError" });
+
+    const midAbort = new AbortController();
+    const pendingAbort = controller.captureImage!({ maxDimension: 400, signal: midAbort.signal });
+    midAbort.abort();
+    await expect(pendingAbort).rejects.toMatchObject({ name: "AbortError" });
+
+    const pendingDispose = controller.captureImage!({ maxDimension: 400 });
+    await controller.dispose();
+    await expect(pendingDispose).rejects.toMatchObject({ code: "open-failed" });
+    await expect(controller.captureImage!({ maxDimension: 400 })).rejects.toMatchObject({ code: "open-failed" });
+
+    // Zero-page PDF and non-positive page dimensions
+    const emptyPdf = mockPdfDocument();
+    emptyPdf.document.numPages = 0;
+    const emptyContext = testContext(validPdf());
+    const emptyController = await pdfViewer.open(emptyContext.context);
+    await expect(emptyController.captureImage!({ maxDimension: 400 })).rejects.toMatchObject({ code: "target-not-found" });
+    await emptyController.dispose();
+
+    const badDimPdf = mockPdfDocument();
+    badDimPdf.document.getPage.mockResolvedValue({
+      cleanup: badDimPdf.cleanup,
+      getViewport: () => ({ width: 0, height: Number.NaN }),
+      render: badDimPdf.render,
+    });
+    const badDimContext = testContext(validPdf());
+    const badDimController = await pdfViewer.open(badDimContext.context);
+    await expect(badDimController.captureImage!({ maxDimension: 400 })).rejects.toMatchObject({ code: "invalid-file" });
+    await badDimController.dispose();
+  });
 });

@@ -84,4 +84,63 @@ describe("duckdb ./extract", () => {
   it("reports formats that need an extension DuckDB cannot fetch offline", async () => {
     await expect(extractor.inspect(contextFor("people.parquet"))).rejects.toMatchObject({ code: "runtime-unavailable" });
   });
+
+  it("supports query() cursor pagination, EXPLAIN, and column names like load", async () => {
+    const first = await extractor.query!(contextFor("analytics.ddb"), {
+      sql: "SELECT id, name, department FROM people ORDER BY id",
+      maxBytes: 110,
+    });
+    expect(first.truncated).toBe(true);
+    expect(first.nextCursor).toBeTruthy();
+
+    const second = await extractor.query!(contextFor("analytics.ddb"), {
+      sql: "SELECT id, name, department FROM people ORDER BY id",
+      cursor: first.nextCursor,
+      maxBytes: DEFAULT_READ_MAX_BYTES,
+    });
+    expect(second.truncated).toBe(false);
+    expect(`${first.content}\n${second.content}`).toContain("Ada Lovelace");
+    expect(`${first.content}\n${second.content}`).toContain("Grace Hopper");
+
+    const explained = await query("analytics.ddb", "EXPLAIN SELECT * FROM people");
+    expect(explained.content).toContain("explain_key");
+    await expect(query("analytics.ddb", "EXPLAIN INSERT INTO people VALUES (9, 'x', 'y', true)")).rejects.toMatchObject({
+      code: "unsupported-capability",
+    });
+
+    const loadCol = await query("analytics.ddb", "SELECT load FROM (SELECT 42 AS load) t");
+    expect(loadCol.content).toContain("| 42 |");
+    await expect(query("analytics.ddb", "LOAD parquet")).rejects.toMatchObject({ code: "unsupported-capability" });
+    await expect(query("analytics.ddb", "WITH x AS (DELETE FROM people) SELECT * FROM x")).rejects.toMatchObject({
+      code: "unsupported-capability",
+    });
+  });
+
+  it("dispatches file types by magic bytes even without matching extensions", async () => {
+    const ddbBytes = new Uint8Array(readFileSync(resolve(EXAMPLES, "analytics.ddb")));
+    const ddbInspected = await extractor.inspect({
+      source: createBufferBinarySource(ddbBytes, "renamed.bin"),
+      file: new File([ddbBytes], "renamed.bin"),
+      vendor: createNodeVendorAssets(),
+      signal: new AbortController().signal,
+    });
+    expect(ddbInspected.metadata).toMatchObject({ format: "database" });
+
+    const parquetBytes = new Uint8Array(readFileSync(resolve(EXAMPLES, "people.parquet")));
+    await expect(extractor.inspect({
+      source: createBufferBinarySource(parquetBytes, "renamed.bin"),
+      file: new File([parquetBytes], "renamed.bin"),
+      vendor: createNodeVendorAssets(),
+      signal: new AbortController().signal,
+    })).rejects.toMatchObject({ code: "runtime-unavailable" });
+
+    const csvBytes = new Uint8Array(readFileSync(resolve(EXAMPLES, "people.csv")));
+    const csvInspected = await extractor.inspect({
+      source: createBufferBinarySource(csvBytes, "renamed.dat"),
+      file: new File([csvBytes], "renamed.dat"),
+      vendor: createNodeVendorAssets(),
+      signal: new AbortController().signal,
+    });
+    expect(csvInspected.metadata).toMatchObject({ format: "csv" });
+  });
 });
