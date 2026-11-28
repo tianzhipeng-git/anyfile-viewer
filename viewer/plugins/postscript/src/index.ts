@@ -92,7 +92,14 @@ async function openPostscript(context: OpenViewerContext): Promise<ViewerControl
     view.activate();
     signal.addEventListener("abort", dispose, { once: true });
     reportProgress({ stage: "ready", message: copy.ready });
-    return { dispose };
+    context.reportPreview?.({ outcome: "success", kind: "static" });
+    return {
+      dispose,
+      captureImage(options) {
+        if (disposed) return Promise.reject(new ViewerError("open-failed", "PostScript viewer has been disposed."));
+        return view!.captureImage(options, signal);
+      },
+    };
   } catch (error) {
     dispose();
     if (error instanceof DOMException && error.name === "AbortError") throw error;

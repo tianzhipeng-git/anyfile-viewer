@@ -9,6 +9,7 @@ import {
   readBlob,
 } from "@anyfile/viewer-protocol";
 
+import { captureWordPage } from "./capture";
 import { wordManifest } from "./manifest";
 
 const MAX_FILE_BYTES = 128 * 1024 * 1024;
@@ -109,7 +110,14 @@ async function openWord(context: OpenViewerContext): Promise<ViewerController> {
     if (signal.aborted) throw abortError();
     secureDocumentLinks(root);
     reportProgress({ stage: "ready", message: copy.ready });
-    return { dispose };
+    context.reportPreview?.({ outcome: "success", kind: "static" });
+    return {
+      dispose,
+      captureImage(options) {
+        if (disposed) return Promise.reject(new ViewerError("open-failed", "Word viewer has been disposed."));
+        return captureWordPage(root, documentHost, generatedStyles, options, signal);
+      },
+    };
   } catch (error) {
     dispose();
     if (error instanceof ViewerError || (error instanceof DOMException && error.name === "AbortError")) {

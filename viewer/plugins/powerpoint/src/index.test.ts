@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { validateManifest } from "@anyfile/viewer-protocol";
+import { AgentError, ViewerError, validateManifest } from "@anyfile/viewer-protocol";
 import {
   createDeferredFile,
   createViewerTestContext,
@@ -116,5 +116,86 @@ describe("PowerPoint viewer protocol compliance", () => {
     expect(context.container.childElementCount).toBe(0);
     await controller.dispose();
     expect(destroyMock).toHaveBeenCalledOnce();
+  });
+
+  it("reports preview and captures slides via captureImage with target, abort, and dispose guards", async () => {
+    const slideHandleDispose = vi.fn();
+    const renderSlideToContainer = vi.fn((index: number, host: HTMLElement) => {
+      const el = document.createElement("div");
+      el.textContent = `Slide ${index + 1} content`;
+      host.append(el);
+      return { dispose: slideHandleDispose };
+    });
+    openMock.mockImplementation(async (_bytes, host: HTMLElement) => {
+      const slide = document.createElement("div");
+      slide.textContent = "Rendered slide";
+      host.append(slide);
+      return {
+        destroy: destroyMock,
+        slideCount: 3,
+        slideWidth: 960,
+        slideHeight: 540,
+        renderSlideToContainer,
+      };
+    });
+
+    const ctx2d = { fillStyle: "", font: "", fillRect: vi.fn(), fillText: vi.fn(), drawImage: vi.fn() };
+    const getCtxSpy = vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(ctx2d as unknown as CanvasRenderingContext2D);
+    const toBlobSpy = vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation(function (
+      this: HTMLCanvasElement,
+      cb: BlobCallback,
+      type?: string,
+    ) {
+      cb(new Blob([new Uint8Array([137, 80, 78, 71])], { type: type ?? "image/png" }));
+    });
+    vi.stubGlobal("Image", class {
+      onload: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      set src(_value: string) { queueMicrotask(() => this.onload?.()); }
+    });
+
+    try {
+      const context = testContext(validPptx());
+      const preview = vi.fn();
+      const controller = await powerpointViewer.open({ ...context.context, reportPreview: preview });
+      expect(preview).toHaveBeenCalledWith({ outcome: "success", kind: "static" });
+      expect(typeof controller.captureImage).toBe("function");
+
+      const first = await controller.captureImage!({ maxDimension: 480 });
+      expect(first.type).toBe("image/png");
+      expect(renderSlideToContainer).toHaveBeenCalledWith(0, expect.any(HTMLElement), 1);
+
+      const second = await controller.captureImage!({ target: "slide:2", maxDimension: 320 });
+      expect(second.type).toBe("image/png");
+      expect(renderSlideToContainer).toHaveBeenCalledWith(1, expect.any(HTMLElement), 1);
+
+      const third = await controller.captureImage!({ target: "page:3", maxDimension: 320 });
+      expect(third.type).toBe("image/png");
+      expect(renderSlideToContainer).toHaveBeenCalledWith(2, expect.any(HTMLElement), 1);
+      expect(slideHandleDispose).toHaveBeenCalledTimes(3);
+
+      for (const badTarget of ["slide:0", "slide:4", "page:9", "nope"]) {
+        const err = await controller.captureImage!({ target: badTarget, maxDimension: 320 }).catch((e: unknown) => e);
+        expect(err).toBeInstanceOf(AgentError);
+        expect((err as AgentError).code).toBe("target-not-found");
+      }
+
+      const badDim = await controller.captureImage!({ maxDimension: -10 }).catch((e: unknown) => e);
+      expect(badDim).toBeInstanceOf(AgentError);
+      expect((badDim as AgentError).code).toBe("invalid-argument");
+
+      const aborted = new AbortController();
+      aborted.abort();
+      await expect(controller.captureImage!({ maxDimension: 320, signal: aborted.signal })).rejects.toMatchObject({
+        name: "AbortError",
+      });
+
+      await controller.dispose();
+      await expect(controller.captureImage!({ maxDimension: 320 })).rejects.toBeInstanceOf(ViewerError);
+    } finally {
+      getCtxSpy.mockRestore();
+      toBlobSpy.mockRestore();
+      vi.unstubAllGlobals();
+    }
   });
 });
