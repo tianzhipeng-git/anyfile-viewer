@@ -84,9 +84,15 @@ export function getVendorCacheRoot(cacheDir = process.env.ANYFILE_CACHE_DIR): st
  * prepared `public/vendor/` and the audited `third_party/` builds, which share the
  * `<pkg>/<version>/<file>` layout.
  */
-export function defaultVendorRoots(): string[] {
-  const repo = fileURLToPath(new URL("../../../", import.meta.url));
-  return [getVendorCacheRoot(), join(repo, "public/vendor"), join(repo, "third_party")];
+export function defaultVendorRoots(moduleUrl: string = import.meta.url): string[] {
+  const roots = [getVendorCacheRoot()];
+  for (const up of ["../../../", "../../../../"]) {
+    const repo = fileURLToPath(new URL(up, moduleUrl));
+    for (const dir of [join(repo, "public/vendor"), join(repo, "third_party")]) {
+      if (!roots.includes(dir)) roots.push(dir);
+    }
+  }
+  return roots;
 }
 
 /** Validates a `<pkg>/<version>/<file…>` vendor path; rejects traversal and odd characters. */

@@ -2,8 +2,9 @@
 import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
-import { createNodeVendorAssets, loadVendorManifest, parseVendorManifest, sha256Hex } from "./node-vendor";
+import { createNodeVendorAssets, defaultVendorRoots, loadVendorManifest, parseVendorManifest, sha256Hex } from "./node-vendor";
 
 const tempDirs: string[] = [];
 afterEach(async () => {
@@ -76,5 +77,17 @@ describe("Node vendor assets", () => {
       schemaVersion: 1,
       assets: { "pkg/1.0.0/engine.wasm": { sha256: "not-hex", bytes: 1 } },
     })).toThrow(/sha256/i);
+  });
+
+  it("includes both 3-level and 4-level repo roots in defaultVendorRoots for dist/chunks bundles", () => {
+    const srcUrl = pathToFileURL("/workspace/repo/viewer/runtime-assets/src/node-vendor.ts").href;
+    const srcRoots = defaultVendorRoots(srcUrl);
+    expect(srcRoots).toContain("/workspace/repo/public/vendor");
+    expect(srcRoots).toContain("/workspace/repo/third_party");
+
+    const chunkUrl = pathToFileURL("/workspace/repo/viewer/agent/dist/chunks/node-vendor-abc123.mjs").href;
+    const chunkRoots = defaultVendorRoots(chunkUrl);
+    expect(chunkRoots).toContain("/workspace/repo/public/vendor");
+    expect(chunkRoots).toContain("/workspace/repo/third_party");
   });
 });

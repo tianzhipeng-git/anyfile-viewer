@@ -57,9 +57,10 @@ function defaultRendererHostDir(): string {
   return candidates[1];
 }
 
-function mapHostErrorCode(code: string | undefined, message: string | undefined): AgentErrorCode {
+export function mapHostErrorCode(code: string | undefined, message: string | undefined): AgentErrorCode {
   if (message && /webgl/i.test(message)) return "runtime-unavailable";
   switch (code) {
+    case "invalid-argument":
     case "invalid-file":
     case "missing-related-file":
     case "resource-limit":
@@ -95,6 +96,7 @@ export class ChromiumRenderer {
   private readonly rendererHostDir: string;
   private server: RenderAssetServer | null = null;
   private browser: HeadlessBrowserHandle | null = null;
+  private initPromise: Promise<{ readonly server: RenderAssetServer; readonly browser: HeadlessBrowserHandle }> | null = null;
   private idleTimer: ReturnType<typeof setTimeout> | null = null;
   private activeRenders = 0;
 
@@ -121,21 +123,32 @@ export class ChromiumRenderer {
   }
 
   private async ensureRuntime(): Promise<{ readonly server: RenderAssetServer; readonly browser: HeadlessBrowserHandle }> {
-    if (!existsSync(join(this.rendererHostDir, "index.html"))) {
-      throw new AgentError(
-        "runtime-unavailable",
-        `Renderer host static assets not found at ${this.rendererHostDir}. Run @anyfile/agent build first.`,
-      );
+    if (this.server && this.browser?.isAlive()) {
+      return { server: this.server, browser: this.browser };
     }
-    if (!this.server) {
-      this.server = new RenderAssetServer({ rendererHostDir: this.rendererHostDir });
-      await this.server.start();
+    if (!this.initPromise) {
+      this.initPromise = (async () => {
+        if (!existsSync(join(this.rendererHostDir, "index.html"))) {
+          throw new AgentError(
+            "runtime-unavailable",
+            `Renderer host static assets not found at ${this.rendererHostDir}. Run @anyfile/agent build first.`,
+          );
+        }
+        if (!this.server) {
+          const server = new RenderAssetServer({ rendererHostDir: this.rendererHostDir });
+          await server.start();
+          this.server = server;
+        }
+        if (!this.browser || !this.browser.isAlive()) {
+          await this.browser?.close();
+          this.browser = await launchHeadlessBrowser();
+        }
+        return { server: this.server, browser: this.browser };
+      })().finally(() => {
+        this.initPromise = null;
+      });
     }
-    if (!this.browser || !this.browser.isAlive()) {
-      await this.browser?.close();
-      this.browser = await launchHeadlessBrowser();
-    }
-    return { server: this.server, browser: this.browser };
+    return this.initPromise;
   }
 
   async render(req: ChromiumRenderRequest): Promise<ChromiumRenderResult> {
@@ -282,7 +295,10 @@ export class ChromiumRenderer {
       }
 
       if (openResult.hasCaptureImage) {
-        const captureEval = await cdp.send<{ result?: { value?: HostCaptureResult }; exceptionDetails?: { text?: string } }>(
+        const captureEval = await cdp.send<{
+          result?: { value?: HostCaptureResult };
+          exceptionDetails?: { text?: string; exception?: { description?: string } };
+        }>(
           "Runtime.evaluate",
           {
             expression: `window.__ANYFILE_RENDER_HOST__.captureImage(${JSON.stringify({
@@ -297,11 +313,12 @@ export class ChromiumRenderer {
         );
         const cap = captureEval.result?.value;
         if (!cap?.ok || !cap.base64) {
-          throw new AgentError(
-            mapHostErrorCode(cap?.code, cap?.message),
-            cap?.message ?? captureEval.exceptionDetails?.text ?? "captureImage() failed.",
-            { pluginId: req.pluginId },
-          );
+          const message =
+            cap?.message ??
+            captureEval.exceptionDetails?.exception?.description ??
+            captureEval.exceptionDetails?.text ??
+            "captureImage() failed.";
+          throw new AgentError(mapHostErrorCode(cap?.code, message), message, { pluginId: req.pluginId });
         }
         const png = new Uint8Array(Buffer.from(cap.base64, "base64"));
         const { width, height } = readPngDimensions(png);
@@ -361,7 +378,7 @@ export class ChromiumRenderer {
       grant?.revoke();
       this.activeRenders -= 1;
       if (!this.persistent) {
-        await this.dispose();
+        if (this.activeRenders === 0) await this.dispose();
       } else {
         this.scheduleIdleShutdown();
       }

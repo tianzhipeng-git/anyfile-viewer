@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { paginateLines, paginateText, parsePositionCursor, readPagedTextDocument, renderMarkdownTablePage } from "./agent-format";
+import { HARD_READ_MAX_BYTES } from "./agent";
+import {
+  downscaleRgba,
+  paginateLines,
+  paginateText,
+  parsePositionCursor,
+  readPagedTextDocument,
+  renderMarkdownTablePage,
+} from "./agent-format";
 
 const ids = (content: string) => content.split("\n").slice(2).map((line) => Number(line.split("|")[1]));
 
@@ -90,5 +98,74 @@ describe("readPagedTextDocument", () => {
     const filtered = await readPagedTextDocument(document([]), { filter: "NEEDLE", maxBytes: 1000 });
     expect(filtered).toMatchObject({ filterApplied: true, truncated: false });
     expect(filtered.content.split("\n")).toHaveLength(1);
+  });
+});
+
+describe("HARD_READ_MAX_BYTES clamping", () => {
+  const overBudget = HARD_READ_MAX_BYTES * 2;
+  const encoder = new TextEncoder();
+
+  it("clamps paginateText, paginateLines, and renderMarkdownTablePage to HARD_READ_MAX_BYTES", () => {
+    const bigText = "a".repeat(HARD_READ_MAX_BYTES + 1024);
+    const pagedText = paginateText(bigText, undefined, overBudget);
+    expect(pagedText.truncated).toBe(true);
+    expect(pagedText.nextCursor).toBe(`offset:${HARD_READ_MAX_BYTES}`);
+    expect(encoder.encode(pagedText.content).byteLength).toBe(HARD_READ_MAX_BYTES);
+
+    const lines = Array.from({ length: 4000 }, (_, i) => `${i}:${"b".repeat(90)}`);
+    const pagedLines = paginateLines(lines, undefined, overBudget);
+    expect(pagedLines.truncated).toBe(true);
+    expect(pagedLines.nextCursor).toMatch(/^line:\d+$/);
+    expect(encoder.encode(pagedLines.content).byteLength).toBeLessThanOrEqual(HARD_READ_MAX_BYTES);
+
+    const rows = Array.from({ length: 4000 }, (_, i) => [i, "c".repeat(90)]);
+    const pagedTable = renderMarkdownTablePage({
+      columns: ["id", "val"],
+      rows,
+      start: 0,
+      maxBytes: overBudget,
+      cursorPrefix: "row:",
+    });
+    expect(pagedTable.truncated).toBe(true);
+    expect(pagedTable.nextCursor).toMatch(/^row:\d+$/);
+    expect(encoder.encode(pagedTable.content).byteLength).toBeLessThanOrEqual(HARD_READ_MAX_BYTES);
+  });
+});
+
+describe("downscaleRgba", () => {
+  it("returns original image when within maxDimension", () => {
+    const image = { width: 2, height: 2, data: new Uint8ClampedArray(16).fill(128) };
+    expect(downscaleRgba(image, 4)).toBe(image);
+    expect(downscaleRgba(image, 2)).toBe(image);
+  });
+
+  it("box-filters rectangular RGBA images to fit maxDimension", () => {
+    // 4x2 image: left 2x2 block = (100, 0, 0, 255), right 2x2 block = (0, 200, 0, 255)
+    const data = new Uint8ClampedArray(4 * 2 * 4);
+    for (let y = 0; y < 2; y += 1) {
+      for (let x = 0; x < 4; x += 1) {
+        const i = (y * 4 + x) * 4;
+        if (x < 2) {
+          data[i] = 100;
+          data[i + 3] = 255;
+        } else {
+          data[i + 1] = 200;
+          data[i + 3] = 255;
+        }
+      }
+    }
+    const scaled = downscaleRgba({ width: 4, height: 2, data }, 2);
+    expect(scaled.width).toBe(2);
+    expect(scaled.height).toBe(1);
+    expect(Array.from(scaled.data)).toEqual([100, 0, 0, 255, 0, 200, 0, 255]);
+  });
+
+  it("rejects non-positive or non-finite maxDimension with invalid-argument", () => {
+    const image = { width: 2, height: 2, data: new Uint8ClampedArray(16) };
+    for (const bad of [0, -5, Number.NaN, Number.POSITIVE_INFINITY]) {
+      expect(() => downscaleRgba(image, bad)).toThrowError(
+        expect.objectContaining({ code: "invalid-argument" }),
+      );
+    }
   });
 });
