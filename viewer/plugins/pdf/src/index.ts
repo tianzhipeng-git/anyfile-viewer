@@ -49,7 +49,7 @@ function isInvalidPdfError(error: unknown) {
 }
 
 async function openPdf(context: OpenViewerContext): Promise<ViewerController> {
-  const { container, file, reportProgress, signal } = context;
+  const { container, file, reportPreview, reportProgress, signal } = context;
   const copy = getCopy(context.locale);
   const view = createPdfView(file.name, context.locale, copy);
   let objectUrl = "";
@@ -59,10 +59,13 @@ async function openPdf(context: OpenViewerContext): Promise<ViewerController> {
   // Settles with an encrypted-file error once pdf.js asks for a password, so captures never hang on the prompt.
   const passwordGate = Promise.withResolvers<never>();
   passwordGate.promise.catch(() => undefined);
+  const disposedGate = Promise.withResolvers<never>();
+  disposedGate.promise.catch(() => undefined);
 
   const dispose = () => {
     if (disposePromise) return disposePromise;
     disposed = true;
+    disposedGate.reject(new ViewerError("open-failed", "PDF viewer has been disposed."));
     signal.removeEventListener("abort", onAbort);
     view.dispose();
     disposePromise = (async () => {
@@ -96,9 +99,14 @@ async function openPdf(context: OpenViewerContext): Promise<ViewerController> {
     void loadingTask.promise.then(async (document) => {
       if (signal.aborted || disposed) return;
       await view.showDocument(document);
+      if (!signal.aborted && !disposed) {
+        reportPreview?.({ outcome: "success", kind: "static" });
+      }
     }).catch((error: unknown) => {
       if (signal.aborted || disposed) return;
-      view.showOpenError(isInvalidPdfError(error) ? copy.invalid : copy.openFailed);
+      const invalid = isInvalidPdfError(error);
+      view.showOpenError(invalid ? copy.invalid : copy.openFailed);
+      reportPreview?.({ outcome: "failure", reason: invalid ? "invalid-file" : "open-failed" });
     });
     const task = loadingTask;
     const captureImage = async (options: CaptureImageOptions): Promise<Blob> => {
@@ -107,11 +115,33 @@ async function openPdf(context: OpenViewerContext): Promise<ViewerController> {
       if (!Number.isFinite(options.maxDimension) || options.maxDimension < 1) {
         throw new AgentError("invalid-argument", "maxDimension must be a positive number.");
       }
+      const racers: Promise<Awaited<typeof task.promise>>[] = [task.promise, passwordGate.promise, disposedGate.promise];
+      let onCaptureAbort: (() => void) | undefined;
+      if (options.signal) {
+        racers.push(new Promise<never>((_, reject) => {
+          onCaptureAbort = () => reject(abortError());
+          options.signal!.addEventListener("abort", onCaptureAbort, { once: true });
+        }));
+      }
       // A document unlocked through the prompt wins: `task.promise` is listed first.
-      const document = await Promise.race([task.promise, passwordGate.promise]);
+      let document: Awaited<typeof task.promise>;
+      try {
+        document = await Promise.race(racers);
+      } finally {
+        if (options.signal && onCaptureAbort) {
+          options.signal.removeEventListener("abort", onCaptureAbort);
+        }
+      }
+      if (options.signal?.aborted) throw abortError();
       if (disposed) throw new ViewerError("open-failed", "PDF viewer has been disposed.");
       const captureSignal = options.signal ? AbortSignal.any([signal, options.signal]) : signal;
-      return capturePdfPage(document, parseCaptureTarget(options.target, document.numPages), Math.round(options.maxDimension), captureSignal);
+      return capturePdfPage(
+        document,
+        parseCaptureTarget(options.target, document.numPages),
+        Math.round(options.maxDimension),
+        captureSignal,
+        (pageIndex) => view.isPageLoaded(pageIndex),
+      );
     };
     return { dispose, captureImage };
   } catch (error) {

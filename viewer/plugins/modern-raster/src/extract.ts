@@ -57,7 +57,7 @@ async function readAll(context: ExtractContext) {
 async function withJxl<T>(context: ExtractContext, run: (session: JxlSession) => T | Promise<T>): Promise<T> {
   let session: JxlSession | undefined;
   try {
-    session = await openJxl(context.source, context.signal);
+    session = await openJxl(context.source, context.vendor, context.signal);
     if (session.frameCount > MAX_JXL_FRAMES) fail("resource-limit", "JPEG XL animation exceeds the 4096 frame limit.");
     return await run(session);
   } catch (error) {
@@ -141,19 +141,19 @@ function buildTargets(frameCount: number): { targets: TargetEntry[]; truncated: 
   const targets: TargetEntry[] = [{ id: "metadata", title: "Image metadata", kind: "metadata" }];
   if (frameCount > 1) {
     for (let index = 0; index < Math.min(frameCount, MAX_FRAME_TARGETS); index++) {
-      targets.push({ id: `frame:${index}`, title: `Frame ${index + 1}`, kind: "frame" });
+      targets.push({ id: `frame:${index + 1}`, title: `Frame ${index + 1}`, kind: "frame" });
     }
   }
   return { targets, truncated: frameCount > MAX_FRAME_TARGETS };
 }
 
-/** `undefined` / `metadata` select the primary image (frame 0); `frame:<n>` selects an animation keyframe. */
+/** `undefined` / `metadata` select the primary image (frame 0); `frame:<1..N>` selects an animation keyframe. */
 function resolveFrame(target: string | undefined, frameCount: number): number {
   if (target === undefined || target === "metadata") return 0;
-  const match = /^frame:(\d+)$/.exec(target);
-  const index = match ? Number(match[1]) : -1;
-  if (frameCount <= 1 || index < 0 || index >= frameCount) fail("target-not-found", `Image target not found: "${target}".`);
-  return index;
+  const match = /^frame:([1-9]\d*)$/.exec(target);
+  const frameNumber = match ? Number(match[1]) : 0;
+  if (frameCount <= 1 || frameNumber < 1 || frameNumber > frameCount) fail("target-not-found", `Image target not found: "${target}".`);
+  return frameNumber - 1;
 }
 
 function formatValue(value: JsonValue): string {

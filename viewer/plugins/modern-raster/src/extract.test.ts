@@ -30,7 +30,7 @@ describe("modern-raster ./extract", () => {
     await assertExtractorCompliance(extractor, [
       { name: "sample-lossy.jxl", filePath: resolve(EXAMPLES, "sample-lossy.jxl"), invalidBytes: example("corrupt.jxl"), filter: "width", smallMaxBytes: 60 },
       { name: "sample-lossless-alpha.jxl", filePath: resolve(EXAMPLES, "sample-lossless-alpha.jxl"), invalidBytes: example("truncated.jxl") },
-      { name: "animated.jxl", filePath: resolve(EXAMPLES, "animated.jxl"), targetId: "frame:1" },
+      { name: "animated.jxl", filePath: resolve(EXAMPLES, "animated.jxl"), targetId: "frame:2" },
       { name: "sample.heic", filePath: resolve(EXAMPLES, "sample.heic"), invalidBytes: example("truncated.heic"), filter: "brands", smallMaxBytes: 60 },
     ]);
   }, 60_000);
@@ -53,12 +53,14 @@ describe("modern-raster ./extract", () => {
     const animated = makeContext("animated.jxl", example("animated.jxl"));
     const inspected = await extractor.inspect(animated);
     expect(inspected.metadata).toMatchObject({ animated: true, frameCount: 2 });
-    expect(inspected.targets.map((target) => target.id)).toEqual(["metadata", "frame:0", "frame:1"]);
+    expect(inspected.targets.map((target) => target.id)).toEqual(["metadata", "frame:1", "frame:2"]);
     expect(pixel(await extractor.renderImage!(animated, { maxDimension: 32 }), 4, 4).slice(0, 3)).toEqual([0xd4, 0x3f, 0x3a]);
-    const blue = await extractor.renderImage!(animated, { target: "frame:1", maxDimension: 32 });
+    expect(pixel(await extractor.renderImage!(animated, { target: "frame:1", maxDimension: 32 }), 4, 4).slice(0, 3)).toEqual([0xd4, 0x3f, 0x3a]);
+    const blue = await extractor.renderImage!(animated, { target: "frame:2", maxDimension: 32 });
     expect([blue.width, blue.height]).toEqual([32, 21]);
     expect(pixel(blue, 4, 4).slice(0, 3)).toEqual([0x34, 0x67, 0xd6]);
-    await expect(extractor.renderImage!(animated, { target: "frame:2", maxDimension: 32 })).rejects.toMatchObject({ code: "target-not-found" });
+    await expect(extractor.renderImage!(animated, { target: "frame:0", maxDimension: 32 })).rejects.toMatchObject({ code: "target-not-found" });
+    await expect(extractor.renderImage!(animated, { target: "frame:3", maxDimension: 32 })).rejects.toMatchObject({ code: "target-not-found" });
     await expect(extractor.renderImage!(animated, { maxDimension: 0 })).rejects.toMatchObject({ code: "invalid-argument" });
   }, 30_000);
 

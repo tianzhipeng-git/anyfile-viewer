@@ -33,6 +33,7 @@ export interface PdfView {
   readonly root: HTMLElement;
   readonly viewport: HTMLElement;
   dispose(): void;
+  isPageLoaded(pageIndex: number): boolean;
   requestPassword(onSubmit: (password: string) => void, incorrect: boolean): void;
   showOpenError(message: string): void;
   showDocument(document: PDFDocumentProxy): Promise<void>;
@@ -191,6 +192,7 @@ export function createPdfView(fileName: string, locale: Locale, copy: PdfCopy): 
 
   let disposed = false;
   let submitPassword: ((password: string) => void) | undefined;
+  let activePages: ReadonlyMap<number, PDFPageProxy> | undefined;
 
   const onPasswordSubmit = (event: SubmitEvent) => {
     event.preventDefault();
@@ -206,6 +208,9 @@ export function createPdfView(fileName: string, locale: Locale, copy: PdfCopy): 
   return {
     root: pagedView.root,
     viewport: pagedView.viewport,
+    isPageLoaded(pageIndex) {
+      return activePages?.has(pageIndex) ?? false;
+    },
     requestPassword(onSubmit, incorrect) {
       if (disposed) return;
       submitPassword = onSubmit;
@@ -222,6 +227,7 @@ export function createPdfView(fileName: string, locale: Locale, copy: PdfCopy): 
     async showDocument(documentProxy) {
       if (disposed) return;
       const loadedPages = new Map<number, PDFPageProxy>();
+      activePages = loadedPages;
       const activeRenderTasks = new Map<number, RenderTask>();
       let sourceDisposed = false;
       let defaultPageSize = { width: 816, height: 1056 };
@@ -354,6 +360,7 @@ export function createPdfView(fileName: string, locale: Locale, copy: PdfCopy): 
     dispose() {
       if (disposed) return;
       disposed = true;
+      activePages = undefined;
       passwordForm.removeEventListener("submit", onPasswordSubmit);
       submitPassword = undefined;
       pagedView.dispose();

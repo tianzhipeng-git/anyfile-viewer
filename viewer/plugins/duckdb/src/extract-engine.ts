@@ -7,9 +7,13 @@ import { findDataFileFormat, type DataFileKind } from "./formats";
 export const PLUGIN_ID = "duckdb-data";
 /** Vendor path of the same DuckDB-Wasm build the Web viewer serves from `/vendor/`. */
 const VENDOR_DIR = "duckdb/1.32.0/";
+/** DuckDB core version embedded in `@duckdb/duckdb-wasm@1.32.0` (platform `wasm_eh` in Node). */
+const VENDOR_EXTENSIONS_DIR = `${VENDOR_DIR}extensions/v1.4.3/wasm_eh/`;
 /** Files are copied into the engine (BUFFER protocol); DuckDB-Wasm's NODE_FS opens files read-write. */
 const MAX_IN_MEMORY_BYTES = 128 * 1024 * 1024;
 const DUCKDB_MAGIC = "DUCK";
+const PARQUET_MAGIC = "PAR1";
+const ARROW_FILE_MAGIC = "ARROW1";
 
 type Database = Awaited<ReturnType<typeof duckdb.createDuckDB>>;
 export type Connection = ReturnType<Database["connect"]>;
@@ -123,18 +127,69 @@ function listTables(connection: Connection, kind: DataFileKind, title: string): 
   });
 }
 
+function asciiSlice(bytes: Uint8Array, start: number, end: number): string {
+  return bytes.byteLength >= end ? new TextDecoder("ascii").decode(bytes.subarray(start, end)) : "";
+}
+
+function detectKind(fileName: string, bytes: Uint8Array): DataFileKind {
+  if (asciiSlice(bytes, 0, 4) === PARQUET_MAGIC) return "parquet";
+  if (asciiSlice(bytes, 8, 12) === DUCKDB_MAGIC) return "database";
+  if (asciiSlice(bytes, 0, 6) === ARROW_FILE_MAGIC) return "arrow";
+
+  const match = findDataFileFormat(fileName);
+  if (match) {
+    if (match.format.kind === "database") {
+      throw new AgentError("invalid-file", "File does not carry the DuckDB magic header.", { pluginId: PLUGIN_ID });
+    }
+    return match.format.kind;
+  }
+
+  // Extensionless / unknown-extension fallback via magic bytes or UTF-8 text sniffing.
+  if (bytes.byteLength >= 4 && bytes[0] === 0xff && bytes[1] === 0xff && bytes[2] === 0xff && bytes[3] === 0xff) {
+    return "arrow";
+  }
+  const probeLen = Math.min(bytes.byteLength, 4096);
+  for (let index = 0; index < probeLen; index += 1) {
+    if (bytes[index] === 0) {
+      throw new AgentError("invalid-file", "Unsupported DuckDB data file format.", { pluginId: PLUGIN_ID });
+    }
+  }
+  let offset = 0;
+  while (offset < probeLen && (bytes[offset] === 0x20 || bytes[offset] === 0x09 || bytes[offset] === 0x0a || bytes[offset] === 0x0d)) {
+    offset += 1;
+  }
+  if (offset < probeLen && (bytes[offset] === 0x7b || bytes[offset] === 0x5b)) return "json";
+  return "csv";
+}
+
+async function tryLoadVendorExtension(
+  db: Database,
+  connection: Connection,
+  context: ExtractContext,
+  name: "parquet" | "json",
+): Promise<void> {
+  const fileName = `${name}.duckdb_extension.wasm`;
+  let extBytes: Uint8Array;
+  try {
+    extBytes = await context.vendor.bytes(`${VENDOR_EXTENSIONS_DIR}${fileName}`);
+  } catch {
+    return;
+  }
+  db.registerFileBuffer(fileName, extBytes);
+  try {
+    connection.query(`LOAD ${quoteString(fileName)}`);
+  } finally {
+    try { db.dropFile(fileName); } catch { /* ignore */ }
+  }
+}
+
 async function openSession(db: Database, context: ExtractContext): Promise<Session> {
-  const match = findDataFileFormat(context.source.name);
-  if (!match) throw new AgentError("invalid-file", "Unsupported DuckDB data file extension.", { pluginId: PLUGIN_ID });
-  const kind = match.format.kind;
   if (context.source.size > MAX_IN_MEMORY_BYTES) {
     throw new AgentError("resource-limit", "File exceeds the 128 MiB DuckDB extraction limit.", { pluginId: PLUGIN_ID });
   }
   const bytes = await context.source.read(0, context.source.size, context.signal);
-  if (kind === "database" && new TextDecoder("ascii").decode(bytes.subarray(8, 12)) !== DUCKDB_MAGIC) {
-    throw new AgentError("invalid-file", "File does not carry the DuckDB magic header.", { pluginId: PLUGIN_ID });
-  }
   if (context.signal.aborted) throw abortError();
+  const kind = detectKind(context.source.name, bytes);
 
   db.reset();
   db.dropFiles();
@@ -145,6 +200,9 @@ async function openSession(db: Database, context: ExtractContext): Promise<Sessi
       connection.query(`SET ${statement}`);
     }
     try {
+      if (kind === "parquet" || kind === "json") {
+        await tryLoadVendorExtension(db, connection, context, kind);
+      }
       loadSource(db, connection, kind, bytes);
     } catch (error) {
       engineError(error, "invalid-file");
@@ -171,8 +229,9 @@ export function withSession<T>(context: ExtractContext, work: (session: Session)
     } catch (error) {
       engineError(error, "invalid-file");
     } finally {
-      // An attached buffer stays pinned until the next session's `reset()` closes it.
-      session.connection.close();
+      try { session.connection.close(); } catch { /* ignore */ }
+      try { db.reset(); } catch { /* ignore */ }
+      try { db.dropFiles(); } catch { /* ignore */ }
     }
   };
   const result = queue.then(run, run);
@@ -194,7 +253,7 @@ function codeOnly(sql: string): string {
 
 const READ_ONLY_FIRST_WORDS = new Set(["SELECT", "WITH", "FROM", "VALUES", "DESCRIBE", "SHOW", "SUMMARIZE", "EXPLAIN"]);
 const WRITE_SQL_PATTERN =
-  /\b(INSERT|UPDATE|DELETE|MERGE|TRUNCATE|CREATE|DROP|ALTER|ATTACH|DETACH|COPY|EXPORT|IMPORT|INSTALL|LOAD|SET|RESET|PRAGMA|CALL|CHECKPOINT|VACUUM)\b/i;
+  /(?:^|[()]\s*)(INSERT|UPDATE|DELETE|MERGE|TRUNCATE|CREATE|DROP|ALTER|ATTACH|DETACH|COPY|EXPORT|IMPORT|INSTALL|LOAD|SET|RESET|PRAGMA|CALL|CHECKPOINT|VACUUM)\b(?!\s*\))/i;
 
 /** Returns the statement without trailing semicolons, or throws for anything but a single read-only query. */
 export function assertReadOnlySql(rawSql: string): { readonly sql: string; readonly firstWord: string } {
@@ -202,7 +261,17 @@ export function assertReadOnlySql(rawSql: string): { readonly sql: string; reado
   if (!sql) throw new AgentError("invalid-argument", "SQL query cannot be empty.", { pluginId: PLUGIN_ID });
   const code = codeOnly(sql);
   const firstWord = /^\(*\s*([A-Za-z]+)/.exec(code)?.[1]?.toUpperCase() ?? "";
-  if (!READ_ONLY_FIRST_WORDS.has(firstWord) || WRITE_SQL_PATTERN.test(code)) {
+  let innerCode = code;
+  if (firstWord === "EXPLAIN") {
+    innerCode = code.replace(/^EXPLAIN(?:\s+ANALYZE)?(?:\s*\([^)]*\))?\s+/i, "");
+    const explainedWord = /^\(*\s*([A-Za-z]+)/.exec(innerCode)?.[1]?.toUpperCase() ?? "";
+    if (!READ_ONLY_FIRST_WORDS.has(explainedWord)) {
+      throw new AgentError("unsupported-capability", `Only read-only SQL queries are permitted (rejected "EXPLAIN ${explainedWord || "unknown"}").`, {
+        pluginId: PLUGIN_ID,
+      });
+    }
+  }
+  if (!READ_ONLY_FIRST_WORDS.has(firstWord) || WRITE_SQL_PATTERN.test(innerCode)) {
     throw new AgentError("unsupported-capability", `Only read-only SQL queries are permitted (rejected "${firstWord || "unknown"}").`, {
       pluginId: PLUGIN_ID,
     });
