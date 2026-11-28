@@ -6,6 +6,7 @@ import { createViewerTestContext, truncated, type ViewerTestContext } from "@any
 
 import { ofdViewer } from "./index";
 import { buildOfd } from "./test-fixtures";
+import { createOfdView } from "./view";
 
 const contexts: ViewerTestContext[] = [];
 
@@ -214,6 +215,42 @@ describe("OFD viewer", () => {
     } finally {
       getContextSpy.mockRestore();
       toBlobSpy.mockRestore();
+    }
+  });
+
+  it("rejects captureImage cleanly when page dimensions are non-positive or NaN", async () => {
+    const setTransform = vi.fn();
+    const getContextSpy = vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(
+      () => ({ setTransform } as unknown as CanvasRenderingContext2D),
+    );
+    try {
+      for (const badSize of [{ width: 0, height: 100 }, { width: Number.NaN, height: 100 }, { width: 100, height: -5 }]) {
+        const fakeDoc = {
+          pkg: { close: async () => {} },
+          pages: [{ id: "1", path: "Doc_0/Pages/Page_0/Content.xml" }],
+          pageArea: { width: 210, height: 297 },
+          outline: [],
+        } as unknown as Parameters<typeof createOfdView>[2];
+        const fakePage = {
+          ...badSize,
+          layers: [],
+          stamps: [],
+          annotations: [],
+        } as unknown as Parameters<typeof createOfdView>[3];
+        const view = createOfdView(
+          "bad.ofd",
+          "en",
+          fakeDoc,
+          fakePage,
+          { noOutline: "No outline", renderFailed: "Render failed" } as Parameters<typeof createOfdView>[4],
+          new AbortController().signal,
+        );
+        await expectCode(view.captureImage({ maxDimension: 200 }), "invalid-file");
+        expect(setTransform).not.toHaveBeenCalled();
+        view.dispose();
+      }
+    } finally {
+      getContextSpy.mockRestore();
     }
   });
 });

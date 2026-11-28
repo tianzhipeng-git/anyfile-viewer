@@ -5,6 +5,9 @@ import { AgentError, abortError, type CaptureImageOptions } from "@anyfile/viewe
 const VIEWS = ["top", "front", "right", "iso"] as const;
 type View = (typeof VIEWS)[number];
 
+/** Maximum off-screen capture side length (4096 × 4096 = 16M px, 64 MiB RGBA buffer). */
+const MAX_CAPTURE_DIMENSION = 4096;
+
 export interface CaptureScene {
   readonly renderer: WebGLRenderer;
   readonly scene: Scene;
@@ -22,8 +25,9 @@ function viewDirection(view: View, up: "y" | "z"): Vector3 {
 }
 
 function parseView(target: string | undefined, planar: boolean): View {
-  if (target === undefined || target === "") return planar ? "top" : "iso";
-  const view = target.replace(/^view:/, "") as View;
+  const trimmed = target?.trim() ?? "";
+  if (trimmed === "") return planar ? "top" : "iso";
+  const view = trimmed.replace(/^view:/, "").trim() as View;
   if (!VIEWS.includes(view)) {
     throw new AgentError("target-not-found", `Unknown 3D view "${target}". Use one of: ${VIEWS.join(", ")}.`);
   }
@@ -41,9 +45,14 @@ export async function captureSceneImage(capture: CaptureScene, options: CaptureI
   }
   const { renderer, scene, radius } = capture;
   const view = parseView(options.target, capture.planar);
-  const size = Math.max(1, Math.min(Math.round(options.maxDimension), renderer.capabilities.maxTextureSize));
+  if (renderer.getContext()?.isContextLost()) {
+    throw new AgentError("runtime-unavailable", "WebGL context is lost.");
+  }
+  const maxSize = Math.min(MAX_CAPTURE_DIMENSION, renderer.capabilities.maxTextureSize);
+  const size = Math.max(1, Math.min(Math.round(options.maxDimension), maxSize));
 
-  const camera = new OrthographicCamera(-radius, radius, radius, -radius, radius / 1000, radius * 1000);
+  const extent = radius * 1.25;
+  const camera = new OrthographicCamera(-extent, extent, extent, -extent, radius / 1000, radius * 1000);
   const direction = viewDirection(view, capture.up);
   camera.up.copy(capture.up === "z" ? new Vector3(0, 0, 1) : new Vector3(0, 1, 0));
   if (Math.abs(direction.dot(camera.up)) > 0.999) camera.up.set(0, capture.up === "z" ? 1 : 0, capture.up === "z" ? 0 : -1);
@@ -64,6 +73,9 @@ export async function captureSceneImage(capture: CaptureScene, options: CaptureI
     target.dispose();
   }
   if (options.signal?.aborted) throw abortError();
+  if (renderer.getContext()?.isContextLost()) {
+    throw new AgentError("runtime-unavailable", "WebGL context was lost during capture.");
+  }
 
   // WebGL rows are bottom-up; flip into a 2D canvas for PNG encoding.
   const canvas = document.createElement("canvas");

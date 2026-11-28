@@ -19,7 +19,9 @@ export const print3dViewer: FileViewerPlugin = {
       else if (ext === "amf") document = (await import("./amf")).loadAmf(new TextDecoder().decode(bytes));
       else throw new Error("Unsupported extension");
       if (signal.aborted) throw new DOMException("Aborted", "AbortError");
-      viewer = create3dViewer(context.container, document, locale, file.name);
+      viewer = create3dViewer(context.container, document, locale, file.name, () => {
+        if (!disposed && !signal.aborted) context.reportPreview?.({ outcome: "success", kind: "static" });
+      });
       signal.addEventListener("abort", dispose, { once: true });
       return { dispose, captureImage: (options) => viewer!.captureImage(options) };
     } catch (error) {
