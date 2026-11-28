@@ -1,3 +1,4 @@
+import { AgentError, ViewerError } from "@anyfile/viewer-protocol";
 import { createViewerTestContext } from "@anyfile/viewer-test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -151,6 +152,58 @@ describe("postscript viewer protocol compliance", () => {
     const test = createViewerTestContext(new File(["not postscript"], "fake.eps"));
     await expect(postscriptViewer.open(test.context)).rejects.toMatchObject({ code: "invalid-file" });
     expect(MockWorker.instances).toHaveLength(0);
+    test.cleanup();
+  });
+
+  it("reports preview readiness and captures pages with target, streaming step, abort, and dispose guards", async () => {
+    MockWorker.streaming = true;
+    const toBlobSpy = vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation(function (
+      this: HTMLCanvasElement,
+      cb: BlobCallback,
+      type?: string,
+    ) {
+      cb(new Blob([new Uint8Array([137, 80, 78, 71])], { type: type ?? "image/png" }));
+    });
+    const file = new File(["%!PS-Adobe-3.0\nshowpage\nshowpage\n"], "multi.ps");
+    const test = createViewerTestContext(file);
+    const preview = vi.fn();
+    const controller = await postscriptViewer.open({ ...test.context, reportPreview: preview });
+
+    expect(preview).toHaveBeenCalledWith({ outcome: "success", kind: "static" });
+    expect(typeof controller.captureImage).toBe("function");
+
+    const page1 = await controller.captureImage!({ maxDimension: 300 });
+    expect(page1.type).toBe("image/png");
+    expect(page1.size).toBeGreaterThan(0);
+
+    // page:2 triggers streaming step() automatically
+    const page2 = await controller.captureImage!({ target: "page:2", maxDimension: 240 });
+    expect(page2.type).toBe("image/png");
+    const renderReq = MockWorker.instances[0]!.requests.at(-1);
+    expect(renderReq).toMatchObject({ type: "render", pageIndex: 1, width: 240, height: 160 });
+
+    const page2Num = await controller.captureImage!({ target: "2", maxDimension: 120 });
+    expect(page2Num.type).toBe("image/png");
+
+    for (const badTarget of ["page:0", "page:3", "foo"]) {
+      const err = await controller.captureImage!({ target: badTarget, maxDimension: 200 }).catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(AgentError);
+      expect((err as AgentError).code).toBe("target-not-found");
+    }
+
+    const badDim = await controller.captureImage!({ maxDimension: 0 }).catch((e: unknown) => e);
+    expect(badDim).toBeInstanceOf(AgentError);
+    expect((badDim as AgentError).code).toBe("invalid-argument");
+
+    const aborted = new AbortController();
+    aborted.abort();
+    await expect(controller.captureImage!({ maxDimension: 200, signal: aborted.signal })).rejects.toMatchObject({
+      name: "AbortError",
+    });
+
+    await controller.dispose();
+    await expect(controller.captureImage!({ maxDimension: 200 })).rejects.toBeInstanceOf(ViewerError);
+    toBlobSpy.mockRestore();
     test.cleanup();
   });
 });

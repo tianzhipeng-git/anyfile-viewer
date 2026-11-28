@@ -8,6 +8,7 @@ import {
   readBlob,
 } from "@anyfile/viewer-protocol";
 
+import { captureLegacyOfficePage } from "./capture";
 import { CfbfError, parseCfbf } from "./cfbf";
 import { DocParseError, parseDoc } from "./doc";
 import { legacyOfficeManifest } from "./manifest";
@@ -108,7 +109,13 @@ async function openLegacyOffice(context: OpenViewerContext): Promise<ViewerContr
     signal.addEventListener("abort", dispose, { once: true });
     reportProgress({ stage: "ready", message: copy.ready });
     reportPreview?.({ outcome: "success", kind: "static" });
-    return { dispose };
+    return {
+      dispose,
+      captureImage(options) {
+        if (disposed || !rendered) return Promise.reject(new ViewerError("open-failed", "Legacy Office viewer has been disposed."));
+        return captureLegacyOfficePage(rendered.root, model, options, signal);
+      },
+    };
   } catch (error) {
     dispose();
     if (error instanceof DOMException && error.name === "AbortError") throw error;

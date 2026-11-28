@@ -9,6 +9,7 @@ import {
   readBlob,
 } from "@anyfile/viewer-protocol";
 
+import { capturePowerpointSlide } from "./capture";
 import { powerpointManifest } from "./manifest";
 
 const MAX_FILE_BYTES = 128 * 1024 * 1024;
@@ -98,7 +99,14 @@ async function openPowerpoint(context: OpenViewerContext): Promise<ViewerControl
       throw abortError();
     }
     reportProgress({ stage: "ready", message: copy.ready });
-    return { dispose };
+    context.reportPreview?.({ outcome: "success", kind: "static" });
+    return {
+      dispose,
+      captureImage(options) {
+        if (disposed || !viewer) return Promise.reject(new ViewerError("open-failed", "PowerPoint viewer has been disposed."));
+        return capturePowerpointSlide(root, slides, viewer, options, signal);
+      },
+    };
   } catch (error) {
     dispose();
     if (error instanceof ViewerError || (error instanceof DOMException && error.name === "AbortError")) {
