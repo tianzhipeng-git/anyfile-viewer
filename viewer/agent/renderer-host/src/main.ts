@@ -172,12 +172,14 @@ window.__ANYFILE_RENDER_HOST__ = {
       activeController = controller;
 
       // Wait for explicit reportPreview, with a short post-open paint fallback for plugins that don't emit it.
+      let fallbackTimerId: ReturnType<typeof setTimeout> | undefined;
       const fallbackTimer = new Promise<ViewerPreviewResult>((resolve) => {
-        setTimeout(() => {
+        fallbackTimerId = setTimeout(() => {
           resolve({ outcome: "success", kind: "static" });
         }, 1500);
       });
       const preview = await Promise.race([previewPromise, fallbackTimer]);
+      clearTimeout(fallbackTimerId);
       if (preview.outcome === "failure") {
         return {
           outcome: "failure",

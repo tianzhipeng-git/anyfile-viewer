@@ -130,7 +130,18 @@ export class CdpClient {
       const payload: Record<string, unknown> = { id, method };
       if (params) payload.params = params;
       if (sessionId) payload.sessionId = sessionId;
-      this.ws.send(JSON.stringify(payload));
+      try {
+        this.ws.send(JSON.stringify(payload));
+      } catch (error) {
+        clearTimeout(timer);
+        this.pending.delete(id);
+        rejectCmd(
+          new AgentError(
+            "runtime-unavailable",
+            `Failed to send CDP command ${method}: ${error instanceof Error ? error.message : String(error)}`,
+          ),
+        );
+      }
     });
   }
 
@@ -195,35 +206,76 @@ export async function launchHeadlessBrowser(timeoutMs = 15_000): Promise<Headles
     stdio: ["ignore", "ignore", "pipe"],
   });
 
+  let exited = false;
+  child.once("exit", () => {
+    exited = true;
+  });
+
+  const isProcessExited = () => exited || child.exitCode !== null || child.signalCode !== null;
+
+  const waitForExit = (ms: number) =>
+    isProcessExited()
+      ? Promise.resolve()
+      : new Promise<void>((resolveExit) => {
+          const timer = setTimeout(() => {
+            child.off("exit", onExit);
+            resolveExit();
+          }, ms);
+          const onExit = () => {
+            clearTimeout(timer);
+            resolveExit();
+          };
+          child.once("exit", onExit);
+        });
+
   const cleanupProfile = async () => {
     await rm(profileDir, { recursive: true, force: true }).catch(() => undefined);
+  };
+
+  const forceKillAndCleanup = async () => {
+    if (!isProcessExited()) {
+      try {
+        child.kill("SIGKILL");
+      } catch {
+        // Ignore if process already exited.
+      }
+      await waitForExit(1000);
+    }
+    await cleanupProfile();
   };
 
   let wsUrl: string;
   try {
     wsUrl = await new Promise<string>((resolveUrl, rejectUrl) => {
       let stderrBuf = "";
+      const cleanup = () => {
+        clearTimeout(timer);
+        child.stderr?.off("data", onStderr);
+        child.off("error", onError);
+        child.off("exit", onExit);
+      };
       const timer = setTimeout(() => {
+        cleanup();
         rejectUrl(new AgentError("timeout", "Timed out waiting for Chromium DevTools endpoint."));
       }, timeoutMs);
 
-      child.stderr?.setEncoding("utf8");
-      child.stderr?.on("data", (chunk: string) => {
+      const onStderr = (chunk: string) => {
         stderrBuf += chunk;
         const match = /DevTools listening on (ws:\/\/127\.0\.0\.1:\d+\/devtools\/browser\/\S+)/.exec(stderrBuf);
         if (match) {
-          clearTimeout(timer);
+          cleanup();
+          child.stderr?.resume();
           resolveUrl(match[1]);
         }
-      });
+      };
 
-      child.once("error", (err) => {
-        clearTimeout(timer);
+      const onError = (err: Error) => {
+        cleanup();
         rejectUrl(new AgentError("runtime-unavailable", `Failed to launch browser: ${err.message}`));
-      });
+      };
 
-      child.once("exit", (code) => {
-        clearTimeout(timer);
+      const onExit = (code: number | null) => {
+        cleanup();
         rejectUrl(
           new AgentError(
             "runtime-unavailable",
@@ -233,11 +285,15 @@ export async function launchHeadlessBrowser(timeoutMs = 15_000): Promise<Headles
                 : ""),
           ),
         );
-      });
+      };
+
+      child.stderr?.setEncoding("utf8");
+      child.stderr?.on("data", onStderr);
+      child.once("error", onError);
+      child.once("exit", onExit);
     });
   } catch (error) {
-    child.kill("SIGKILL");
-    await cleanupProfile();
+    await forceKillAndCleanup();
     throw error;
   }
 
@@ -245,33 +301,30 @@ export async function launchHeadlessBrowser(timeoutMs = 15_000): Promise<Headles
   try {
     cdp = await CdpClient.connect(wsUrl, timeoutMs);
   } catch (error) {
-    child.kill("SIGKILL");
-    await cleanupProfile();
+    await forceKillAndCleanup();
     throw error;
   }
 
-  let exited = false;
-  child.once("exit", () => {
-    exited = true;
-  });
-
   return {
     cdp,
-    isAlive: () => !exited && cdp.isOpen,
+    isAlive: () => !isProcessExited() && cdp.isOpen,
     async close() {
       cdp.close();
-      if (!exited) {
-        child.kill("SIGTERM");
-        await new Promise<void>((resolveExit) => {
-          const killTimer = setTimeout(() => {
-            if (!exited) child.kill("SIGKILL");
-            resolveExit();
-          }, 2000);
-          child.once("exit", () => {
-            clearTimeout(killTimer);
-            resolveExit();
-          });
-        });
+      if (!isProcessExited()) {
+        try {
+          child.kill("SIGTERM");
+        } catch {
+          // Ignore if process already exited.
+        }
+        await waitForExit(2000);
+        if (!isProcessExited()) {
+          try {
+            child.kill("SIGKILL");
+          } catch {
+            // Ignore if process already exited.
+          }
+          await waitForExit(1000);
+        }
       }
       await cleanupProfile();
     },

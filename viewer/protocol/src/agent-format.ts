@@ -45,12 +45,13 @@ export function paginateText(
   contentType: ReadResult["contentType"] = "markdown",
   pluginId?: string,
 ): ReadResult {
+  const limit = Math.max(0, Math.min(maxBytes, HARD_READ_MAX_BYTES));
   const bytes = encoder.encode(text);
   const offset = parsePositionCursor(cursor, "offset:", pluginId);
   if (offset > bytes.byteLength) {
     throw new AgentError("target-not-found", `Cursor offset ${offset} is out of range.`, { pluginId });
   }
-  let cut = Math.min(offset + maxBytes, bytes.byteLength);
+  let cut = Math.min(offset + limit, bytes.byteLength);
   while (cut > offset && cut < bytes.byteLength && (bytes[cut] & 0xc0) === 0x80) cut -= 1;
   const truncated = cut < bytes.byteLength;
   return {
@@ -68,6 +69,7 @@ export function paginateLines(
   maxBytes: number,
   pluginId?: string,
 ): { readonly content: string; readonly nextCursor?: string; readonly truncated: boolean } {
+  const limit = Math.max(0, Math.min(maxBytes, HARD_READ_MAX_BYTES));
   const start = parsePositionCursor(cursor, "line:", pluginId);
   if (start > lines.length) {
     throw new AgentError("target-not-found", `Cursor line ${start} is out of range.`, { pluginId });
@@ -78,9 +80,9 @@ export function paginateLines(
   let cut = false;
   while (index < lines.length) {
     const lineBytes = byteLength(lines[index]) + (selected.length > 0 ? 1 : 0);
-    if (used + lineBytes > maxBytes) {
+    if (used + lineBytes > limit) {
       if (selected.length === 0) {
-        selected.push(truncateUtf8(lines[index], maxBytes).text);
+        selected.push(truncateUtf8(lines[index], limit).text);
         index += 1;
         cut = true;
       }
@@ -118,7 +120,8 @@ export interface MarkdownTablePageOptions {
  * source rows (filtered or not); a single row wider than the budget is cut rather than stalling.
  */
 export function renderMarkdownTablePage(options: MarkdownTablePageOptions): ReadResult {
-  const { columns, start, maxBytes, cursorPrefix } = options;
+  const { columns, start, cursorPrefix } = options;
+  const limit = Math.max(0, Math.min(options.maxBytes, HARD_READ_MAX_BYTES));
   const header = `| ${columns.map(escapeMarkdownCell).join(" | ")} |\n| ${columns.map(() => "---").join(" | ")} |`;
   const lines = [header];
   let used = byteLength(header);
@@ -126,8 +129,8 @@ export function renderMarkdownTablePage(options: MarkdownTablePageOptions): Read
   let included = 0;
   let stoppedEarly = false;
 
-  if (used > maxBytes) {
-    return { content: truncateUtf8(header, maxBytes).text, contentType: "markdown", truncated: true };
+  if (used > limit) {
+    return { content: truncateUtf8(header, limit).text, contentType: "markdown", truncated: true };
   }
 
   for (const row of options.rows) {
@@ -137,8 +140,8 @@ export function renderMarkdownTablePage(options: MarkdownTablePageOptions): Read
     }
     const line = `| ${row.map(escapeMarkdownCell).join(" | ")} |`;
     const lineBytes = byteLength(line) + 1;
-    if (used + lineBytes > maxBytes) {
-      const room = maxBytes - used - 1;
+    if (used + lineBytes > limit) {
+      const room = limit - used - 1;
       if (included === 0 && room > 0) {
         lines.push(truncateUtf8(line, room).text);
         position += 1;

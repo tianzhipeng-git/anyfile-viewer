@@ -108,7 +108,14 @@ await esbuild.build({
   chunkNames: "chunks/[name]-[hash]",
   conditions: ["node", "import", "default"],
   banner: {
-    js: 'import { createRequire as __anyfileCreateRequire } from "node:module"; const require = __anyfileCreateRequire(import.meta.url);',
+    js: [
+      'import { createRequire as __anyfileCreateRequire } from "node:module";',
+      'import { dirname as __anyfileDirname } from "node:path";',
+      'import { fileURLToPath as __anyfileFileURLToPath } from "node:url";',
+      "const require = __anyfileCreateRequire(import.meta.url);",
+      "const __filename = __anyfileFileURLToPath(import.meta.url);",
+      "const __dirname = __anyfileDirname(__filename);",
+    ].join(" "),
   },
   external: ["node:*", "happy-dom"],
 });
