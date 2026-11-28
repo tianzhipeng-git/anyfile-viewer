@@ -317,6 +317,9 @@ importers:
       '@anyfile/viewer-registry':
         specifier: workspace:*
         version: link:../registry
+      happy-dom:
+        specifier: 20.11.6
+        version: 20.11.6
     devDependencies:
       '@anyfile/viewer-test':
         specifier: workspace:*

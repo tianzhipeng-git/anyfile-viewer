@@ -29,11 +29,13 @@ afterEach(async () => {
 class FakeWebSocket {
   static readonly OPEN = 1;
   static readonly CLOSED = 3;
+  readonly url: string;
   readyState = FakeWebSocket.OPEN;
   private readonly handlers = new Map<string, Set<(event: unknown) => void>>();
   sendImpl: (data: string) => void = () => undefined;
 
-  constructor(_url: string) {
+  constructor(url: string) {
+    this.url = url;
     queueMicrotask(() => this.emit("open", {}));
   }
 
@@ -91,11 +93,11 @@ describe("extraBrowserArgs & mapHostErrorCode", () => {
 
 describe("CdpClient cleanup", () => {
   it("clears pending map and rejects cleanly when ws.send throws synchronously", async () => {
-    let createdWs: FakeWebSocket | undefined;
+    const sockets: FakeWebSocket[] = [];
     class ThrowingWebSocket extends FakeWebSocket {
       constructor(url: string) {
         super(url);
-        createdWs = this;
+        sockets.push(this);
         this.sendImpl = () => {
           throw new Error("socket broken");
         };
@@ -109,16 +111,16 @@ describe("CdpClient cleanup", () => {
       message: expect.stringContaining("socket broken"),
     });
     expect((client as unknown as { pending: Map<number, unknown> }).pending.size).toBe(0);
-    expect(createdWs).toBeDefined();
+    expect(sockets).toHaveLength(1);
     client.close();
   });
 
   it("fails all pending commands on close() and WebSocket close events", async () => {
-    let createdWs: FakeWebSocket | undefined;
+    const sockets: FakeWebSocket[] = [];
     class IdleWebSocket extends FakeWebSocket {
       constructor(url: string) {
         super(url);
-        createdWs = this;
+        sockets.push(this);
       }
     }
     vi.stubGlobal("WebSocket", IdleWebSocket);
@@ -131,7 +133,7 @@ describe("CdpClient cleanup", () => {
 
     const client2 = await CdpClient.connect("ws://127.0.0.1:9222/devtools/browser/b");
     const pending2 = client2.send("Runtime.evaluate", undefined, undefined, 60_000);
-    createdWs!.emit("close", {});
+    sockets.at(-1)!.emit("close", {});
     await expect(pending2).rejects.toMatchObject({ code: "runtime-unavailable" });
     expect(client2.isOpen).toBe(false);
   });
