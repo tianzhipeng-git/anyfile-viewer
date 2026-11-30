@@ -54,4 +54,4 @@ pnpm test viewer/agent                   # includes the dist smoke test
 npm publish viewer/agent/dist            # after bumping "version" in viewer/agent/package.json
 ```
 
-The skill source is [`skills/anyfile/SKILL.md`](../../skills/anyfile/SKILL.md). After changing it, run `pnpm sync:skills` (which defaults to `../anyfile-skills`), then commit and push in [anyfile-skills](https://github.com/tianzhipeng-git/anyfile-skills), the install source for `npx skills add` and the Claude Code marketplace.
+The skill source is [`skills/anyfile/SKILL.md`](https://github.com/tianzhipeng-git/anyfile-viewer/blob/main/skills/anyfile/SKILL.md). After changing it, run `pnpm sync:skills` (which defaults to `../anyfile-skills`), then commit and push in [anyfile-skills](https://github.com/tianzhipeng-git/anyfile-skills), the install source for `npx skills add` and the Claude Code marketplace.
