@@ -2,6 +2,16 @@ import { createInterface } from "node:readline";
 import { AgentError } from "@anyfile/viewer-protocol";
 import { AgentService } from "./agent-core";
 import { toAgentFileError } from "./budget";
+import { AGENT_VERSION } from "./version";
+
+const SUPPORTED_PROTOCOL_VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
+
+const SERVER_INSTRUCTIONS =
+  "Read-only access to local files that plain text tools cannot read (binary, proprietary, archive, database, CAD, 3D, image formats). " +
+  "Always call inspect_file first; it returns capabilities and target ids. Pass target ids and nextCursor values back exactly as returned. " +
+  "Use read_file for structured text, query_file for read-only SQL when capabilities include \"query\", and render_file for a PNG preview of visual formats.";
+
+const READ_ONLY_ANNOTATIONS = { readOnlyHint: true, openWorldHint: false } as const;
 
 interface JsonRpcRequest {
   readonly jsonrpc?: string;
@@ -13,6 +23,7 @@ interface JsonRpcRequest {
 const MCP_TOOLS = [
   {
     name: "inspect_file",
+    annotations: READ_ONLY_ANNOTATIONS,
     description:
       "Inspect a local file to identify its format, supported capabilities (read/query/render), metadata, and readable targets.",
     inputSchema: {
@@ -25,6 +36,7 @@ const MCP_TOOLS = [
   },
   {
     name: "read_file",
+    annotations: READ_ONLY_ANNOTATIONS,
     description:
       "Read structured text, Markdown, or JSON from a local file target with optional cursor pagination, keyword filter, and byte budget.",
     inputSchema: {
@@ -41,6 +53,7 @@ const MCP_TOOLS = [
   },
   {
     name: "query_file",
+    annotations: READ_ONLY_ANNOTATIONS,
     description:
       "Run a read-only SQL query against a supported database file (e.g. SQLite, DuckDB).",
     inputSchema: {
@@ -57,6 +70,7 @@ const MCP_TOOLS = [
   },
   {
     name: "render_file",
+    annotations: READ_ONLY_ANNOTATIONS,
     description:
       "Render a local file (image, document, CAD, 3D, etc.) to a bounded PNG image.",
     inputSchema: {
@@ -200,12 +214,17 @@ export async function runMcpServer(options: McpServerOptions): Promise<void> {
       if (req.id === undefined) continue;
 
       if (req.method === "initialize") {
+        const requested = req.params?.protocolVersion;
         send({
           id: req.id,
           result: {
-            protocolVersion: "2024-11-05",
+            protocolVersion:
+              typeof requested === "string" && SUPPORTED_PROTOCOL_VERSIONS.includes(requested)
+                ? requested
+                : SUPPORTED_PROTOCOL_VERSIONS[0],
             capabilities: { tools: {} },
-            serverInfo: { name: "@anyfile/agent", version: "0.2.0" },
+            serverInfo: { name: "anyfile", version: AGENT_VERSION },
+            instructions: SERVER_INSTRUCTIONS,
           },
         });
       } else if (req.method === "ping") {

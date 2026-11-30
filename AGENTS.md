@@ -17,7 +17,8 @@
 |---|---|
 | `viewer/plugins/<dir>/` | 每个查看器插件一个 pnpm 包；含 `policy.json`（运行时资产声明）、`README.md`、`examples/` 真实样例及可选 `./extract` |
 | `viewer/registry/` | `@anyfile/viewer-registry`：双宿主共享的插件路由顺序、`manifest` 与 `./probe` 表 |
-| `viewer/agent/` | `@anyfile/agent`：AI Agent 本地宿主（CLI、MCP stdio、`worker_threads` 执行池、单一 Vite `renderer-host` 与 `SKILL.md`） |
+| `viewer/agent/` | `@anyfile/agent`：AI Agent 本地宿主（CLI、MCP stdio、`worker_threads` 执行池、单一 Vite `renderer-host`）；构建产物 `dist/` 即 npm 包 `anyfile`，发布流程见其 README |
+| `skills/anyfile/` | 对外 Agent Skill 唯一源文件；随构建复制进 `dist/`，用 `pnpm sync:skills` 同步到 `anyfile-skills` 仓库（`npx skills add` 与 Claude Code 插件市场的安装源，本仓库体积过大不适合作安装源） |
 | `viewer/*`（protocol、ui、rendering*、runtime-assets、testing…） | 共享包，不注册为插件 |
 | `src/lib/viewer-registrations.ts`、`src/lib/registrations/*.ts` | Web 宿主按领域绑定浏览器动态 `load()` |
 | `src/content/` | 站点格式页、插件页、SEO 文案 |
@@ -29,7 +30,7 @@
 |---|---|---|
 | `pnpm check` | check:repo + lint + typecheck + 全部测试（约 1 分钟） | 每次合并前 |
 | `pnpm build` | generate:agent + 资产准备 + Next 构建 + bundle/资产预算（约 1.5 分钟） | 改动注册、依赖、Worker/WASM、资产、`next.config.ts` 时；CI 每次都跑 |
-| `pnpm --filter @anyfile/agent build` | 构建单一 `@anyfile/agent` 分发产物（CLI/MCP、`./extract` chunks、`renderer-host`） | 改动 `viewer/agent` 或 `./extract` 打包边界时 |
+| `pnpm --filter @anyfile/agent build` | 构建 npm 包 `anyfile`（`viewer/agent/dist`：CLI/MCP、`./extract` chunks、`renderer-host`、SKILL.md） | 改动 `viewer/agent` 或 `./extract` 打包边界时 |
 | `pnpm test viewer/plugins/<dir>` | 单个插件测试 | 开发循环 |
 | `pnpm test viewer/agent` | Agent 宿主与 CLI/MCP 测试 | 改动 `viewer/agent` 时 |
 | `pnpm exec vitest related <files>` | 只跑受改动文件影响的测试 | 开发循环 |

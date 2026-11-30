@@ -213,7 +213,7 @@ describe("@anyfile/agent CLI & MCP end-to-end", { timeout: 60_000 }, () => {
         capabilities: {},
         clientInfo: { name: "test", version: "1.0.0" },
       });
-      expect(init.result).toBeTruthy();
+      expect(init.result).toMatchObject({ protocolVersion: "2024-11-05", serverInfo: { name: "anyfile" } });
 
       const tools = await rpc("tools/list", {});
       const toolNames = ((tools.result as { tools: { name: string }[] }).tools).map((t) => t.name);

@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { execFile } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
@@ -28,6 +28,14 @@ const SAMPLES: readonly { readonly label: string; readonly path: string; readonl
 ];
 
 describe.runIf(existsSync(DIST_CLI))("@anyfile/agent dist/cli.mjs offline smoke test", { timeout: 60_000 }, () => {
+  it("is the publishable npm package anyfile with a matching --version", async () => {
+    const distPkg = JSON.parse(readFileSync(resolve(AGENT_ROOT, "dist/package.json"), "utf8")) as Record<string, unknown>;
+    const agentPkg = JSON.parse(readFileSync(resolve(AGENT_ROOT, "package.json"), "utf8")) as { version: string };
+    expect(distPkg).toMatchObject({ name: "anyfile", version: agentPkg.version, bin: { anyfile: "cli.mjs" } });
+    const { stdout } = await execFileAsync(process.execPath, [DIST_CLI, "--version"]);
+    expect(stdout.trim()).toBe(agentPkg.version);
+  });
+
   for (const sample of SAMPLES) {
     it(`inspects ${sample.label} offline via bundled dist/cli.mjs`, async () => {
       const { stdout } = await execFileAsync(process.execPath, [DIST_CLI, "inspect", sample.path], {

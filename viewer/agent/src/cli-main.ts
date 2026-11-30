@@ -5,6 +5,7 @@ import { AgentService } from "./agent-core";
 import { toAgentFileError } from "./budget";
 import { addVendorCache, clearVendorCache, listVendorCache } from "./cache";
 import { runMcpServer } from "./mcp";
+import { AGENT_VERSION } from "./version";
 
 const BOOLEAN_FLAGS = new Set(["help"]);
 
@@ -80,6 +81,7 @@ function printUsage(): void {
       "  render <path> [--target t] [--max-dim px] [--out file] Render bounded PNG image",
       "  cache <list|add <pluginIds...|all>|clear>             Manage local /vendor/ runtime asset cache",
       "  mcp [--allow-dir <dir>...]                            Start MCP stdio server",
+      "  --version                                             Print version",
       "",
     ].join("\n"),
   );
@@ -89,6 +91,10 @@ export async function runCli(argv: readonly string[]): Promise<number> {
   const [command, ...rest] = argv;
   if (!command || command === "--help" || command === "-h") {
     printUsage();
+    return 0;
+  }
+  if (command === "--version" || command === "-v") {
+    process.stdout.write(`${AGENT_VERSION}\n`);
     return 0;
   }
 

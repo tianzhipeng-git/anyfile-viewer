@@ -4,7 +4,7 @@
 
 English · [简体中文](README.zh-CN.md)
 
-[Open the viewer](https://www.anyfile.top/en/view) · [Explore formats](https://www.anyfile.top/en) · [AI Agent CLI & MCP](https://www.anyfile.top/en/agent) · [Report an issue](https://github.com/tianzhipeng-git/anyfile-viewer/issues)
+[Open the viewer](https://www.anyfile.top/en/view) · [Explore formats](https://www.anyfile.top/en) · [AI Agent Skill & MCP](https://www.anyfile.top/en/agent) · [Report an issue](https://github.com/tianzhipeng-git/anyfile-viewer/issues)
 
 Anyfile Viewer is a free, open-source file viewer that reads and previews local files on your device. No desktop installation, no account, and no file uploads for previewing.
 
@@ -47,25 +47,27 @@ Selected files are read, decoded, and rendered in your browser; their contents a
 
 The hosted site uses Google Analytics 4 after visitor consent, and Vercel Speed Insights for page performance. Product events exclude file names and contents. See [measurement setup](docs/product-measurement.md) for event definitions and reporting. Feedback is sent only when you submit the form and does not attach your files. See the [privacy policy](https://www.anyfile.top/en/privacy) for details.
 
-## Use with AI Agents (CLI & MCP)
+## Use with AI Agents
 
-`@anyfile/agent` (`viewer/agent/`) exposes the same local, read-only multi-format engine to Coding Agents and MCP clients via 4 tools (`inspect_file`, `read_file`, `query_file`, `render_file`) and a bundled [SKILL.md](viewer/agent/SKILL.md):
+The same local, read-only format engine is published on npm as [`anyfile`](viewer/agent/README.md) for Coding Agents and MCP clients. There are two ways to connect it:
+
+**Skill + CLI** for agents with a shell (Claude Code, Codex, Cursor, Gemini CLI, …). The [skill](skills/anyfile/SKILL.md) teaches the agent the inspect → read / query / render workflow, and the agent runs the CLI through `npx -y anyfile`:
 
 ```bash
-# Build the standalone agent package locally
-pnpm --filter @anyfile/agent build
+npx skills add tianzhipeng-git/anyfile-skills
 
-# CLI workflow (for terminal Coding Agents)
-node viewer/agent/dist/cli.mjs inspect ./archive.pst
-node viewer/agent/dist/cli.mjs read ./archive.pst --target <target-id>
-node viewer/agent/dist/cli.mjs query ./data.duckdb --sql "SELECT * FROM items LIMIT 20"
-node viewer/agent/dist/cli.mjs render ./drawing.ofd --out preview.png
-
-# MCP stdio server (for desktop/IDE agents)
-node viewer/agent/dist/cli.mjs mcp --allow-dir /path/to/workspace
+# Claude Code can also use the plugin marketplace
+/plugin marketplace add tianzhipeng-git/anyfile-skills
+/plugin install anyfile@anyfile-skills
 ```
 
-Files are read locally with `realpath` directory allowlisting, bounded byte/pixel budgets, read-only SQL guards, and offline browser rendering. See the [AI Agent integration guide](https://www.anyfile.top/en/agent).
+**MCP** for clients without a shell (Claude Desktop, chat apps). It provides the tools `inspect_file`, `read_file`, `query_file`, and `render_file`:
+
+```json
+{ "mcpServers": { "anyfile": { "command": "npx", "args": ["-y", "anyfile", "mcp", "--allow-dir", "/abs/path/to/files"] } } }
+```
+
+Requires Node.js 24+. See the [AI Agent guide](https://www.anyfile.top/en/agent) for details.
 
 ## Run locally
 
@@ -121,7 +123,8 @@ Built with Next.js, React, TypeScript, and a pnpm workspace. Format implementati
 | `src/content/` | Format catalog and bilingual page content |
 | `src/lib/viewer-registrations.ts`, `src/lib/registrations/` | Web host dynamic `load()` bindings grouped by domain |
 | `viewer/registry/` | Shared plugin routing order, manifests, and `./probe` table |
-| `viewer/agent/` | `@anyfile/agent` CLI, MCP stdio server, `worker_threads` pool, Vite `renderer-host`, and `SKILL.md` |
+| `viewer/agent/` | `@anyfile/agent` CLI, MCP stdio server, `worker_threads` pool, and Vite `renderer-host`; `dist/` is the npm package `anyfile` |
+| `skills/anyfile/` | Agent Skill source, mirrored to [anyfile-skills](https://github.com/tianzhipeng-git/anyfile-skills) for installation |
 | `viewer/plugins/` | Individual format viewers, optional `./extract`, and per-plugin `policy.json` |
 | `viewer/protocol/` | Host/plugin interfaces and validation |
 | `viewer/ui/`, `viewer/rendering*/` | Shared UI and rendering infrastructure |

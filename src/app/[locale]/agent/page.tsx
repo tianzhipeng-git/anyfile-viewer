@@ -32,12 +32,27 @@ export default async function AgentPage({ params }: { params: Promise<{ locale: 
             <Button
               nativeButton={false}
               variant="outline"
-              render={<a href="https://github.com/tianzhipeng-git/anyfile-viewer/tree/main/viewer/agent" rel="noreferrer" target="_blank" />}
+              render={<a href="https://www.npmjs.com/package/anyfile" rel="noreferrer" target="_blank" />}
             >
               {content.ctaGitHub}
             </Button>
           </div>
         </header>
+
+        <section className="flex min-w-0 flex-col gap-6 border-t pt-8">
+          <div className="flex flex-col gap-2">
+            <h2 className="text-2xl font-semibold">{content.connectTitle}</h2>
+            <p className="leading-7 text-muted-foreground">{content.connectDescription}</p>
+          </div>
+          {content.paths.map((path) => (
+            <div key={path.title} className="flex min-w-0 flex-col gap-3 rounded-lg border p-5">
+              <h3 className="text-xl font-semibold">{path.title}</h3>
+              <p className="font-medium">{path.audience}</p>
+              <p className="leading-7 text-muted-foreground">{path.body}</p>
+              <pre className="overflow-x-auto rounded-lg bg-muted p-4 text-sm"><code>{path.code}</code></pre>
+            </div>
+          ))}
+        </section>
 
         <section className="flex min-w-0 flex-col gap-4 border-t pt-8">
           <h2 className="text-2xl font-semibold">{content.toolsTitle}</h2>
@@ -62,23 +77,6 @@ export default async function AgentPage({ params }: { params: Promise<{ locale: 
               </tbody>
             </table>
           </div>
-        </section>
-
-        <section className="flex min-w-0 flex-col gap-4 border-t pt-8">
-          <h2 className="text-2xl font-semibold">{content.cliTitle}</h2>
-          <p className="leading-7 text-muted-foreground">{content.cliDescription}</p>
-          <pre className="overflow-x-auto rounded-lg bg-muted p-4 text-sm"><code>{content.cliCode}</code></pre>
-        </section>
-
-        <section className="flex min-w-0 flex-col gap-4 border-t pt-8">
-          <h2 className="text-2xl font-semibold">{content.mcpTitle}</h2>
-          <p className="leading-7 text-muted-foreground">{content.mcpDescription}</p>
-          <pre className="overflow-x-auto rounded-lg bg-muted p-4 text-sm"><code>{content.mcpCode}</code></pre>
-        </section>
-
-        <section className="flex flex-col gap-4 border-t pt-8">
-          <h2 className="text-2xl font-semibold">{content.skillTitle}</h2>
-          <p className="leading-7 text-muted-foreground">{content.skillBody}</p>
         </section>
 
         <section className="flex flex-col gap-4 border-t pt-8">

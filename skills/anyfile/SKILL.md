@@ -1,0 +1,101 @@
+---
+name: anyfile
+description: Read local files that plain text tools cannot — binary, proprietary, archive, and database formats such as PDF, Office/iWork/Visio/Project, SQLite/DuckDB, Outlook PST, Apple plist, HDF5/NetCDF, SPSS/Stata/SAS, EPUB/DjVu/CHM, ZIP/7z/RAR, PSD/EXR/HEIC/JXL/camera RAW/DICOM, CAD and BIM (DWG/DXF/IFC/STEP), 3D models, fonts, ML weights, WASM/ELF/PE binaries, and extensionless blobs. Use when the user asks what is inside such a file, or when Read/cat returns binary garbage. Runs the `anyfile` CLI locally and read-only to inspect the format, extract structured text, run read-only SQL, or render a bounded PNG preview.
+license: Apache-2.0
+compatibility: Requires Node.js 24+ (the CLI runs via npx). Rendering documents, CAD, and 3D needs a local Chrome, Edge, Brave, or Chromium.
+---
+
+# anyfile
+
+`anyfile` identifies and reads a wide range of file formats entirely on this machine. Nothing is uploaded, and it never modifies files.
+
+Do not use it for plain text, source code, or images your own file-reading tool can already view (PNG, JPEG, GIF, WebP). Read those directly.
+
+## Setup
+
+Run `anyfile --version`. If the command is not found, use `npx -y anyfile` instead of `anyfile` in every command below (Node.js 24+ required). The user can install it permanently with `npm i -g anyfile`.
+
+## Workflow
+
+### 1. Inspect first
+
+```bash
+anyfile inspect ./data.sqlite
+```
+
+This prints JSON: the detected format, `capabilities`, format `metadata`, and readable `targets`.
+
+```json
+{
+  "pluginId": "sqlite-database",
+  "formatName": "SQLite viewer",
+  "matchedBy": "extension",
+  "capabilities": ["read", "query"],
+  "metadata": { "sizeBytes": 12288, "tableCount": 2, "tables": [{ "name": "users", "rows": 5, "columns": ["id:INTEGER", "name:TEXT"] }] },
+  "targets": [
+    { "id": "schema", "title": "Database Schema", "kind": "entry" },
+    { "id": "table:users", "title": "users", "kind": "table", "size": 5 }
+  ]
+}
+```
+
+`metadata` often answers the question on its own (page count, table schemas, author, dimensions). Stop there if it does.
+
+### 2. Choose the next command from `capabilities`
+
+| Goal | Command | When |
+|---|---|---|
+| Text, tables, or JSON | `anyfile read <path> [--target <id>]` | `capabilities` contains `read` |
+| Filter or aggregate data | `anyfile query <path> --sql "<SELECT ...>"` | `capabilities` contains `query` |
+| See what it looks like | `anyfile render <path> [--target <id>] --out preview.png` | Images, pages, drawings, models, slides |
+
+### 3. Read
+
+```bash
+anyfile read ./mail.pst --target folder:8042
+anyfile read ./mail.pst --target folder:8042 --filter invoice
+```
+
+- Copy target ids exactly from `targets`. They are opaque; never build them yourself.
+- Without `--target`, the first or default target is read.
+- Output is capped at 48 KiB by default (`--max-bytes`, up to 262144). When more remains, `nextCursor: <cursor>` is printed on stderr. Continue with `--cursor <cursor>`, using the same `--target`.
+- For large output, add `--out chunk.md`. Content goes to the file, and stdout prints a JSON summary that includes `nextCursor`.
+
+### 4. Query (databases)
+
+```bash
+anyfile query ./data.sqlite --sql "SELECT role, count(*) FROM users GROUP BY role"
+```
+
+Only read-only SQL is allowed (`SELECT`, `WITH`, `EXPLAIN`, read-only `PRAGMA`). Take table and column names from `metadata` or the `schema` target, and add `LIMIT` to wide scans.
+
+### 5. Render
+
+```bash
+anyfile render ./drawing.dwg --out /tmp/drawing.png
+anyfile render ./report.pdf --target page:3 --max-dim 1200 --out /tmp/page3.png
+anyfile render ./part.step --target iso --out /tmp/part.png
+```
+
+- Always pass `--out`; without it, raw PNG bytes go to stdout. Open the PNG with your image-viewing tool afterwards.
+- The longest side defaults to 1600 px (`--max-dim`, up to 4096).
+- Raster formats (PSD, EXR, HDR, HEIC, JXL, DICOM, camera RAW) render without a browser. Documents, CAD, Office, and 3D render through a local Chromium-based browser even when `capabilities` does not list `render`.
+- 3D models accept `--target top|front|right|iso`.
+
+## Errors
+
+Failures print one JSON object on stderr, `{"code": "...", "message": "..."}`, and the command exits with status 1.
+
+| `code` | What to do |
+|---|---|
+| `invalid-argument` | Fix the command (missing path or `--sql`, bad flag value, SQL syntax). |
+| `access-denied` | The path does not exist or cannot be read. Check it. |
+| `target-not-found` | Re-run `inspect` and copy an `id` from `targets`. |
+| `unsupported-capability` | The format cannot do that operation. Try another one from `capabilities`, or `render`. |
+| `invalid-file` / `encrypted-file` | The file is corrupt, unrecognized, or password-protected. Tell the user. |
+| `runtime-unavailable` | No local browser or WebGL, or a decoder download failed. Set `ANYFILE_BROWSER_PATH` to a Chromium-based browser (add `ANYFILE_BROWSER_ARGS=--no-sandbox` in containers), or check network access. |
+| `timeout` / `resource-limit` | Narrow the scope: pick a smaller target, lower `--max-bytes` or `--max-dim`, or add `LIMIT`. |
+
+## Offline use
+
+Some formats download a WASM decoder on first use into `~/.cache/anyfile` (SHA-256 verified; file contents are never sent). For machines without network access, pre-fetch them with `anyfile cache add all`.

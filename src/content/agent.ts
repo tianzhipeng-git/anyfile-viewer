@@ -6,6 +6,13 @@ export interface AgentToolRow {
   readonly summary: string;
 }
 
+export interface AgentConnectPath {
+  readonly title: string;
+  readonly audience: string;
+  readonly body: string;
+  readonly code: string;
+}
+
 export interface AgentPageContent {
   readonly title: string;
   readonly description: string;
@@ -18,14 +25,9 @@ export interface AgentPageContent {
   readonly toolColCli: string;
   readonly toolColSummary: string;
   readonly tools: readonly AgentToolRow[];
-  readonly cliTitle: string;
-  readonly cliDescription: string;
-  readonly cliCode: string;
-  readonly mcpTitle: string;
-  readonly mcpDescription: string;
-  readonly mcpCode: string;
-  readonly skillTitle: string;
-  readonly skillBody: string;
+  readonly connectTitle: string;
+  readonly connectDescription: string;
+  readonly paths: readonly AgentConnectPath[];
   readonly renderingTitle: string;
   readonly renderingBody: readonly string[];
   readonly cacheTitle: string;
@@ -36,13 +38,13 @@ export interface AgentPageContent {
 }
 
 const english: AgentPageContent = {
-  title: "AI Agent CLI & MCP",
+  title: "anyfile for AI Agents: Skill, CLI & MCP",
   description:
     "Let Coding Agents and MCP clients inspect, extract, query, and render unfamiliar local binary files without uploading them.",
   intro:
-    "@anyfile/agent brings Anyfile’s local multi-format engine to terminal Coding Agents and desktop/IDE MCP clients. Instead of adding one tool per file format, it exposes four uniform read-only operations backed by the same format plugins as the web viewer.",
+    "anyfile brings the web viewer’s local multi-format engine to AI agents. Instead of one tool per file format, it offers four uniform read-only operations, inspect, read, query, and render, backed by the same format plugins as the web viewer.",
   ctaViewer: "Open web viewer",
-  ctaGitHub: "View on GitHub",
+  ctaGitHub: "anyfile on npm",
   toolsTitle: "Four unified tools",
   toolsDescription:
     "CLI subcommands and MCP tools share the same core runtime, pagination cursors, byte budgets, and structured error codes.",
@@ -75,34 +77,40 @@ const english: AgentPageContent = {
         "Render a bounded PNG preview (default 1600 px, max 4096 px) for images, documents, CAD, or 3D models.",
     },
   ],
-  cliTitle: "CLI quick start (for Coding Agents)",
-  cliDescription:
-    "Build @anyfile/agent locally with Node.js 24.x and pnpm, then inspect first and pass exact target IDs returned by inspect.",
-  cliCode: `pnpm --filter @anyfile/agent build
+  connectTitle: "Two ways to connect",
+  connectDescription:
+    "Both paths run the same npm package, anyfile, on your machine and require Node.js 24 or later. Pick the one that matches your agent.",
+  paths: [
+    {
+      title: "Skill + CLI",
+      audience: "For agents that can run shell commands: Claude Code, Codex, Cursor, Gemini CLI, and similar.",
+      body: "Install the anyfile skill into your project or user skills folder. It tells the agent when a file needs anyfile and how to follow the inspect → read / query / render workflow. The agent runs the CLI on demand through npx -y anyfile, or you can install it globally with npm i -g anyfile.",
+      code: `npx skills add tianzhipeng-git/anyfile-skills
 
-node viewer/agent/dist/cli.mjs inspect ./archive.pst
-node viewer/agent/dist/cli.mjs read ./archive.pst --target <target-id>
-node viewer/agent/dist/cli.mjs query ./data.duckdb --sql "SELECT * FROM items LIMIT 20"
-node viewer/agent/dist/cli.mjs render ./drawing.ofd --out preview.png`,
-  mcpTitle: "MCP stdio server (for desktop & IDE clients)",
-  mcpDescription:
-    "Launch the built-in stdio MCP server and grant explicit read-only directory roots with --allow-dir. By default only the current working directory is allowed.",
-  mcpCode: `{
+# Claude Code can also use the plugin marketplace
+/plugin marketplace add tianzhipeng-git/anyfile-skills
+/plugin install anyfile@anyfile-skills
+
+# What the agent runs
+anyfile inspect ./archive.pst
+anyfile read ./archive.pst --target <target-id>
+anyfile query ./data.duckdb --sql "SELECT * FROM items LIMIT 20"
+anyfile render ./drawing.dwg --out preview.png`,
+    },
+    {
+      title: "MCP server",
+      audience: "For clients without a shell: Claude Desktop, chat apps, and other MCP hosts.",
+      body: "Add the stdio server to your client configuration. Only the startup directory and each --allow-dir root are readable. The four tools return the same results and error codes as the CLI, and render_file returns the PNG as image content.",
+      code: `{
   "mcpServers": {
     "anyfile": {
-      "command": "node",
-      "args": [
-        "/abs/path/to/anyfile-viewer/viewer/agent/dist/cli.mjs",
-        "mcp",
-        "--allow-dir",
-        "/abs/path/to/your/workspace"
-      ]
+      "command": "npx",
+      "args": ["-y", "anyfile", "mcp", "--allow-dir", "/abs/path/to/files"]
     }
   }
 }`,
-  skillTitle: "Bundled SKILL.md",
-  skillBody:
-    "The package ships with viewer/agent/SKILL.md so terminal Coding Agents know when to invoke inspect, how to copy opaque target IDs and cursors, when to use --out to avoid flooding stdout, and how to recover from structured error codes.",
+    },
+  ],
   renderingTitle: "Visual rendering paths",
   renderingBody: [
     "Pure-pixel formats with Node decoders (such as PSD, EXR/HDR, DICOM, HEIC, JPEG XL, and camera RAW) encode PNG directly inside a Node worker thread without launching a browser.",
@@ -111,8 +119,8 @@ node viewer/agent/dist/cli.mjs render ./drawing.ofd --out preview.png`,
   cacheTitle: "Shared runtime assets & offline pre-warming",
   cacheBody:
     "Heavy WASM decoders are fetched on demand from https://assets.anyfile.top/vendor/ into ~/.cache/anyfile/vendor/ (override with ANYFILE_CACHE_DIR) and verified against a bundled SHA-256 manifest before use. In air-gapped or offline environments, pre-warm assets ahead of time:",
-  cacheCode: `node viewer/agent/dist/cli.mjs cache add all
-node viewer/agent/dist/cli.mjs cache list`,
+  cacheCode: `anyfile cache add all
+anyfile cache list`,
   securityTitle: "Security and privacy boundaries",
   securityBody: [
     "Strict read-only access: files are opened read-only, paths are canonicalized with realpath against the allowed directory list, and SQL engines enforce read-only mode without external file or network access.",
@@ -122,13 +130,13 @@ node viewer/agent/dist/cli.mjs cache list`,
 };
 
 const chinese: AgentPageContent = {
-  title: "AI Agent 接入（CLI 与 MCP）",
+  title: "anyfile：AI Agent 接入（Skill、CLI 与 MCP）",
   description:
     "让 Coding Agent 与 MCP 客户端在本地只读识别、提取、查询并渲染冷门与专有二进制文件，无需上传文件。",
   intro:
-    "@anyfile/agent 将 Anyfile 的本地多格式引擎开放给终端 Coding Agent 和桌面/IDE MCP 客户端。对外不按格式拆分工具，而是收敛为四个统一的只读操作，与 Web 查看器共享同一套插件。",
+    "anyfile 把 Web 查看器的本地多格式引擎开放给 AI Agent。它不按格式拆分工具，而是提供 inspect、read、query、render 四个统一的只读操作，与 Web 查看器共享同一套格式插件。",
   ctaViewer: "打开 Web 查看器",
-  ctaGitHub: "查看 GitHub 仓库",
+  ctaGitHub: "npm 上的 anyfile",
   toolsTitle: "四个统一工具",
   toolsDescription:
     "CLI 子命令与 MCP 工具共享同一核心运行时、分页游标、字节预算与结构化错误码。",
@@ -157,34 +165,39 @@ const chinese: AgentPageContent = {
       summary: "为图像、文档、CAD 或 3D 模型生成有界 PNG 预览（默认最大边 1600 px，上限 4096 px）。",
     },
   ],
-  cliTitle: "CLI 快速上手（适用于 Coding Agent）",
-  cliDescription:
-    "在 Node.js 24.x 与 pnpm 环境下本地构建 @anyfile/agent；使用时先执行 inspect，再直接复制返回的 target ID 调用后续命令。",
-  cliCode: `pnpm --filter @anyfile/agent build
+  connectTitle: "两种接入方式",
+  connectDescription: "两种方式都在本机运行同一个 npm 包 anyfile，需要 Node.js 24 及以上。按你使用的 Agent 选择其一。",
+  paths: [
+    {
+      title: "Skill + CLI",
+      audience: "适用于能执行命令行的 Agent：Claude Code、Codex、Cursor、Gemini CLI 等。",
+      body: "把 anyfile Skill 安装到项目或用户的 skills 目录。它告诉 Agent 哪些文件需要用 anyfile，以及如何按 inspect → read / query / render 的流程处理。Agent 会按需通过 npx -y anyfile 调用 CLI，也可以用 npm i -g anyfile 全局安装。",
+      code: `npx skills add tianzhipeng-git/anyfile-skills
 
-node viewer/agent/dist/cli.mjs inspect ./archive.pst
-node viewer/agent/dist/cli.mjs read ./archive.pst --target <target-id>
-node viewer/agent/dist/cli.mjs query ./data.duckdb --sql "SELECT * FROM items LIMIT 20"
-node viewer/agent/dist/cli.mjs render ./drawing.ofd --out preview.png`,
-  mcpTitle: "MCP stdio 服务（适用于桌面端与 IDE 客户端）",
-  mcpDescription:
-    "启动内置的 stdio MCP 服务，并通过 --allow-dir 显式授予只读目录白名单；未指定时仅允许访问启动时的当前工作目录。",
-  mcpCode: `{
+# Claude Code 也可以通过插件市场安装
+/plugin marketplace add tianzhipeng-git/anyfile-skills
+/plugin install anyfile@anyfile-skills
+
+# Agent 实际执行的命令
+anyfile inspect ./archive.pst
+anyfile read ./archive.pst --target <target-id>
+anyfile query ./data.duckdb --sql "SELECT * FROM items LIMIT 20"
+anyfile render ./drawing.dwg --out preview.png`,
+    },
+    {
+      title: "MCP 服务",
+      audience: "适用于不能执行命令行的客户端：Claude Desktop、聊天应用及其他 MCP 宿主。",
+      body: "在客户端配置中添加 stdio 服务。只有启动目录和每个 --allow-dir 目录可读。四个工具的结果与错误码和 CLI 一致，render_file 以图片内容返回 PNG。",
+      code: `{
   "mcpServers": {
     "anyfile": {
-      "command": "node",
-      "args": [
-        "/abs/path/to/anyfile-viewer/viewer/agent/dist/cli.mjs",
-        "mcp",
-        "--allow-dir",
-        "/abs/path/to/your/workspace"
-      ]
+      "command": "npx",
+      "args": ["-y", "anyfile", "mcp", "--allow-dir", "/abs/path/to/files"]
     }
   }
 }`,
-  skillTitle: "内置 SKILL.md",
-  skillBody:
-    "包内附带 viewer/agent/SKILL.md，指导终端 Coding Agent 遇到陌生或专有二进制文件时先 inspect、准确传递不透明 target 与 cursor、按需使用 --out 避免刷屏，以及按标准错误码处理失败。",
+    },
+  ],
   renderingTitle: "双路径视觉出图",
   renderingBody: [
     "具备 Node 纯像素解码器的格式（如 PSD、EXR/HDR、DICOM、HEIC、JPEG XL、相机 RAW）直接在 Node worker 线程内解码并编码为 PNG，不启动浏览器。",
@@ -193,8 +206,8 @@ node viewer/agent/dist/cli.mjs render ./drawing.ofd --out preview.png`,
   cacheTitle: "共享运行时资产与离线预热",
   cacheBody:
     "大型 WASM 解码器按需从 https://assets.anyfile.top/vendor/ 下载至 ~/.cache/anyfile/vendor/（可用 ANYFILE_CACHE_DIR 覆盖），并经内置 SHA-256 清单校验后使用。离线或内网环境可提前预热缓存：",
-  cacheCode: `node viewer/agent/dist/cli.mjs cache add all
-node viewer/agent/dist/cli.mjs cache list`,
+  cacheCode: `anyfile cache add all
+anyfile cache list`,
   securityTitle: "安全与隐私边界",
   securityBody: [
     "严格只读：所有文件均以只读方式打开，路径经 realpath 规范化并校验目录白名单；SQL 引擎强制只读并禁用外部文件与网络访问。",

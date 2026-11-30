@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { chmodSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -153,9 +153,31 @@ await vite.build({
   },
 });
 
-// 6. Copy SKILL.md and full /vendor/ SHA-256 manifest into dist/.
-copyFileSync(join(agentRoot, "SKILL.md"), join(distDir, "SKILL.md"));
+// 6. Copy SKILL.md, README, LICENSE, and full /vendor/ SHA-256 manifest into dist/.
+copyFileSync(join(repoRoot, "skills/anyfile/SKILL.md"), join(distDir, "SKILL.md"));
+copyFileSync(join(agentRoot, "README.md"), join(distDir, "README.md"));
+copyFileSync(join(repoRoot, "LICENSE"), join(distDir, "LICENSE"));
+cpSync(join(repoRoot, "licenses"), join(distDir, "licenses"), { recursive: true });
 copyFileSync(vendorManifestSrc, join(distDir, "vendor-manifest.json"));
 
+// 7. Write the publishable npm manifest: dist/ is the `anyfile` package (`npm publish viewer/agent/dist`).
+const agentPkg = JSON.parse(readFileSync(join(agentRoot, "package.json"), "utf8"));
+const distPkg = {
+  name: "anyfile",
+  version: agentPkg.version,
+  description:
+    "Read-only CLI and MCP server that lets AI agents inspect, extract, SQL-query, and render a wide range of local file formats without uploading them.",
+  keywords: ["ai-agent", "mcp", "mcp-server", "agent-skills", "cli", "file-viewer", "file-format", "extract", "sqlite", "pdf", "cad"],
+  homepage: "https://www.anyfile.top/en/agent",
+  repository: { type: "git", url: "git+https://github.com/tianzhipeng-git/anyfile-viewer.git", directory: "viewer/agent" },
+  bugs: "https://github.com/tianzhipeng-git/anyfile-viewer/issues",
+  license: "Apache-2.0",
+  type: "module",
+  bin: { anyfile: "cli.mjs" },
+  engines: { node: ">=24" },
+  dependencies: { "happy-dom": agentPkg.dependencies["happy-dom"] },
+};
+writeFileSync(join(distDir, "package.json"), `${JSON.stringify(distPkg, null, 2)}\n`, "utf8");
+
 const extractorCount = Object.keys(extractEntries).length;
-console.log(`Built @anyfile/agent -> ${distDir} (${extractorCount} extractor chunk(s), renderer-host, SKILL.md, vendor-manifest.json)`);
+console.log(`Built @anyfile/agent -> ${distDir} as npm package anyfile@${agentPkg.version} (${extractorCount} extractor chunk(s), renderer-host, SKILL.md, vendor-manifest.json)`);

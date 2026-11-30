@@ -38,6 +38,7 @@
     "generate:agent": "node viewer/agent/scripts/generate-extractors.mjs && node viewer/agent/scripts/generate-renderer-loaders.mjs && node viewer/agent/scripts/generate-vendor-plugins.mjs",
     "typecheck": "pnpm generate:agent && tsc --noEmit",
     "check:repo": "node scripts/check-repo.mjs",
+    "sync:skills": "node scripts/sync-skills-repo.mjs",
     "check": "pnpm check:repo && pnpm lint && pnpm typecheck && pnpm test && pnpm test:bundle-gates",
     "test": "pnpm generate:agent && vitest run",
     "prepare:laz": "node scripts/prepare-laz-assets.mjs",
