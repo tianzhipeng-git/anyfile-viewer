@@ -49,9 +49,9 @@ The hosted site uses Google Analytics 4 after visitor consent, and Vercel Speed 
 
 ## Use with AI Agents
 
-The same local, read-only format engine is published on npm as [`anyfile`](viewer/agent/README.md) for Coding Agents and MCP clients. There are two ways to connect it:
+The same local, read-only format engine is published on npm as [`anyfile-cli`](viewer/agent/README.md) for Coding Agents and MCP clients. There are two ways to connect it:
 
-**Skill + CLI** for agents with a shell (Claude Code, Codex, Cursor, Gemini CLI, …). The [skill](skills/anyfile/SKILL.md) teaches the agent the inspect → read / query / render workflow, and the agent runs the CLI through `npx -y anyfile`:
+**Skill + CLI** for agents with a shell (Claude Code, Codex, Cursor, Gemini CLI, …). The [skill](skills/anyfile/SKILL.md) teaches the agent the inspect → read / query / render workflow, and the agent runs the CLI through `npx -y anyfile-cli`:
 
 ```bash
 npx skills add tianzhipeng-git/anyfile-skills
@@ -64,7 +64,7 @@ npx skills add tianzhipeng-git/anyfile-skills
 **MCP** for clients without a shell (Claude Desktop, chat apps). It provides the tools `inspect_file`, `read_file`, `query_file`, and `render_file`:
 
 ```json
-{ "mcpServers": { "anyfile": { "command": "npx", "args": ["-y", "anyfile", "mcp", "--allow-dir", "/abs/path/to/files"] } } }
+{ "mcpServers": { "anyfile": { "command": "npx", "args": ["-y", "anyfile-cli", "mcp", "--allow-dir", "/abs/path/to/files"] } } }
 ```
 
 Requires Node.js 24+. See the [AI Agent guide](https://www.anyfile.top/en/agent) for details.
@@ -123,7 +123,7 @@ Built with Next.js, React, TypeScript, and a pnpm workspace. Format implementati
 | `src/content/` | Format catalog and bilingual page content |
 | `src/lib/viewer-registrations.ts`, `src/lib/registrations/` | Web host dynamic `load()` bindings grouped by domain |
 | `viewer/registry/` | Shared plugin routing order, manifests, and `./probe` table |
-| `viewer/agent/` | `@anyfile/agent` CLI, MCP stdio server, `worker_threads` pool, and Vite `renderer-host`; `dist/` is the npm package `anyfile` |
+| `viewer/agent/` | `@anyfile/agent` CLI, MCP stdio server, `worker_threads` pool, and Vite `renderer-host`; `dist/` is the npm package `anyfile-cli` |
 | `skills/anyfile/` | Agent Skill source, mirrored to [anyfile-skills](https://github.com/tianzhipeng-git/anyfile-skills) for installation |
 | `viewer/plugins/` | Individual format viewers, optional `./extract`, and per-plugin `policy.json` |
 | `viewer/protocol/` | Host/plugin interfaces and validation |

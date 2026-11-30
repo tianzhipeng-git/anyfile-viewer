@@ -13,7 +13,7 @@ Do not use it for plain text, source code, or images your own file-reading tool 
 
 ## Setup
 
-Run `anyfile --version`. If the command is not found, use `npx -y anyfile` instead of `anyfile` in every command below (Node.js 24+ required). The user can install it permanently with `npm i -g anyfile`.
+Run `anyfile --version`. If the command is not found, use `npx -y anyfile-cli` instead of `anyfile` in every command below (Node.js 24+ required). The user can install it permanently with `npm i -g anyfile-cli`.
 
 ## Workflow
 

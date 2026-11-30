@@ -44,7 +44,7 @@ const english: AgentPageContent = {
   intro:
     "anyfile brings the web viewer’s local multi-format engine to AI agents. Instead of one tool per file format, it offers four uniform read-only operations, inspect, read, query, and render, backed by the same format plugins as the web viewer.",
   ctaViewer: "Open web viewer",
-  ctaGitHub: "anyfile on npm",
+  ctaGitHub: "anyfile-cli on npm",
   toolsTitle: "Four unified tools",
   toolsDescription:
     "CLI subcommands and MCP tools share the same core runtime, pagination cursors, byte budgets, and structured error codes.",
@@ -79,12 +79,12 @@ const english: AgentPageContent = {
   ],
   connectTitle: "Two ways to connect",
   connectDescription:
-    "Both paths run the same npm package, anyfile, on your machine and require Node.js 24 or later. Pick the one that matches your agent.",
+    "Both paths run the same npm package, anyfile-cli, on your machine and require Node.js 24 or later. Pick the one that matches your agent.",
   paths: [
     {
       title: "Skill + CLI",
       audience: "For agents that can run shell commands: Claude Code, Codex, Cursor, Gemini CLI, and similar.",
-      body: "Install the anyfile skill into your project or user skills folder. It tells the agent when a file needs anyfile and how to follow the inspect → read / query / render workflow. The agent runs the CLI on demand through npx -y anyfile, or you can install it globally with npm i -g anyfile.",
+      body: "Install the anyfile skill into your project or user skills folder. It tells the agent when a file needs anyfile and how to follow the inspect → read / query / render workflow. The agent runs the CLI on demand through npx -y anyfile-cli, or you can install it globally with npm i -g anyfile-cli.",
       code: `npx skills add tianzhipeng-git/anyfile-skills
 
 # Claude Code can also use the plugin marketplace
@@ -105,7 +105,7 @@ anyfile render ./drawing.dwg --out preview.png`,
   "mcpServers": {
     "anyfile": {
       "command": "npx",
-      "args": ["-y", "anyfile", "mcp", "--allow-dir", "/abs/path/to/files"]
+      "args": ["-y", "anyfile-cli", "mcp", "--allow-dir", "/abs/path/to/files"]
     }
   }
 }`,
@@ -136,7 +136,7 @@ const chinese: AgentPageContent = {
   intro:
     "anyfile 把 Web 查看器的本地多格式引擎开放给 AI Agent。它不按格式拆分工具，而是提供 inspect、read、query、render 四个统一的只读操作，与 Web 查看器共享同一套格式插件。",
   ctaViewer: "打开 Web 查看器",
-  ctaGitHub: "npm 上的 anyfile",
+  ctaGitHub: "npm 上的 anyfile-cli",
   toolsTitle: "四个统一工具",
   toolsDescription:
     "CLI 子命令与 MCP 工具共享同一核心运行时、分页游标、字节预算与结构化错误码。",
@@ -166,12 +166,12 @@ const chinese: AgentPageContent = {
     },
   ],
   connectTitle: "两种接入方式",
-  connectDescription: "两种方式都在本机运行同一个 npm 包 anyfile，需要 Node.js 24 及以上。按你使用的 Agent 选择其一。",
+  connectDescription: "两种方式都在本机运行同一个 npm 包 anyfile-cli，需要 Node.js 24 及以上。按你使用的 Agent 选择其一。",
   paths: [
     {
       title: "Skill + CLI",
       audience: "适用于能执行命令行的 Agent：Claude Code、Codex、Cursor、Gemini CLI 等。",
-      body: "把 anyfile Skill 安装到项目或用户的 skills 目录。它告诉 Agent 哪些文件需要用 anyfile，以及如何按 inspect → read / query / render 的流程处理。Agent 会按需通过 npx -y anyfile 调用 CLI，也可以用 npm i -g anyfile 全局安装。",
+      body: "把 anyfile Skill 安装到项目或用户的 skills 目录。它告诉 Agent 哪些文件需要用 anyfile，以及如何按 inspect → read / query / render 的流程处理。Agent 会按需通过 npx -y anyfile-cli 调用 CLI，也可以用 npm i -g anyfile-cli 全局安装。",
       code: `npx skills add tianzhipeng-git/anyfile-skills
 
 # Claude Code 也可以通过插件市场安装
@@ -192,7 +192,7 @@ anyfile render ./drawing.dwg --out preview.png`,
   "mcpServers": {
     "anyfile": {
       "command": "npx",
-      "args": ["-y", "anyfile", "mcp", "--allow-dir", "/abs/path/to/files"]
+      "args": ["-y", "anyfile-cli", "mcp", "--allow-dir", "/abs/path/to/files"]
     }
   }
 }`,

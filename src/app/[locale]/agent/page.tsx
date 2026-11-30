@@ -32,7 +32,7 @@ export default async function AgentPage({ params }: { params: Promise<{ locale: 
             <Button
               nativeButton={false}
               variant="outline"
-              render={<a href="https://www.npmjs.com/package/anyfile" rel="noreferrer" target="_blank" />}
+              render={<a href="https://www.npmjs.com/package/anyfile-cli" rel="noreferrer" target="_blank" />}
             >
               {content.ctaGitHub}
             </Button>

@@ -28,10 +28,10 @@ const SAMPLES: readonly { readonly label: string; readonly path: string; readonl
 ];
 
 describe.runIf(existsSync(DIST_CLI))("@anyfile/agent dist/cli.mjs offline smoke test", { timeout: 60_000 }, () => {
-  it("is the publishable npm package anyfile with a matching --version", async () => {
+  it("is the publishable npm package anyfile-cli with a matching --version", async () => {
     const distPkg = JSON.parse(readFileSync(resolve(AGENT_ROOT, "dist/package.json"), "utf8")) as Record<string, unknown>;
     const agentPkg = JSON.parse(readFileSync(resolve(AGENT_ROOT, "package.json"), "utf8")) as { version: string };
-    expect(distPkg).toMatchObject({ name: "anyfile", version: agentPkg.version, bin: { anyfile: "cli.mjs" } });
+    expect(distPkg).toMatchObject({ name: "anyfile-cli", version: agentPkg.version, bin: { anyfile: "cli.mjs" } });
     const { stdout } = await execFileAsync(process.execPath, [DIST_CLI, "--version"]);
     expect(stdout.trim()).toBe(agentPkg.version);
   });

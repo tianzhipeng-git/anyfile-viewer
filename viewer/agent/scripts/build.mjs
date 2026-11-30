@@ -163,7 +163,7 @@ copyFileSync(vendorManifestSrc, join(distDir, "vendor-manifest.json"));
 // 7. Write the publishable npm manifest: dist/ is the `anyfile` package (`npm publish viewer/agent/dist`).
 const agentPkg = JSON.parse(readFileSync(join(agentRoot, "package.json"), "utf8"));
 const distPkg = {
-  name: "anyfile",
+  name: "anyfile-cli",
   version: agentPkg.version,
   description:
     "Read-only CLI and MCP server that lets AI agents inspect, extract, SQL-query, and render a wide range of local file formats without uploading them.",
@@ -180,4 +180,4 @@ const distPkg = {
 writeFileSync(join(distDir, "package.json"), `${JSON.stringify(distPkg, null, 2)}\n`, "utf8");
 
 const extractorCount = Object.keys(extractEntries).length;
-console.log(`Built @anyfile/agent -> ${distDir} as npm package anyfile@${agentPkg.version} (${extractorCount} extractor chunk(s), renderer-host, SKILL.md, vendor-manifest.json)`);
+console.log(`Built @anyfile/agent -> ${distDir} as npm package anyfile-cli@${agentPkg.version} (${extractorCount} extractor chunk(s), renderer-host, SKILL.md, vendor-manifest.json)`);
