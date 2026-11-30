@@ -20,7 +20,7 @@ for (const dir of readdirSync(pluginsDir).sort()) {
   const indexPath = join(pluginRoot, "src/index.ts");
   if (!existsSync(manifestPath) || !existsSync(indexPath)) continue;
   const pluginId = extractManifestId(readFileSync(manifestPath, "utf8"));
-  if (!pluginId) continue;
+  if (!pluginId || pluginId === "hex-viewer") continue;
   entries.push({ pluginId, dir });
 }
 

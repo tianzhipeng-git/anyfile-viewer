@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { execFile, spawn } from "node:child_process";
-import { copyFile, mkdtemp, readFile, rm, symlink } from "node:fs/promises";
+import { copyFile, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -20,6 +20,7 @@ const SAV_SAMPLE = resolve(REPO_ROOT, "viewer/plugins/stat-data/examples/iris.sa
 const HDR_SAMPLE = resolve(REPO_ROOT, "viewer/plugins/hdr-image/examples/studio-gradient.hdr");
 const GEOTIFF_SAMPLE = resolve(REPO_ROOT, "viewer/plugins/general-raster/examples/sample-geotiff.tiff");
 const PSD_SAMPLE = resolve(REPO_ROOT, "viewer/plugins/photoshop/examples/sample_640×426.psd");
+const CAD2D_SAMPLE = resolve(REPO_ROOT, "viewer/plugins/cad-2d/examples/sample.dxf");
 
 async function runCli(args: readonly string[], env?: Record<string, string | undefined>) {
   try {
@@ -129,6 +130,27 @@ describe("@anyfile/agent CLI & MCP end-to-end", { timeout: 60_000 }, () => {
     expect(queried.exitCode).toBe(0);
     const written = await readFile(outPath, "utf8");
     expect(written).toContain("Alice");
+  });
+
+  it("reports an unrecognized file as unsupported instead of routing it to the hex catch-all", async () => {
+    const unknownPath = join(tempDir, "Battery Bracket.sldprt");
+    await writeFile(unknownPath, Buffer.from([0x00, 0x53, 0x4c, 0x44, 0xff, 0x00, 0x42, 0x41, 0x44]));
+
+    const inspected = await runCli(["inspect", unknownPath]);
+    expect(inspected.exitCode).toBe(1);
+    expect(JSON.parse(inspected.stderr).code).toBe("invalid-file");
+    expect(inspected.stdout).not.toContain("hex-viewer");
+
+    const rendered = await runCli(["render", unknownPath, "--out", join(tempDir, "unknown.png")]);
+    expect(rendered.exitCode).toBe(1);
+    expect(JSON.parse(rendered.stderr).code).toBe("invalid-file");
+
+    // Non-extractor plugins (e.g. CAD/3D/Office rendered via Chromium) must still route normally.
+    const inspectedCad = await runCli(["inspect", CAD2D_SAMPLE]);
+    expect(inspectedCad.exitCode).toBe(0);
+    const cadInfo = JSON.parse(inspectedCad.stdout);
+    expect(cadInfo.pluginId).toBe("cad-2d");
+    expect(cadInfo.capabilities).toEqual([]);
   });
 
   it("renders pure-pixel HDR and Photoshop files to bounded PNG via CLI without launching a browser", async () => {

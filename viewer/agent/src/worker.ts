@@ -182,9 +182,16 @@ async function capabilitiesOf(pluginId: string): Promise<AgentCapability[]> {
   ];
 }
 
+/**
+ * Exclude the browser-only hex catch-all from Agent routing so unrecognized files are reported as
+ * unsupported instead of falling back to hex-viewer. Other plugins without a structured extractor
+ * stay in the registry because Agent still supports `inspect` and Chromium-backed `render` for them.
+ */
+const agentRegistryEntries = viewerRegistryEntries.filter((entry) => entry.manifest.id !== "hex-viewer");
+
 /** Routing runs here, not in the host process: probes parse untrusted bytes under the worker's limits. */
 async function route(file: File, workspace: WorkspaceReader | undefined, signal: AbortSignal): Promise<RouteResult> {
-  const resolved = await resolveViewerRegistrations(file, viewerRegistryEntries, { signal, workspace, magicFallback: true });
+  const resolved = await resolveViewerRegistrations(file, agentRegistryEntries, { signal, workspace, magicFallback: true });
   const primary = resolved[0];
   if (!primary) throw new AgentError("invalid-file", "No viewer recognizes this file.");
   const pluginId = primary.registration.manifest.id;

@@ -52,3 +52,10 @@
 ## 待处理建议
 在每日开发 Agent的执行过程中发现的问题, 更新在这个下方, 每周会经过评估和确认后加入需求池.
 - `scripts/check-repo.mjs` 中的 `PROBE_BROWSER_GLOBALS` 正则目前会误匹配字符串字面量（例如 `probe.ts` 中检查 ZIP 条目名 `"document.json"` 时触发 `document` 全局变量告警），建议剥离字符串字面量或改用 AST/词法检查以减少误报。
+- 用 anyfile mcp --allow-dir /tmp 启动后，inspect_file 访问 /etc/passwd、/etc/hosts、~/.zshrc 全部放行，行为与不传 --allow-dir 完全一致。这个参数看起来是目录白名单，实际没有生效。如果对外宣称是沙箱限制，建议修掉或在文档里明确它当前不生效——否则用户会误以为受限而实际裸奔。
+- t.txt（内容 hello world）inspect 首选 pluginId: excel-workbook，matchedBy: extension，读出来是「Row/A 单格表格」。扩展名映射表里 .txt 错了，应走 ace-code-text。连带 render .txt 也走了 Excel 引擎。建议检查 excel-workbook 的扩展名匹配规则是否误含 .txt。
+- CLI/Node 版本的 vendor manifest 里，duckdb 是否应该只留 duckdb-eh.wasm 一项即可（能省约 39MB + 两个 worker.js 共 ~40MB）
+- 打开一个不是很大的ifc文件 anyfile inspect  /Users/tianzhipeng/Desktop/anyfile-examples/design_files1/BasicHouse.ifc 
+{"code":"resource-limit","message":"Worker terminated due to reaching memory limit: JS heap out of memory"}
+- 一张标准 JP2 图像（file 确认 JPEG 2000 Part 1 (JP2)）被降级成 hex viewer。modern-raster 已经支持 JXL/HEIC，唯独漏了 JPEG 2000（jp2/j2k/jpx）
+-
