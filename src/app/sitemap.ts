@@ -10,6 +10,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     "/",
     "/view",
     "/integrations",
+    "/agent",
     ...SITE_INFO_SLUGS.map((slug) => `/${slug}`),
     ...publishedCategories.map(({ slug }) => `/categories/${slug}`),
     ...publishedFormats.map(({ extension }) => `/formats/${extension}`),

@@ -13,11 +13,13 @@ export function SiteFooter({ locale, dictionary }: { locale: PublishedLocale; di
     tagline: "文件留在本地，查看就在浏览器。",
     help: "帮助与反馈",
     integrations: "网站集成",
+    agent: "AI Agent",
     navigation: "页脚导航",
   } : {
     tagline: "Open files in your browser. Keep them on your device.",
     help: "Help & feedback",
     integrations: "Integrations",
+    agent: "AI Agent",
     navigation: "Footer navigation",
   };
 
@@ -36,6 +38,7 @@ export function SiteFooter({ locale, dictionary }: { locale: PublishedLocale; di
               <li><IsolationBoundaryLink href={localePath(locale, "/about")} className={linkClassName}>{dictionary.common.about}</IsolationBoundaryLink></li>
               <li><IsolationBoundaryLink href={localePath(locale, "/contact")} className={linkClassName}>{copy.help}</IsolationBoundaryLink></li>
               <li><IsolationBoundaryLink href={localePath(locale, "/integrations")} className={linkClassName}>{copy.integrations}</IsolationBoundaryLink></li>
+              <li><IsolationBoundaryLink href={localePath(locale, "/agent")} className={linkClassName}>{copy.agent}</IsolationBoundaryLink></li>
               <li><a href="https://github.com/tianzhipeng-git/anyfile-viewer" rel="noreferrer" target="_blank" className={linkClassName}>GitHub<ArrowUpRightIcon className="size-3.5" aria-hidden="true" /></a></li>
             </ul>
           </nav>

@@ -4,7 +4,7 @@
 
 English · [简体中文](README.zh-CN.md)
 
-[Open the viewer](https://www.anyfile.top/en/view) · [Explore formats](https://www.anyfile.top/en) · [Report an issue](https://github.com/tianzhipeng-git/anyfile-viewer/issues)
+[Open the viewer](https://www.anyfile.top/en/view) · [Explore formats](https://www.anyfile.top/en) · [AI Agent CLI & MCP](https://www.anyfile.top/en/agent) · [Report an issue](https://github.com/tianzhipeng-git/anyfile-viewer/issues)
 
 Anyfile Viewer is a free, open-source file viewer that reads and previews local files on your device. No desktop installation, no account, and no file uploads for previewing.
 
@@ -46,6 +46,26 @@ The interface is available in English and Simplified Chinese. Folder access and 
 Selected files are read, decoded, and rendered in your browser; their contents are not uploaded for conversion or previewing. Viewer code, WebAssembly decoders, and other runtime assets may be downloaded on demand, so local processing does not mean fully offline operation.
 
 The hosted site uses Google Analytics 4 after visitor consent, and Vercel Speed Insights for page performance. Product events exclude file names and contents. See [measurement setup](docs/product-measurement.md) for event definitions and reporting. Feedback is sent only when you submit the form and does not attach your files. See the [privacy policy](https://www.anyfile.top/en/privacy) for details.
+
+## Use with AI Agents (CLI & MCP)
+
+`@anyfile/agent` (`viewer/agent/`) exposes the same local, read-only multi-format engine to Coding Agents and MCP clients via 4 tools (`inspect_file`, `read_file`, `query_file`, `render_file`) and a bundled [SKILL.md](viewer/agent/SKILL.md):
+
+```bash
+# Build the standalone agent package locally
+pnpm --filter @anyfile/agent build
+
+# CLI workflow (for terminal Coding Agents)
+node viewer/agent/dist/cli.mjs inspect ./archive.pst
+node viewer/agent/dist/cli.mjs read ./archive.pst --target <target-id>
+node viewer/agent/dist/cli.mjs query ./data.duckdb --sql "SELECT * FROM items LIMIT 20"
+node viewer/agent/dist/cli.mjs render ./drawing.ofd --out preview.png
+
+# MCP stdio server (for desktop/IDE agents)
+node viewer/agent/dist/cli.mjs mcp --allow-dir /path/to/workspace
+```
+
+Files are read locally with `realpath` directory allowlisting, bounded byte/pixel budgets, read-only SQL guards, and offline browser rendering. See the [AI Agent integration guide](https://www.anyfile.top/en/agent).
 
 ## Run locally
 
@@ -99,8 +119,10 @@ Built with Next.js, React, TypeScript, and a pnpm workspace. Format implementati
 | `src/app/[locale]/` | Localized pages: home, categories, formats, plugin details, and viewer workspace |
 | `src/components/` | Website shell and file workspace |
 | `src/content/` | Format catalog and bilingual page content |
-| `src/lib/viewer-registrations.ts`, `src/lib/registrations/` | Domain-grouped plugin registration and dynamic loading |
-| `viewer/plugins/` | Individual format viewers and per-plugin `policy.json` |
+| `src/lib/viewer-registrations.ts`, `src/lib/registrations/` | Web host dynamic `load()` bindings grouped by domain |
+| `viewer/registry/` | Shared plugin routing order, manifests, and `./probe` table |
+| `viewer/agent/` | `@anyfile/agent` CLI, MCP stdio server, `worker_threads` pool, Vite `renderer-host`, and `SKILL.md` |
+| `viewer/plugins/` | Individual format viewers, optional `./extract`, and per-plugin `policy.json` |
 | `viewer/protocol/` | Host/plugin interfaces and validation |
 | `viewer/ui/`, `viewer/rendering*/` | Shared UI and rendering infrastructure |
 | `viewer/runtime-assets/`, `viewer/plugin-policies.json` | Runtime asset loading and global budgets |

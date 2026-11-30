@@ -4,7 +4,7 @@
 
 [English](README.md) · 简体中文
 
-[打开查看器](https://www.anyfile.top/zh-CN/view) · [浏览文件格式](https://www.anyfile.top/zh-CN) · [报告问题](https://github.com/tianzhipeng-git/anyfile-viewer/issues)
+[打开查看器](https://www.anyfile.top/zh-CN/view) · [浏览文件格式](https://www.anyfile.top/zh-CN) · [AI Agent 接入（CLI / MCP）](https://www.anyfile.top/zh-CN/agent) · [报告问题](https://github.com/tianzhipeng-git/anyfile-viewer/issues)
 
 Anyfile Viewer 是一个免费、开源的文件查看器，在你的设备上读取和预览本地文件。无需安装桌面软件，无需注册账号，也无需上传文件进行预览。
 
@@ -46,6 +46,26 @@ Anyfile Viewer 是一个免费、开源的文件查看器，在你的设备上�
 所选文件在浏览器中读取、解码和渲染，不会上传文件内容进行转换或预览。查看器代码、WebAssembly 解码器及其他运行时资源可能按需从网络下载，因此本地处理不等于完全离线运行。
 
 线上站点在访客同意后使用 Google Analytics 4，并使用 Vercel Speed Insights 衡量页面性能；产品事件不包含文件名或文件内容，事件定义与统计口径见[测量说明](docs/product-measurement.md)。反馈仅在你提交表单时发送，不会附带你的文件。详情请阅读[隐私政策](https://www.anyfile.top/zh-CN/privacy)。
+
+## 接入 AI Agent（CLI 与 MCP）
+
+`@anyfile/agent`（`viewer/agent/`）将同一套本地只读多格式引擎开放给 Coding Agent 与 MCP 客户端，对外收敛为 4 个工具（`inspect_file`、`read_file`、`query_file`、`render_file`）并内置 [SKILL.md](viewer/agent/SKILL.md)：
+
+```bash
+# 本地构建独立 Agent 分发包
+pnpm --filter @anyfile/agent build
+
+# CLI 工作流（适用于带终端的 Coding Agent）
+node viewer/agent/dist/cli.mjs inspect ./archive.pst
+node viewer/agent/dist/cli.mjs read ./archive.pst --target <target-id>
+node viewer/agent/dist/cli.mjs query ./data.duckdb --sql "SELECT * FROM items LIMIT 20"
+node viewer/agent/dist/cli.mjs render ./drawing.ofd --out preview.png
+
+# MCP stdio 服务（适用于桌面端 / IDE Agent）
+node viewer/agent/dist/cli.mjs mcp --allow-dir /path/to/workspace
+```
+
+所有文件仅在本地只读处理，具备 `realpath` 目录白名单、字节/像素预算上限、只读 SQL 保护与禁网离线渲染。详见 [AI Agent 接入说明](https://www.anyfile.top/zh-CN/agent)。
 
 ## 本地运行
 
@@ -99,8 +119,10 @@ pnpm test viewer/plugins/pdf
 | `src/app/[locale]/` | 多语言页面：首页、分类、格式、插件详情与查看器工作区 |
 | `src/components/` | 网站外壳与文件工作区 |
 | `src/content/` | 格式目录与双语页面内容 |
-| `src/lib/viewer-registrations.ts`、`src/lib/registrations/` | 按领域拆分的插件注册与动态加载 |
-| `viewer/plugins/` | 各格式查看器与单插件 `policy.json` |
+| `src/lib/viewer-registrations.ts`、`src/lib/registrations/` | Web 宿主按领域绑定的动态 `load()` 注册 |
+| `viewer/registry/` | 双宿主共享的插件路由顺序、Manifest 与 `./probe` 表 |
+| `viewer/agent/` | `@anyfile/agent` CLI、MCP stdio 服务、`worker_threads` 执行池、Vite `renderer-host` 与 `SKILL.md` |
+| `viewer/plugins/` | 各格式查看器、可选 `./extract` 与单插件 `policy.json` |
 | `viewer/protocol/` | 宿主与插件的接口及校验 |
 | `viewer/ui/`、`viewer/rendering*/` | 共享 UI 与渲染基础设施 |
 | `viewer/runtime-assets/`、`viewer/plugin-policies.json` | 运行时资源加载与全局预算 |

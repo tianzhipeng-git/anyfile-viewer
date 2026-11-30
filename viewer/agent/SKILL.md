@@ -28,8 +28,8 @@ When encountering an unfamiliar, binary, or proprietary local file (such as `.pl
    ```bash
    anyfile render <path> [--target <target-id>] [--max-dim 1600] --out preview.png
    ```
-   - Pure-pixel formats (e.g. `.psd`, `.exr`, `.hdr`) decode directly in Node without launching a browser.
-   - Visual/layout/CAD/3D formats (e.g. `.ofd`, `.dxf`, `.dwg`, `.pdf`) render offline via a local Chromium browser.
+   - Pure-pixel formats (e.g. `.psd`, `.exr`, `.hdr`, `.dcm`, `.heic`, `.jxl`, camera RAW) advertise `"render"` in `capabilities` and decode directly in Node without launching a browser.
+   - Visual/layout/CAD/3D/Office formats (e.g. `.ofd`, `.dxf`, `.dwg`, `.pdf`, `.step`, `.ifc`, `.glb`, `.docx`, `.pptx`) render offline via a local Chromium browser even when `capabilities` omits `"render"` (3D models accept `--target top|front|right|iso`).
 5. **Pre-warm `/vendor/` runtime assets** for offline environments when needed:
    ```bash
    anyfile cache add <pluginId...|all>
