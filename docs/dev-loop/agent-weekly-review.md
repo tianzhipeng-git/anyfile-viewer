@@ -89,6 +89,8 @@ pnpm audit:content  # 依赖第 1 节 pnpm build 产物，输出 docs/tasks/seo-
 1. 用 `gh pr create --base main --head dev` 创建 PR，描述中附本周摘要与第 2–9 节结论。
 2. 用 `gh pr checks <pr> --watch` 等待 `check`、`build` 全部通过。
 3. 用 `gh api repos/{owner}/{repo}/pulls/<pr>/comments` 与 `.../reviews` 拉取自动/人工 PR 评论（如 `chatgpt-codex-connector[bot]`），逐条批判性评估；有效问题直接在 `dev` 修复、验证并推送，直至 CI 全绿且无未处理的有效建议。
-4. 用 `gh pr merge <pr> --merge` 合并（`Create a merge commit`，不要 Squash merge，也不要删除 `dev` 分支，以保持 `dev` 与 `main` 历史对齐且可干净 revert）。
-5. Vercel 部署完成后，在线上对本周新增格式页、插件页和查看页做冒烟，确认 R2/jsDelivr 运行时资产可正常加载。
-6. 线上出问题时，在 GitHub 上 revert 合并提交恢复 `main`，修复在 `dev` 上进行。
+4. 如本次改动触发 npm 发包（规则见 `docs/release.md`），合并前按 SemVer 递增 `viewer/agent/package.json` 的 `version`。
+5. 用 `gh pr merge <pr> --merge` 合并（`Create a merge commit`，不要 Squash merge，也不要删除 `dev` 分支，以保持 `dev` 与 `main` 历史对齐且可干净 revert）。
+6. Vercel 部署完成后，在线上对本周新增格式页、插件页和查看页做冒烟，确认 R2/jsDelivr 运行时资产可正常加载。
+7. 如第 4 步递增了版本号，按 `docs/release.md` 在 `main` 上推送 `agent-v<version>` tag 自动发布 `anyfile-cli`（若改动了 `skills/anyfile/SKILL.md` 同步推送 `anyfile-skills`）。
+8. 线上出问题时，在 GitHub 上 revert 合并提交恢复 `main`，修复在 `dev` 上进行。

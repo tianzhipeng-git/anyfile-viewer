@@ -1,0 +1,46 @@
+name: Publish anyfile-cli
+
+on:
+  push:
+    tags:
+      - "agent-v*"
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: publish-agent-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+          registry-url: "https://registry.npmjs.org"
+
+      - name: Verify tag matches viewer/agent/package.json
+        run: |
+          PKG_VERSION="$(node -p "require('./viewer/agent/package.json').version")"
+          EXPECTED_TAG="agent-v${PKG_VERSION}"
+          if [ "${GITHUB_REF_NAME}" != "${EXPECTED_TAG}" ]; then
+            echo "Tag ${GITHUB_REF_NAME} does not match viewer/agent/package.json version (${EXPECTED_TAG})." >&2
+            exit 1
+          fi
+
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm prepare:assets
+      - run: pnpm --filter @anyfile/agent build
+      - run: pnpm test viewer/agent
+
+      - name: Publish to npm
+        run: npm publish viewer/agent/dist --provenance --access public
