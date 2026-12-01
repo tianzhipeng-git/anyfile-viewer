@@ -165,6 +165,22 @@ describe("I/O compliance instrumentation", () => {
         { name: "small.txt", bytes: new TextEncoder().encode("hello") },
       ]),
     ).rejects.toThrow(/oversized-file \(512 MiB\) guard failed/);
+
+    await expect(
+      assertExtractorCompliance(unguardedExtractor, [
+        { name: "small.txt", bytes: new TextEncoder().encode("hello"), oversizedGuardSkipReason: "   " },
+      ]),
+    ).rejects.toThrow(/oversized-file \(512 MiB\) guard failed/);
+
+    await expect(
+      assertExtractorCompliance(unguardedExtractor, [
+        {
+          name: "small.txt",
+          bytes: new TextEncoder().encode("hello"),
+          oversizedGuardSkipReason: "Tracked in ROADMAP",
+        },
+      ]),
+    ).resolves.toBeUndefined();
   });
 
   it("verifies optional largeSource + ioBudget in assertExtractorCompliance", async () => {

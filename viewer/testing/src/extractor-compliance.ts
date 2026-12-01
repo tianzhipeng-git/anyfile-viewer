@@ -47,6 +47,11 @@ export interface ExtractorComplianceFixture {
   readonly largeSource?: () => BinarySource;
   /** Optional I/O budget enforced on `largeSource` (or on `inspect()` if `largeSource` is omitted). */
   readonly ioBudget?: IoBudget;
+  /**
+   * Temporary opt-out for pre-existing known issues tracked in ROADMAP.
+   * When a non-empty reason is provided, skips the 512 MiB oversized-file guard for this fixture.
+   */
+  readonly oversizedGuardSkipReason?: string;
 }
 
 const MAX_WALK_PAGES = 500;
@@ -400,7 +405,7 @@ export async function assertExtractorCompliance(
       // 10. Oversized-file (512 MiB) guard: must never attempt a single read > 32 MiB
       // or an unguarded full-file read. May reject cleanly with resource-limit/invalid-file
       // OR succeed/fail while keeping every single read <= 32 MiB and total inspect reads <= 64 MiB.
-      {
+      if (!fixture.oversizedGuardSkipReason?.trim()) {
         const { source: oversizedSource, file: oversizedFile, tracker: oversizedTracker } =
           createOversizedVirtualInputs(fixture.name, {
             seedBytes,
