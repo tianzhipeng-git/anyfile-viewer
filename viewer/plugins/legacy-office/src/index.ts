@@ -9,14 +9,14 @@ import {
 } from "@anyfile/viewer-protocol";
 
 import { captureLegacyOfficePage } from "./capture";
-import { CfbfError, parseCfbf } from "./cfbf";
-import { DocParseError, parseDoc } from "./doc";
+import { CfbfError } from "./cfbf";
+import { DocParseError } from "./doc";
 import { legacyOfficeManifest } from "./manifest";
-import { MAX_FILE_BYTES, type LegacyOfficeModel } from "./model";
-import { PptParseError, parsePpt } from "./ppt";
-import { isCfbfHeader, isRtfHeader } from "./probe";
+import { MAX_FILE_BYTES } from "./model";
+import { LegacyOfficeInvalidFile, parseLegacyOfficeBytes } from "./parse";
+import { PptParseError } from "./ppt";
 import { renderLegacyOffice, type RenderedViewer } from "./renderer";
-import { parseRtf, RtfParseError } from "./rtf";
+import { RtfParseError } from "./rtf";
 
 function getCopy(locale: OpenViewerContext["locale"]) {
   return selectMessages(locale, {
@@ -41,34 +41,15 @@ function getCopy(locale: OpenViewerContext["locale"]) {
   });
 }
 
-function parseLegacyOfficeBytes(bytes: Uint8Array, fileName: string, copy: ReturnType<typeof getCopy>): LegacyOfficeModel {
-  const lower = fileName.toLowerCase();
-
-  if (isRtfHeader(bytes)) {
-    if (lower.endsWith(".ppt")) {
-      throw new ViewerError("invalid-file", copy.invalid);
+function parseLegacyOfficeBytesForLocale(bytes: Uint8Array, fileName: string, copy: ReturnType<typeof getCopy>) {
+  try {
+    return parseLegacyOfficeBytes(bytes, fileName);
+  } catch (error) {
+    if (error instanceof LegacyOfficeInvalidFile) {
+      throw new ViewerError("invalid-file", copy.invalid, { cause: error });
     }
-    return parseRtf(bytes);
+    throw error;
   }
-
-  if (!isCfbfHeader(bytes)) {
-    throw new ViewerError("invalid-file", copy.invalid);
-  }
-
-  const archive = parseCfbf(bytes);
-  if (lower.endsWith(".ppt")) {
-    return parsePpt(archive);
-  }
-  if (lower.endsWith(".doc")) {
-    return parseDoc(archive);
-  }
-  if (archive.hasStream("WordDocument")) {
-    return parseDoc(archive);
-  }
-  if (archive.hasStream("PowerPoint Document")) {
-    return parsePpt(archive);
-  }
-  throw new ViewerError("invalid-file", copy.invalid);
 }
 
 async function openLegacyOffice(context: OpenViewerContext): Promise<ViewerController> {
@@ -95,7 +76,7 @@ async function openLegacyOffice(context: OpenViewerContext): Promise<ViewerContr
     if (signal.aborted) throw abortError();
 
     reportProgress({ stage: "parsing", message: copy.parsing, loaded: file.size, total: file.size });
-    const model = parseLegacyOfficeBytes(bytes, file.name, copy);
+    const model = parseLegacyOfficeBytesForLocale(bytes, file.name, copy);
     if (signal.aborted) throw abortError();
 
     reportProgress({ stage: "rendering", message: copy.rendering, loaded: file.size, total: file.size });
