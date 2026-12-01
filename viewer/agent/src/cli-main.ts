@@ -108,8 +108,10 @@ export async function runCli(argv: readonly string[]): Promise<number> {
   }
 
   if (command === "mcp") {
-    const allowDirs = flags.get("allow-dir") ?? [];
-    const allowedRoots = [process.cwd(), ...allowDirs];
+    // With explicit --allow-dir roots, do not implicitly include cwd: MCP clients
+    // often launch from "/" or the home directory, which would defeat the whitelist.
+    const allowDirs = flags.get("allow-dir");
+    const allowedRoots = allowDirs && allowDirs.length > 0 ? allowDirs : [process.cwd()];
     return await runMcpServer({ allowedRoots });
   }
 

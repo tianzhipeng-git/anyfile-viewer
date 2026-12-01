@@ -304,6 +304,18 @@ describe("@anyfile/agent CLI & MCP end-to-end", { timeout: 60_000 }, () => {
       const deniedResult = denied.result as { isError?: boolean; content: { text: string }[] };
       expect(deniedResult.isError).toBe(true);
       expect(deniedResult.content[0].text).toContain("access-denied");
+
+      // cwd must NOT be implicitly allowed when --allow-dir is given: a file inside
+      // the process working directory but outside every --allow-dir root stays denied.
+      const cwdCopy = join(tempDir, "cwd-only.plist");
+      await copyFile(PLIST_SAMPLE, cwdCopy);
+      const cwdDenied = await rpc("tools/call", {
+        name: "inspect_file",
+        arguments: { path: cwdCopy },
+      });
+      const cwdDeniedResult = cwdDenied.result as { isError?: boolean; content: { text: string }[] };
+      expect(cwdDeniedResult.isError).toBe(true);
+      expect(cwdDeniedResult.content[0].text).toContain("access-denied");
     } finally {
       child.kill();
     }
