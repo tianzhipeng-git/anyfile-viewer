@@ -24,4 +24,10 @@ describe("Node XML parser parity with the browser DOMParser", () => {
   it("reports malformed XML as a parsererror document", () => {
     expect(parseXmlDocument("<a><b></a>").querySelector("parsererror")).not.toBeNull();
   });
+
+  it("accepts valid single-quoted XML declarations (e.g. python-docx / lxml)", () => {
+    const doc = parseXmlDocument(`<?xml version='1.0' encoding='UTF-8' standalone='yes'?><w:document xmlns:w="urn:test"><w:body/></w:document>`);
+    expect(doc.querySelector("parsererror")).toBeNull();
+    expect(doc.documentElement.localName).toBe("document");
+  });
 });

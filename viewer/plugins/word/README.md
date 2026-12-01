@@ -6,7 +6,7 @@
 
 - **插件 ID**：`word-document`
 - **支持格式**：`.docx`（`application/vnd.openxmlformats-officedocument.wordprocessingml.document`）
-- **能力**：将 DOCX 排版为 HTML 并在页面中只读展示
+- **能力**：将 DOCX 排版为 HTML 并在页面中只读展示；支持 Agent `./extract` 结构化读取（文档属性、标题大纲、按章节/表格/批注/脚注/尾注/页眉页脚读取）
 - **示例文件**：`examples/demo.docx`
 - **不支持**：旧版 `.doc`（二进制）、`.odt`、宏文档
 

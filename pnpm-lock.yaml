@@ -1259,10 +1259,16 @@ importers:
       '@anyfile/viewer-protocol':
         specifier: workspace:*
         version: link:../../protocol
+      '@anyfile/word-viewer':
+        specifier: workspace:*
+        version: link:../word
     devDependencies:
       '@anyfile/viewer-test':
         specifier: workspace:*
         version: link:../../testing
+      fflate:
+        specifier: 0.8.3
+        version: 0.8.3
 
   viewer/plugins/print-3d:
     dependencies:
@@ -1406,6 +1412,12 @@ importers:
 
   viewer/plugins/word:
     dependencies:
+      '@anyfile/archive-metadata-viewer':
+        specifier: workspace:*
+        version: link:../archive
+      '@anyfile/runtime-assets':
+        specifier: workspace:*
+        version: link:../../runtime-assets
       '@anyfile/viewer-protocol':
         specifier: workspace:*
         version: link:../../protocol
