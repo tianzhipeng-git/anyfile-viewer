@@ -10,6 +10,19 @@ import {
   type ReadResult,
   type StructuredExtractor,
 } from "@anyfile/viewer-protocol";
+import {
+  createIoTracker,
+  createOversizedVirtualInputs,
+  createVirtualFileFromSource,
+  DEFAULT_EXTRACTOR_MAX_SINGLE_READ_BYTES,
+  DEFAULT_EXTRACTOR_OVERSIZED_MAX_TOTAL_BYTES,
+  instrumentBinarySource,
+  instrumentFile,
+  IoComplianceError,
+  OVERSIZED_VIRTUAL_FILE_BYTES,
+  type IoBudget,
+  type IoTracker,
+} from "./io-compliance";
 
 export interface ExtractorComplianceFixture {
   readonly name: string;
@@ -30,6 +43,15 @@ export interface ExtractorComplianceFixture {
   readonly filter?: string;
   /** Optional target id that does not support `filter` (verifies `filterApplied: false`). */
   readonly unsupportedFilterTargetId?: string;
+  /** Optional large/streaming source factory for bounded-chunk & bounded-total-read verification. */
+  readonly largeSource?: () => BinarySource;
+  /** Optional I/O budget enforced on `largeSource` (or on `inspect()` if `largeSource` is omitted). */
+  readonly ioBudget?: IoBudget;
+  /**
+   * Temporary opt-out for pre-existing known issues tracked in ROADMAP.
+   * When a non-empty reason is provided, skips the 512 MiB oversized-file guard for this fixture.
+   */
+  readonly oversizedGuardSkipReason?: string;
 }
 
 const MAX_WALK_PAGES = 500;
@@ -62,10 +84,17 @@ export function createBufferBinarySource(
   };
 }
 
+const OVERSIZED_SEED_MAX_BYTES = 64 * 1024;
+
 async function createContextFromFixture(
   fixture: { readonly name: string; readonly filePath?: string; readonly bytes?: Uint8Array },
   signal: AbortSignal,
-): Promise<ExtractContext> {
+  ioBudget?: IoBudget,
+): Promise<{
+  readonly context: ExtractContext;
+  readonly seedBytes: Uint8Array;
+  readonly tracker: IoTracker;
+}> {
   let bytes: Uint8Array;
   let filePath: string | undefined;
   if (fixture.filePath) {
@@ -78,10 +107,15 @@ async function createContextFromFixture(
   } else {
     throw new Error(`Compliance fixture "${fixture.name}" must provide either filePath or bytes.`);
   }
-  const source = createBufferBinarySource(bytes, fixture.name, filePath);
-  const file = new File([new Uint8Array(bytes)], fixture.name);
+  const tracker = createIoTracker(ioBudget);
+  const source = instrumentBinarySource(createBufferBinarySource(bytes, fixture.name, filePath), tracker);
+  const file = instrumentFile(new File([new Uint8Array(bytes)], fixture.name), tracker);
   const { createNodeVendorAssets } = await import("@anyfile/runtime-assets/node");
-  return { source, file, signal, vendor: createNodeVendorAssets() };
+  return {
+    context: { source, file, signal, vendor: createNodeVendorAssets() },
+    seedBytes: bytes.subarray(0, Math.min(bytes.byteLength, OVERSIZED_SEED_MAX_BYTES)),
+    tracker,
+  };
 }
 
 function assert(condition: unknown, message: string): asserts condition {
@@ -175,11 +209,26 @@ export async function assertExtractorCompliance(
   try {
     for (const fixture of fixtures) {
       const controller = new AbortController();
-      const context = await createContextFromFixture(fixture, controller.signal);
+      const { context, seedBytes, tracker } = await createContextFromFixture(fixture, controller.signal);
 
       // 1. inspect()
       const inspected = await extractor.inspect(context);
       assertInspectPayload(inspected, fixture.name);
+      if (fixture.ioBudget && !fixture.largeSource) {
+        const stats = tracker.stats();
+        if (fixture.ioBudget.maxSingleReadBytes !== undefined) {
+          assert(
+            stats.maxSingleReadBytes <= fixture.ioBudget.maxSingleReadBytes,
+            `[${fixture.name}] inspect() single read (${stats.maxSingleReadBytes} bytes) exceeded ioBudget.maxSingleReadBytes (${fixture.ioBudget.maxSingleReadBytes}).`,
+          );
+        }
+        if (fixture.ioBudget.maxTotalBytesRead !== undefined) {
+          assert(
+            stats.totalBytesRead <= fixture.ioBudget.maxTotalBytesRead,
+            `[${fixture.name}] inspect() total read (${stats.totalBytesRead} bytes) exceeded ioBudget.maxTotalBytesRead (${fixture.ioBudget.maxTotalBytesRead}).`,
+          );
+        }
+      }
 
       // 2. read() default target with default budget (48 KiB) and hard cap (> 256 KiB)
       const defaultRead = await extractor.read(context, { maxBytes: DEFAULT_READ_MAX_BYTES });
@@ -311,7 +360,7 @@ export async function assertExtractorCompliance(
       // 8. AbortSignal cancellation across all implemented methods
       const aborted = new AbortController();
       aborted.abort();
-      const abortedContext = await createContextFromFixture(fixture, aborted.signal);
+      const { context: abortedContext } = await createContextFromFixture(fixture, aborted.signal);
       for (const [opName, run] of [
         ["inspect()", () => extractor.inspect(abortedContext)],
         ["read()", () => extractor.read(abortedContext, { maxBytes: DEFAULT_READ_MAX_BYTES })],
@@ -336,7 +385,7 @@ export async function assertExtractorCompliance(
 
       // 9. Invalid bytes error code check
       if (fixture.invalidBytes) {
-        const invalidContext = await createContextFromFixture(
+        const { context: invalidContext } = await createContextFromFixture(
           { name: fixture.name, bytes: fixture.invalidBytes },
           new AbortController().signal,
         );
@@ -350,6 +399,81 @@ export async function assertExtractorCompliance(
           invalidErr,
           ["invalid-file", "encrypted-file", "resource-limit"],
           `[${fixture.name}] invalid fixture`,
+        );
+      }
+
+      // 10. Oversized-file (512 MiB) guard: must never attempt a single read > 32 MiB
+      // or an unguarded full-file read. May reject cleanly with resource-limit/invalid-file
+      // OR succeed/fail while keeping every single read <= 32 MiB and total inspect reads <= 64 MiB.
+      if (!fixture.oversizedGuardSkipReason?.trim()) {
+        const { source: oversizedSource, file: oversizedFile, tracker: oversizedTracker } =
+          createOversizedVirtualInputs(fixture.name, {
+            seedBytes,
+            virtualSize: OVERSIZED_VIRTUAL_FILE_BYTES,
+            maxSingleReadBytes: DEFAULT_EXTRACTOR_MAX_SINGLE_READ_BYTES,
+            maxTotalBytesRead: DEFAULT_EXTRACTOR_OVERSIZED_MAX_TOTAL_BYTES,
+          });
+        const oversizedContext: ExtractContext = {
+          source: oversizedSource,
+          file: oversizedFile,
+          signal: new AbortController().signal,
+          vendor: context.vendor,
+        };
+        let oversizedErr: unknown;
+        let oversizedResult: InspectPayload | undefined;
+        try {
+          oversizedResult = await extractor.inspect(oversizedContext);
+        } catch (error) {
+          oversizedErr = error;
+        }
+        const oversizedStats = oversizedTracker.stats();
+        assert(
+          oversizedStats.violations.length === 0,
+          `[${fixture.name}] oversized-file (512 MiB) guard failed: ${oversizedStats.violations.join("; ")}`,
+        );
+        assert(
+          oversizedStats.maxSingleReadBytes <= DEFAULT_EXTRACTOR_MAX_SINGLE_READ_BYTES,
+          `[${fixture.name}] oversized-file (512 MiB) single read (${oversizedStats.maxSingleReadBytes} bytes) exceeded 32 MiB limit.`,
+        );
+        if (oversizedErr !== undefined) {
+          assert(
+            !(oversizedErr instanceof IoComplianceError),
+            `[${fixture.name}] oversized-file (512 MiB) guard failed: ${oversizedErr instanceof Error ? oversizedErr.message : String(oversizedErr)}`,
+          );
+          assertStandardAgentError(
+            oversizedErr,
+            ["resource-limit", "invalid-file", "encrypted-file"],
+            `[${fixture.name}] oversized-file (512 MiB) rejection`,
+          );
+        } else if (oversizedResult !== undefined) {
+          assertInspectPayload(oversizedResult, `${fixture.name} (oversized 512 MiB)`);
+        }
+      }
+
+      // 11. Optional largeSource bounded-chunk & bounded-total-read verification
+      if (fixture.largeSource) {
+        const rawLargeSource = fixture.largeSource();
+        const largeBudget: IoBudget = {
+          maxSingleReadBytes: fixture.ioBudget?.maxSingleReadBytes ?? DEFAULT_EXTRACTOR_MAX_SINGLE_READ_BYTES,
+          ...(fixture.ioBudget?.maxTotalBytesRead !== undefined
+            ? { maxTotalBytesRead: fixture.ioBudget.maxTotalBytesRead }
+            : {}),
+        };
+        const largeTracker = createIoTracker(largeBudget);
+        const largeSource = instrumentBinarySource(rawLargeSource, largeTracker);
+        const largeFile = createVirtualFileFromSource(rawLargeSource, largeTracker);
+        const largeContext: ExtractContext = {
+          source: largeSource,
+          file: largeFile,
+          signal: new AbortController().signal,
+          vendor: context.vendor,
+        };
+        const largeInspected = await extractor.inspect(largeContext);
+        assertInspectPayload(largeInspected, `${fixture.name} (largeSource)`);
+        const largeStats = largeTracker.stats();
+        assert(
+          largeStats.violations.length === 0,
+          `[${fixture.name}] largeSource I/O budget violated: ${largeStats.violations.join("; ")}`,
         );
       }
     }

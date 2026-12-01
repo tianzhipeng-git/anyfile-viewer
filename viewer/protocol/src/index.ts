@@ -426,9 +426,12 @@ export function abortError(): DOMException {
 }
 
 /**
- * Reads the whole `blob` into memory, streaming chunks and stopping as soon as
- * `signal` aborts. Use it for bounded inputs (headers/probes or files already
- * limited by the caller); callers that own an input budget enforce that budget.
+ * Reads the whole `blob` into memory, streaming chunks and copying them into a
+ * contiguous `Uint8Array` (~2x peak memory), stopping as soon as `signal` aborts.
+ * Use only for bounded inputs: probe slices (`<= 1 MiB`) or full-file reads within
+ * the `<= 16 MiB` JS/TS parsed redline (up to `32 MiB` only for raw binary/WASM
+ * decoders with an explicit memory budget). Callers must check `blob.size` and
+ * throw `resource-limit` before calling `readBlob()`.
  */
 export async function readBlob(blob: Blob, signal: AbortSignal): Promise<Uint8Array<ArrayBuffer>> {
   if (signal.aborted) throw abortError();

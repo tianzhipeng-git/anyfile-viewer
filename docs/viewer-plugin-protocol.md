@@ -111,7 +111,7 @@ type ViewerSupportLevel = 0 | 1 | 2 | 3 | 4 | 5;
 
 ### 5.2 Probe 约束
 
-- 只读取确定等级所必需的有界文件头或结构，不执行完整解析、渲染或重型引擎初始化。
+- 只读取确定等级所必需的有界文件头或文件尾分片（`<= 1 MiB`，严禁整文件读取），不执行完整解析、渲染或重型引擎初始化。
 - 不创建 UI、修改 DOM、执行文件主动内容，或发出依赖当前文件内容的网络请求。
 - 响应 `signal`，取消时抛出标准 `DOMException(..., "AbortError")`。
 - 非取消异常、非整数或超出 `0..5` 的返回值均按等级 0 处理，不影响其他候选。
@@ -153,7 +153,7 @@ interface ViewerController {
 
 - `captureImage` 为可选方法，供 Agent 视觉渲染宿主在 `reportPreview({ outcome: "success" })` 之后输出不含外围工具栏/侧边栏的纯净内容 PNG，并支持按 `target` 切页或切换视图（如 3D 模型的 `top`/`front`/`right`/`iso`）。未实现时由渲染宿主回退至容器节点截图。
 
-- `file` 是标准浏览器 `File`；本地与公开 URL 输入复用同一接口，公开单文件不提供远程工作区。优先使用 `slice()`、`stream()` 或 Object URL；整体 `arrayBuffer()` / `text()` 必须有明确输入上限。
+- `file` 是标准浏览器 `File`；本地与公开 URL 输入复用同一接口，公开单文件不提供远程工作区。按 I/O 与内存分级策略（第 11 节）选择分片、流式、Object URL 或受限全读；整体读取前必须检查 `file.size` 并抛出 `resource-limit`。
 - 文件输入预算约定：常规格式主文件输入上限默认 128 MiB，已有更高上限保持不变。这是产品输入额度，不是实际内存占用保证；关联资源、解压、像素、几何、解析结构及内部缓冲区预算独立管理。
 - `relativePath` 是当前文件在授权工作区中的路径，使用 `/`；普通文件选择时可不存在。
 - `container` 由宿主拥有。插件创建独立根节点，不修改容器本身或容器外 DOM。
@@ -241,7 +241,7 @@ interface WorkspaceEntry {
 - 关联内容只读取 `file` 和工作区允许的资源；主动内容处理见[渲染规范](viewer-rendering-guidelines.md)。
 - 公共脚本、WASM、字体等可以按[加载部署约定](viewer-loading-and-deployment.md)从锁定的受控来源加载；这些请求不得依赖用户文件内容。
 - `@anyfile/viewer-protocol` 只维护协议、校验、错误及 i18n 辅助导出，不引入 UI 或 renderer 依赖。
-- 共享 IO/取消辅助也在 `@anyfile/viewer-protocol`：`abortError()` 生成标准 `AbortError`，`readBlob(blob, signal)` 流式拼合并响应取消，供 probe 与插件读取有界输入（头、小文件）复用；调用方负责输入预算。插件不要再各自实现这两者。
+- 共享 IO/取消辅助也在 `@anyfile/viewer-protocol`：`abortError()` 生成标准 `AbortError`，`readBlob(blob, signal)` 流式拼合并拷贝为连续 `Uint8Array`（峰值约 2× 内存），仅用于有界输入（`<= 1 MiB` probe 分片或第 11 节缓冲红线内的全读）；调用方必须先校验大小并抛出 `resource-limit`。插件不要再各自实现这两者。
 - 当前只维护 v2，不预建多版本兼容层。接口改变时同步修改宿主、所有调用方和测试；不兼容版本必须拒绝加载。
 
 ## 10. Agent 提取契约（`./extract`）
@@ -252,6 +252,7 @@ interface WorkspaceEntry {
 interface BinarySource {
   readonly name: string;
   readonly size: number;
+  readonly filePath?: string;
   read(offset: number, length: number, signal?: AbortSignal): Promise<Uint8Array>;
   readSync(offset: number, target: Uint8Array): number;
   mountEmscripten?(FS: EmscriptenFS, mountDir: string): { readonly filePath: string; unmount(): void };
@@ -274,12 +275,24 @@ interface StructuredExtractor {
 }
 ```
 
-- **统一 I/O 与 XML**：纯 JS 解析模块直接消费 `BinarySource.read()`，C/WASM 引擎消费 `BinarySource.readSync()` 或 `mountEmscripten()`；XML 解析统一通过 `@anyfile/runtime-assets` 提供的 `"browser"` / `"node"` 条件导出只读 DOM 接口，不直接访问全局 `DOMParser`。
+- **I/O 与 XML**：不强制统一使用单一 I/O 接口，按第 11 节分级策略选用 `context.file`（惰性 `file.slice()` 或缓冲红线内小文件）或 `context.source`（`read()`、`readSync()`、`mountEmscripten()`、`filePath`）；`BinarySource` 当前仅由 Agent 宿主提供。XML 解析统一通过 `@anyfile/runtime-assets` 提供的 `"browser"` / `"node"` 条件导出只读 DOM 接口，不直接访问全局 `DOMParser`。
 - **目标与游标**：`inspect()` 返回元数据与 `targets` 索引；`target` 与 `cursor` 均为插件定义的不透明键。分页与裁剪复用 `@anyfile/viewer-protocol` 中的 `renderMarkdownTablePage`、`paginateLines`、`paginateText`、`readPagedTextDocument`、`parsePageTarget`、`markdownDocumentHeader` 与 `downscaleRgba`。
 - **预算与只读安全**：`inspect` ≤ 8 KiB；`read` / `query` 默认 48 KiB，硬上限 256 KiB；`render` 最大边长默认 `1600px`，硬上限 `4096px`。原始二进制字段折叠为 `<binary N bytes>`；`query` 必须强制只读（SQLite `readOnly: true`、DuckDB `READ_ONLY` 并禁用外部文件与网络）。
 - **错误码**：使用 `AgentError(code, message)`，标准 `AgentErrorCode` 包括 `invalid-argument`、`invalid-file`、`encrypted-file`、`missing-related-file`、`target-not-found`、`unsupported-capability`、`runtime-unavailable`、`resource-limit`、`timeout`、`access-denied`；诊断信息为稳定英文，不泄露文件内容或堆栈。
 
-## 11. 验证入口
+## 11. I/O 与内存分级策略
+
+不强制所有场景统一使用 `File` 或 `BinarySource`，而是按输入大小与 I/O 行为分三级约束：
+
+| 层级 | 适用范围与红线 | 允许的 I/O 方式与内存约束 |
+|---|---|---|
+| **缓冲全读** | JS/TS 解析文本、DOM、对象树格式硬红线 **`<= 16 MiB`**（UTF-8 解码 + AST/对象分配在 512 MiB Agent Worker 堆下会产生 5–10× 放大）；原始二进制或 WASM 解码器在具备明确内存预算时最高 **`32 MiB`** | 读取前必须检查 `size > MAX` 并抛出 `resource-limit`（Web 抛 `ViewerError`，Agent 抛 `AgentError`）。`readBlob()` 会缓存分块并拷贝为连续 `Uint8Array`（峰值约 2× 内存），仅用于有界输入 |
+| **随机分片读** | 超过缓冲全读红线的索引型、容器型或二进制格式 | 使用惰性 `file.slice()` 或 `source.read(offset, length)` / `readSync()` / `filePath`。Agent `./extract` 中允许复用通过 `file.slice()` 惰性读取的现有 Web 解析器（Node `openAsBlob` 在磁盘上惰性读取）；Agent 专用读取器使用 `context.source`，原生引擎（如 `node:sqlite`）使用 `filePath`，WASM / Emscripten 使用 `readSync()` 或 `mountEmscripten()` |
+| **分块流式读** | 超过 `16 MiB` 的顺序文本、行式或记录型格式（如 IFC/STEP、日志、CSV、大文本） | 通过 `context.source.read()` 按 `256–512 KiB` 分块读取，配合 `TextDecoder({ stream: true })` 增量解码；禁止整文件解码或逐字符字符串拼接，且必须对单条记录与输出集合设上限 |
+
+- **Web `probe()` 分片规则**：`probe()` 仅允许读取有界文件头或文件尾分片（`<= 1 MiB`），严禁整文件读取。
+
+## 12. 验证入口
 
 - [协议契约测试](../src/lib/viewer-protocol.test.ts)：Manifest、注册唯一性、匹配、probe 等级、稳定排序和取消；`src/lib/viewer-routing/` 按领域覆盖生产路由与 `./probe` 接线；[i18n 测试](../src/i18n/i18n.test.ts)检查已注册名称与文案边界。
 - [工作区测试](../src/lib/workspace-reader.test.ts)：路径限制、目录与多文件读取。
