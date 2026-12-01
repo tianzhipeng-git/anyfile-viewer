@@ -1,10 +1,11 @@
 // @vitest-environment node
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { describe, expect, it } from "vitest";
-import { DEFAULT_READ_MAX_BYTES, type VendorAssets } from "@anyfile/viewer-protocol";
+import { describe, expect, it, vi } from "vitest";
+import { AgentError, DEFAULT_READ_MAX_BYTES, type VendorAssets } from "@anyfile/viewer-protocol";
 import { assertExtractorCompliance, createBufferBinarySource } from "@anyfile/viewer-test";
 import extractor from "./extract";
+import { MAX_TORRENT_BYTES } from "./parse";
 
 const SAMPLE = resolve(process.cwd(), "examples/sintel.torrent");
 const NOOP_VENDOR: VendorAssets = { url: async () => "", bytes: async () => new Uint8Array() };
@@ -42,5 +43,27 @@ describe("torrent ./extract", () => {
     expect(subtitles.content).not.toContain("Sintel.mp4");
     const trackers = await extractor.read(context, { target: "trackers", maxBytes: DEFAULT_READ_MAX_BYTES });
     expect(trackers.content).toMatch(/udp:\/\/|wss:\/\//);
+  });
+
+  it("rejects oversized torrents before reading with resource-limit", async () => {
+    const slice = vi.fn();
+    const oversized = { name: "huge.torrent", size: MAX_TORRENT_BYTES + 1, slice } as unknown as File;
+    const context = {
+      source: createBufferBinarySource(new Uint8Array(), "huge.torrent"),
+      file: oversized,
+      vendor: NOOP_VENDOR,
+      signal: new AbortController().signal,
+    };
+    await expect(extractor.inspect(context)).rejects.toMatchObject({
+      code: "resource-limit",
+      message: expect.stringContaining("16 MiB"),
+    } satisfies Partial<AgentError>);
+    await expect(
+      extractor.read(context, { target: "summary", maxBytes: DEFAULT_READ_MAX_BYTES }),
+    ).rejects.toMatchObject({
+      code: "resource-limit",
+      message: expect.stringContaining("16 MiB"),
+    } satisfies Partial<AgentError>);
+    expect(slice).not.toHaveBeenCalled();
   });
 });

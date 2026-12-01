@@ -24,14 +24,14 @@ async function openPlist(context: OpenViewerContext): Promise<ViewerController> 
       rendering: "Preparing property list…",
       ready: "Property list opened",
       invalid: "The file is damaged or is not a valid property list.",
-      limit: "The property list is too large to open.",
+      limit: "The property list exceeds the 16 MiB limit.",
     },
     "zh-CN": {
       reading: "正在读取属性列表…",
       rendering: "正在整理属性列表…",
       ready: "属性列表已打开",
       invalid: "文件已损坏，或不是有效的属性列表。",
-      limit: "属性列表过大，无法打开。",
+      limit: "属性列表超过 16 MiB 上限，无法打开。",
     },
   });
   let view: ReturnType<typeof createPlistView> | undefined;

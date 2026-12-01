@@ -1,6 +1,7 @@
 import ace from "ace-builds";
 import {
   ViewerError,
+  abortError,
   selectMessages,
   type FileViewerPlugin,
   type OpenViewerContext,
@@ -10,7 +11,7 @@ import {
 import { codeManifest } from "./manifest";
 import { modeForFileName, type AceMode } from "./modes";
 
-const MAX_FILE_BYTES = 256 * 1024 * 1024;
+const MAX_FILE_BYTES = 16 * 1024 * 1024;
 const aceModeModules: Partial<Record<AceMode, () => Promise<unknown>>> = {};
 
 function modeModule(mode: AceMode) {
@@ -21,20 +22,26 @@ async function readText(file: File, signal: AbortSignal, tooLargeMessage: string
   if (file.size > MAX_FILE_BYTES) {
     throw new ViewerError("resource-limit", tooLargeMessage, { cause: file.size });
   }
-  if (signal.aborted) throw new DOMException("Viewer operation aborted.", "AbortError");
+  if (signal.aborted) throw abortError();
   const reader = file.stream().getReader();
   const decoder = new TextDecoder();
   const chunks: string[] = [];
+  let totalBytes = 0;
   const cancel = () => void reader.cancel();
   signal.addEventListener("abort", cancel, { once: true });
   try {
     while (true) {
       const result = await reader.read();
       if (result.done) break;
+      totalBytes += result.value.byteLength;
+      if (totalBytes > MAX_FILE_BYTES) {
+        void reader.cancel();
+        throw new ViewerError("resource-limit", tooLargeMessage, { cause: totalBytes });
+      }
       chunks.push(decoder.decode(result.value, { stream: true }));
     }
     chunks.push(decoder.decode());
-    if (signal.aborted) throw new DOMException("Viewer operation aborted.", "AbortError");
+    if (signal.aborted) throw abortError();
     return chunks.join("");
   } finally {
     signal.removeEventListener("abort", cancel);
@@ -61,12 +68,16 @@ function installStyles() {
 async function openCode(context: OpenViewerContext): Promise<ViewerController> {
   const { container, file, locale, reportProgress, signal } = context;
   const copy = selectMessages(locale, { "zh-CN": {
-    tooLarge: "文件超过 256 MB，浏览器无法安全预览。", reading: "正在读取文本…",
+    tooLarge: "文件超过 16 MiB，浏览器无法安全预览。", reading: "正在读取文本…",
     loading: (mode: string) => `正在加载 ${mode}…`, ready: "代码文件已打开", failed: "无法打开代码或文本文件。",
   }, en: {
-    tooLarge: "Files larger than 256 MB cannot be previewed safely in the browser.", reading: "Reading text…",
+    tooLarge: "Files larger than 16 MiB cannot be previewed safely in the browser.", reading: "Reading text…",
     loading: (mode: string) => `Loading ${mode}…`, ready: "Code file opened", failed: "Unable to open this code or text file.",
   } });
+  if (signal.aborted) throw abortError();
+  if (file.size > MAX_FILE_BYTES) {
+    throw new ViewerError("resource-limit", copy.tooLarge, { cause: file.size });
+  }
   const root = document.createElement("div");
   root.className = "anyfile-code-viewer";
   root.style.height = "100%";
@@ -84,12 +95,12 @@ async function openCode(context: OpenViewerContext): Promise<ViewerController> {
   try {
     reportProgress({ stage: "reading", message: copy.reading, total: file.size });
     const text = await readText(file, signal, copy.tooLarge);
-    if (signal.aborted) throw new DOMException("Viewer operation aborted.", "AbortError");
+    if (signal.aborted) throw abortError();
     const mode = modeForFileName(file.name);
     reportProgress({ stage: "loading", message: copy.loading(mode) });
     await import("ace-builds/src-noconflict/ext-searchbox");
     await modeModule(mode)();
-    if (signal.aborted) throw new DOMException("Viewer operation aborted.", "AbortError");
+    if (signal.aborted) throw abortError();
     container.replaceChildren(root);
     editor = ace.edit(root);
     editor.setValue(text, -1);

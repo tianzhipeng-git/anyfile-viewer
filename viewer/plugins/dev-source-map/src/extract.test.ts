@@ -2,9 +2,10 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import { DEFAULT_READ_MAX_BYTES, type VendorAssets } from "@anyfile/viewer-protocol";
+import { DEFAULT_READ_MAX_BYTES, type ExtractContext, type VendorAssets } from "@anyfile/viewer-protocol";
 import { assertExtractorCompliance, createBufferBinarySource } from "@anyfile/viewer-test";
 import extractor from "./extract";
+import { MAX_SOURCE_MAP_BYTES } from "./parser";
 
 const EXAMPLES = resolve(import.meta.dirname, "../examples");
 const NOOP_VENDOR: VendorAssets = { url: async () => "", bytes: async () => new Uint8Array() };
@@ -48,5 +49,26 @@ describe("dev-source-map ./extract compliance", () => {
 
     const src1 = await extractor.read(context, { target: "source:1", maxBytes: DEFAULT_READ_MAX_BYTES });
     expect(src1.content).toContain("export const add");
+  });
+
+  it("rejects source maps larger than 16 MiB before reading", async () => {
+    const oversized: ExtractContext = {
+      source: {
+        name: "huge.js.map",
+        size: MAX_SOURCE_MAP_BYTES + 1,
+        read: async () => { throw new Error("should not read oversized source map"); },
+        readSync: () => { throw new Error("should not read oversized source map"); },
+      },
+      file: { name: "huge.js.map", size: MAX_SOURCE_MAP_BYTES + 1 } as File,
+      vendor: NOOP_VENDOR,
+      signal: new AbortController().signal,
+    };
+    await expect(extractor.inspect(oversized)).rejects.toMatchObject({
+      code: "resource-limit",
+      message: expect.stringContaining("16 MiB"),
+    });
+    await expect(extractor.read(oversized, { maxBytes: DEFAULT_READ_MAX_BYTES })).rejects.toMatchObject({
+      code: "resource-limit",
+    });
   });
 });

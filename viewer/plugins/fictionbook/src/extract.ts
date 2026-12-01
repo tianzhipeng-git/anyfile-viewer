@@ -49,7 +49,9 @@ async function withBook<T>(context: ExtractContext, run: (book: Fb2Book) => Prom
       if (!path) throw new ViewerError("invalid-file", "The ZIP archive does not contain exactly one FB2 book.");
       bytes = await zip.read(path, FB2_LIMITS.file, context.signal);
     } else {
-      if (context.file.size > FB2_LIMITS.file) throw new ViewerError("resource-limit", "FB2 file limit exceeded.");
+      if (context.source.size > FB2_LIMITS.file || context.file.size > FB2_LIMITS.file) {
+        throw new ViewerError("resource-limit", "FB2 file exceeds the 16 MiB limit.");
+      }
       bytes = new Uint8Array(await context.file.arrayBuffer());
     }
     return await run(parseFictionBook(bytes, context.signal));

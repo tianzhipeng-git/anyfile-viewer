@@ -9,6 +9,7 @@ export function checkSceneInput(bytes: ArrayBuffer, format: "fbx" | "dae") {
     if (fbxVersion(data.subarray(0, 32)) < 6400) throw new Error("Unsupported binary FBX");
     checkBinary(data); return;
   }
+  if (data.byteLength > 16 * 1024 * 1024) throw new RangeError("Text scene input budget");
   const source = new TextDecoder().decode(data);
   if (format === "fbx" ? fbxVersion(data.subarray(0, 65536)) < 7000 : !isDae(header)) throw new Error("Invalid scene header");
   if (format === "dae" && /<!DOCTYPE|<!ENTITY/i.test(source)) throw new Error("Unsupported XML declarations");

@@ -4,7 +4,7 @@ import { decodeText, logicalLines } from "./parse";
 
 /** 16 KiB is enough for the header block and the first components of a real calendar. */
 const PROBE_BYTES = 16 * 1024;
-const MAX_FILE_BYTES = 32 * 1024 * 1024;
+const MAX_FILE_BYTES = 16 * 1024 * 1024;
 
 export async function inspectCalendarContacts({ file, signal }: ProbeViewerContext): Promise<ViewerSupportLevel> {
   if (signal.aborted) throw new DOMException("__anyfile_calendar_contacts_probe_v1__: aborted", "AbortError");

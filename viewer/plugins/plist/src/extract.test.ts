@@ -1,10 +1,11 @@
 // @vitest-environment node
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { AgentError, DEFAULT_READ_MAX_BYTES, type VendorAssets } from "@anyfile/viewer-protocol";
 import { assertExtractorCompliance, createBufferBinarySource } from "@anyfile/viewer-test";
 import extractor from "./extract";
+import { MAX_PLIST_BYTES } from "./parse";
 
 const EXAMPLES = resolve(process.cwd(), "examples");
 const NOOP_VENDOR: VendorAssets = { url: async () => "", bytes: async () => new Uint8Array() };
@@ -39,5 +40,29 @@ describe("plist ./extract compliance", () => {
     await expect(
       extractor.read(context, { target: "key:%E0%A4%A", maxBytes: DEFAULT_READ_MAX_BYTES }),
     ).rejects.toMatchObject({ code: "target-not-found" } satisfies Partial<AgentError>);
+  });
+
+  it("rejects oversized plists before reading with resource-limit", async () => {
+    const slice = vi.fn();
+    const arrayBuffer = vi.fn();
+    const oversized = { name: "huge.plist", size: MAX_PLIST_BYTES + 1, slice, arrayBuffer } as unknown as File;
+    const context = {
+      source: createBufferBinarySource(new Uint8Array(), "huge.plist"),
+      file: oversized,
+      vendor: NOOP_VENDOR,
+      signal: new AbortController().signal,
+    };
+    await expect(extractor.inspect(context)).rejects.toMatchObject({
+      code: "resource-limit",
+      message: expect.stringContaining("16 MiB"),
+    } satisfies Partial<AgentError>);
+    await expect(
+      extractor.read(context, { target: "root", maxBytes: DEFAULT_READ_MAX_BYTES }),
+    ).rejects.toMatchObject({
+      code: "resource-limit",
+      message: expect.stringContaining("16 MiB"),
+    } satisfies Partial<AgentError>);
+    expect(slice).not.toHaveBeenCalled();
+    expect(arrayBuffer).not.toHaveBeenCalled();
   });
 });

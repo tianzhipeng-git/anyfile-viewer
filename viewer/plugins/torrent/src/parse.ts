@@ -9,7 +9,7 @@ import {
 import { BencodeError, decodeBencodeWithSpan, type BencodeValue } from "./bencode";
 import type { TorrentDocument, TorrentFile, TorrentTracker } from "./types";
 
-export const MAX_TORRENT_BYTES = 32 * 1024 * 1024;
+export const MAX_TORRENT_BYTES = 16 * 1024 * 1024;
 
 function isDictionary(value: BencodeValue | undefined): value is { readonly [key: string]: BencodeValue } {
   return typeof value === "object" && value !== null && !(value instanceof Uint8Array) && !Array.isArray(value);
@@ -158,11 +158,11 @@ export async function readTorrent(
 ): Promise<TorrentDocument> {
   const copy = selectMessages(locale, {
     en: {
-      limit: "This torrent file exceeds the 32 MiB browser limit.",
+      limit: "This torrent file exceeds the 16 MiB limit.",
       invalid: "The file is damaged or is not a valid torrent file.",
     },
     "zh-CN": {
-      limit: "种子文件超过 32 MiB，无法在浏览器中安全解析。",
+      limit: "种子文件超过 16 MiB 上限，无法安全解析。",
       invalid: "文件已损坏，或不是有效的种子文件。",
     },
   });

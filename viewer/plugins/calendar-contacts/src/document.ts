@@ -6,7 +6,7 @@ import { logicalLines, parseComponentTree } from "./parse";
 import type { MailDocument } from "./types";
 
 /** Large shared calendars stay well below this cap; the whole text is parsed in memory. */
-export const MAX_FILE_BYTES = 32 * 1024 * 1024;
+export const MAX_FILE_BYTES = 16 * 1024 * 1024;
 
 /** DOM-free iCalendar / vCard parse shared by the browser viewer and the Node `./extract`. */
 export function parseDocument(text: string, invalid: string): MailDocument {
