@@ -73,4 +73,126 @@ describe("ifc ./extract compliance", () => {
       extractor.read(context, { target: "type:NO_SUCH_ENTITY", maxBytes: DEFAULT_READ_MAX_BYTES }),
     ).rejects.toMatchObject({ code: "target-not-found" } satisfies Partial<AgentError>);
   });
+
+  it("handles chunk boundaries, block comments, escaped quotes, and semicolons in strings", async () => {
+    const stepText = [
+      "ISO-10303-21;",
+      "HEADER;",
+      "/* leading /* comment with 'quotes' and ; semicolons */",
+      "FILE_DESCRIPTION(('ViewDefinition [CoordinationView]'),'2;1');",
+      "FILE_NAME('chunk''test;file','2026-12-01T00:00:00',('Alice'),('Org'),'Pre','Sys','Auth');",
+      "FILE_SCHEMA(('IFC4'));",
+      "ENDSEC;",
+      "DATA;",
+      "#1=/* inline */IFCPROJECT('0123456789012345678901',$,'Proj; ''Main''',$,$,$,$,$,$);",
+      "#2=IFCWALL('ABCDEFGHIJKLMNOPQRSTUV',$,'Wall; \\X2\\00E4\\X0\\ ''North''',$,$,$,$,$);",
+      `#3=IFCCARTESIANPOINTLIST3D((${"(0.,0.,0.),".repeat(8_000)}(1.,1.,1.)));`,
+      "ENDSEC;",
+      "END-ISO-10303-21;",
+    ].join("\n");
+    const raw = new TextEncoder().encode(stepText);
+    const baseSource = createBufferBinarySource(raw, "chunked.ifc");
+    let maxReadRequest = 0;
+
+    // Force tiny 19-byte reads so /*, */, '', UTF-8, header, and statements all split across chunks.
+    const context = {
+      source: {
+        ...baseSource,
+        async read(offset: number, length: number, signal?: AbortSignal) {
+          maxReadRequest = Math.max(maxReadRequest, length);
+          return baseSource.read(offset, Math.min(length, 19), signal);
+        },
+      },
+      file: new File([], "chunked.ifc"),
+      vendor: NOOP_VENDOR,
+      signal: new AbortController().signal,
+    };
+
+    const inspected = await extractor.inspect(context);
+    expect(maxReadRequest).toBeLessThanOrEqual(512 * 1024);
+    expect(inspected.metadata).toMatchObject({
+      schema: "IFC4",
+      fileName: "chunk'test;file",
+      projectName: "Proj; 'Main'",
+      totalEntities: 3,
+      uniqueEntityTypes: 3,
+      namedElementCount: 2,
+    });
+
+    const elements = await extractor.read(context, { target: "elements", maxBytes: DEFAULT_READ_MAX_BYTES });
+    expect(elements.content).toContain("Wall; ä 'North'");
+    expect(elements.content).toContain("Proj; 'Main'");
+  });
+
+  it("streams large IFC files in bounded chunks and stops early for header-only reads", async () => {
+    const encoder = new TextEncoder();
+    const headerPart = encoder.encode(
+      [
+        "ISO-10303-21;",
+        "HEADER;",
+        "FILE_DESCRIPTION(('Large'),'2;1');",
+        "FILE_NAME('large.ifc','2026-12-01T00:00:00',(''),(''),'','','');",
+        "FILE_SCHEMA(('IFC2X3'));",
+        "ENDSEC;",
+        "DATA;",
+        "#1=IFCPROJECT('1234567890123456789012',$,'Big Model',$,$,$,$,$,$);\n",
+      ].join("\n"),
+    );
+    const repeatedLine = encoder.encode("#99=IFCCARTESIANPOINT((0.,0.,0.));\n");
+    const repeatCount = 100_000; // ~3.5 MiB generated on demand without full-file allocation
+    const footerPart = encoder.encode("ENDSEC;\nEND-ISO-10303-21;\n");
+    const totalSize = headerPart.byteLength + repeatedLine.byteLength * repeatCount + footerPart.byteLength;
+    const dataEnd = headerPart.byteLength + repeatedLine.byteLength * repeatCount;
+
+    let bytesRead = 0;
+    let maxReadChunk = 0;
+    const virtualSource = {
+      name: "large.ifc",
+      size: totalSize,
+      async read(offset: number, length: number) {
+        maxReadChunk = Math.max(maxReadChunk, length);
+        const start = Math.max(0, Math.min(offset, totalSize));
+        const count = Math.max(0, Math.min(length, totalSize - start));
+        const out = new Uint8Array(count);
+        for (let i = 0; i < count; i += 1) {
+          const pos = start + i;
+          if (pos < headerPart.byteLength) {
+            out[i] = headerPart[pos]!;
+          } else if (pos < dataEnd) {
+            out[i] = repeatedLine[(pos - headerPart.byteLength) % repeatedLine.byteLength]!;
+          } else {
+            out[i] = footerPart[pos - dataEnd]!;
+          }
+        }
+        bytesRead += count;
+        return out;
+      },
+      readSync() {
+        return 0;
+      },
+    };
+
+    const context = {
+      source: virtualSource,
+      file: new File([], "large.ifc"),
+      vendor: NOOP_VENDOR,
+      signal: new AbortController().signal,
+    };
+
+    const headerRes = await extractor.read(context, { target: "header", maxBytes: DEFAULT_READ_MAX_BYTES });
+    expect(JSON.parse(headerRes.content)).toMatchObject({ name: "large.ifc", schemas: ["IFC2X3"] });
+    // Header read should stop after the first 512 KiB chunk rather than scanning the full 3.5 MiB file.
+    expect(bytesRead).toBeLessThan(totalSize);
+
+    bytesRead = 0;
+    const inspected = await extractor.inspect(context);
+    expect(maxReadChunk).toBeLessThanOrEqual(512 * 1024);
+    expect(inspected.metadata).toMatchObject({
+      schema: "IFC2X3",
+      projectName: "Big Model",
+      totalEntities: repeatCount + 1,
+      uniqueEntityTypes: 2,
+      namedElementCount: 1,
+    });
+  });
 });
