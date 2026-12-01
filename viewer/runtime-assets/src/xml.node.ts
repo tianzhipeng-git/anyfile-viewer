@@ -13,8 +13,13 @@ export function parseXmlDocument(
   source: string,
   mimeType: XmlMimeType = "application/xml",
 ): Document {
+  // happy-dom's XML parser rejects valid single-quoted attributes inside the leading <?xml ...?> prolog.
+  const input =
+    mimeType === "text/html"
+      ? source
+      : source.replace(/^\ufeff?<\?xml\b[^?]*\?>/, (prolog) => prolog.replace(/'([^']*)'/g, '"$1"'));
   if (typeof globalThis.DOMParser === "function") {
-    return new globalThis.DOMParser().parseFromString(source, mimeType);
+    return new globalThis.DOMParser().parseFromString(input, mimeType);
   }
   parser ??= new new Window({
     settings: {
@@ -24,5 +29,5 @@ export function parseXmlDocument(
       disableIframePageLoading: true,
     },
   }).DOMParser() as unknown as DOMParser;
-  return parser.parseFromString(source, mimeType);
+  return parser.parseFromString(input, mimeType);
 }

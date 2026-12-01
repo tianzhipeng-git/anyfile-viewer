@@ -14,7 +14,7 @@
 ## 需求
 - [x] 低 | 修复 `anyfile mcp --allow-dir` 沙箱白名单失效问题 | 显式传入 `--allow-dir` 时不再隐式包含 `process.cwd()`，仅在未传 `--allow-dir` 时回退到 cwd <2026-12-01 bb0802c>
 - [x] 低 | 修复 `.txt` 文件被 `excel-workbook` 误匹配 | 从 `excel-workbook` 扩展名表移除 `.txt`，纯文本交由 `ace-code-text` 统一处理；并补回归测试防止再次误匹配 <2026-12-01 69c2139>
-- [ ] 中 | 为 Word（`.docx`）与 PowerPoint（`.pptx`）补齐 Agent `./extract` 结构化读取 | Agent 最高频办公文档当前 `capabilities` 为空，无法直接 `read` 正文、大纲、表格、批注或幻灯片与演讲者备注，只能低效走浏览器截图
+- [x] 中 | 为 Word（`.docx`）与 PowerPoint（`.pptx`）补齐 Agent `./extract` 结构化读取 | Agent 最高频办公文档当前 `capabilities` 为空，无法直接 `read` 正文、大纲、表格、批注或幻灯片与演讲者备注，只能低效走浏览器截图 <2026-12-01 e2a6f91>
 - [ ] 低 | 为 `legacy-office`（`.doc` / `.ppt` / `.rtf`）补齐 Agent `./extract` 结构化读取 | 已有纯 JS 解析器，补齐 `./extract` 后 Agent 可直接读取旧版 Office 文档文本与表格，投入产出比高
 - [ ] 中 | 修复中等大小 IFC 文件在 `anyfile inspect` 时触发 Worker 内存溢出（OOM） | 现行全量解码与逐实体参数解析在 512 MiB Worker 堆限制下易崩溃，需改为流式/低内存扫描
 - [ ] 中 | 补齐 Excel、Word、PowerPoint、Legacy Office 等插件按 `target` 渲染支持 | 当前 Excel 等插件 `render --target` 仅返回 `targetIgnored: true`，需让按 sheet/页/幻灯片渲染生效并在 `inspect` 明确可渲染目标
