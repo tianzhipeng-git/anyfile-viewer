@@ -9,7 +9,7 @@
 
 ## 实现原理
 
-1. 以可取消的文件流读取整个种子文件（上限 32 MiB）。
+1. 以可取消的文件流读取整个种子文件（上限 16 MiB）。
 2. 自研 Bencode 解码器（`src/bencode.ts`）解析整数、字节串、列表与字典，限制嵌套深度，记录顶层 `info` 字典的原始字节区间。
 3. `src/parse.ts` 将解码结果映射为展示模型：v1 文件列表或 v2 `file tree`、多级 `announce-list` 与 `url-list`、分块数等，并用 WebCrypto 对 `info` 原始字节计算 SHA-1（v1）/ SHA-256（v2-only）得到 InfoHash。
 4. `src/ui.ts` 用原生 DOM 渲染元数据区与可筛选、可按大小排序的文件表，全部文本以 `textContent` 写入。
@@ -33,7 +33,7 @@
 ## 已知限制
 
 - 仅展示元数据，不下载内容、不连接 Tracker 或节点。
-- 文件上限 32 MiB，嵌套深度上限 512 层；超出以 `resource-limit`/`invalid-file` 报错。
+- 文件上限 16 MiB，嵌套深度上限 512 层；超出以 `resource-limit`/`invalid-file` 报错。
 - 文件表最多渲染前 5000 行，可按路径筛选与按大小排序。
 - 插件没有内容 probe，仅凭 `.torrent` 扩展名进入候选；无效文件在打开阶段报错。
 

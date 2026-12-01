@@ -95,7 +95,7 @@ function contactBlock(contact: Contact): string {
 async function load(context: ExtractContext): Promise<MailDocument> {
   if (context.signal.aborted) throw abortError();
   if (context.file.size > MAX_FILE_BYTES) {
-    throw new AgentError("resource-limit", "The file is larger than the 32 MiB limit.", { pluginId: PLUGIN_ID });
+    throw new AgentError("resource-limit", "The file is larger than the 16 MiB limit.", { pluginId: PLUGIN_ID });
   }
   try {
     const bytes = await readBlob(context.file, context.signal);

@@ -1,9 +1,10 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { createViewerTestContext } from "@anyfile/viewer-test";
 
+import { MAX_FILE_BYTES } from "./document";
 import { calendarContactsViewer } from "./index";
 
 const examples = join(process.cwd(), "examples");
@@ -78,13 +79,30 @@ describe("calendar and contacts viewer", () => {
     test.cleanup();
   });
 
-  it("enforces the input limit before reading", async () => {
-    const file = sample("team-calendar.ics");
-    Object.defineProperty(file, "size", { value: 33 * 1024 * 1024 });
-    const test = createViewerTestContext(file);
-    await expect(calendarContactsViewer.open(test.context)).rejects.toMatchObject({ code: "resource-limit" });
-    expect(test.container.childElementCount).toBe(0);
-    test.cleanup();
+  it("enforces the 16 MiB input limit before reading", async () => {
+    expect(MAX_FILE_BYTES).toBe(16 * 1024 * 1024);
+    const slice = vi.fn();
+    const arrayBuffer = vi.fn();
+    const file = { name: "team-calendar.ics", size: MAX_FILE_BYTES + 1, slice, arrayBuffer } as unknown as File;
+
+    const zh = createViewerTestContext(file);
+    await expect(calendarContactsViewer.open({ ...zh.context, locale: "zh-CN" })).rejects.toMatchObject({
+      code: "resource-limit",
+      message: expect.stringContaining("16 MiB"),
+    });
+    expect(zh.container.childElementCount).toBe(0);
+    zh.cleanup();
+
+    const en = createViewerTestContext(file);
+    await expect(calendarContactsViewer.open({ ...en.context, locale: "en" })).rejects.toMatchObject({
+      code: "resource-limit",
+      message: expect.stringContaining("16 MiB"),
+    });
+    expect(en.container.childElementCount).toBe(0);
+    en.cleanup();
+
+    expect(slice).not.toHaveBeenCalled();
+    expect(arrayBuffer).not.toHaveBeenCalled();
   });
 
   it("cancels while opening and while active", async () => {

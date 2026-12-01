@@ -1,9 +1,10 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { assertReadsWithin, createTrackedFile } from "@anyfile/viewer-test";
 
+import { MAX_FILE_BYTES } from "./document";
 import { inspectCalendarContacts } from "./probe";
 
 const examples = join(process.cwd(), "examples");
@@ -32,6 +33,13 @@ describe("calendar and contacts probe", () => {
     await inspectCalendarContacts({ file, signal: new AbortController().signal });
     expect(reads.length).toBe(1);
     assertReadsWithin(reads, [{ start: 0, end: 16 * 1024 }]);
+  });
+
+  it("rejects files above 16 MiB without reading", async () => {
+    const slice = vi.fn();
+    const oversized = { name: "huge.ics", size: MAX_FILE_BYTES + 1, slice } as unknown as File;
+    await expect(inspectCalendarContacts({ file: oversized, signal: new AbortController().signal })).resolves.toBe(0);
+    expect(slice).not.toHaveBeenCalled();
   });
 
   it("propagates cancellation", async () => {

@@ -76,10 +76,13 @@ describe("torrent parser", () => {
       .rejects.toMatchObject({ code: "invalid-file" });
   });
 
-  it("enforces the input size limit", async () => {
-    const oversized = { name: "big.torrent", size: MAX_TORRENT_BYTES + 1 } as File;
+  it("enforces the 16 MiB input size limit before reading", async () => {
+    expect(MAX_TORRENT_BYTES).toBe(16 * 1024 * 1024);
+    const slice = vi.fn();
+    const oversized = { name: "big.torrent", size: MAX_TORRENT_BYTES + 1, slice } as unknown as File;
     await expect(readTorrent(oversized, new AbortController().signal, () => {}))
-      .rejects.toMatchObject({ code: "resource-limit" });
+      .rejects.toMatchObject({ code: "resource-limit", message: expect.stringContaining("16 MiB") });
+    expect(slice).not.toHaveBeenCalled();
   });
 
   it("parses BEP 52 v2-only torrents using file tree and SHA-256 infohash", async () => {
@@ -157,9 +160,18 @@ describe("BitTorrent viewer", () => {
     });
     expect(en.container.childElementCount).toBe(0);
 
-    const oversized = { name: "big.torrent", size: MAX_TORRENT_BYTES + 1 } as File;
-    await expect(readTorrent(oversized, new AbortController().signal, () => {}, "en"))
-      .rejects.toMatchObject({ code: "resource-limit", message: expect.stringContaining("32 MiB") });
+    const slice = vi.fn();
+    const oversized = { name: "big.torrent", size: MAX_TORRENT_BYTES + 1, slice } as unknown as File;
+    const enOver = createViewerTestContext(oversized);
+    contexts.push(enOver);
+    await expect(bittorrentViewer.open({ ...enOver.context, locale: "en" }))
+      .rejects.toMatchObject({ code: "resource-limit", message: expect.stringContaining("16 MiB") });
+
+    const zhOver = createViewerTestContext(oversized);
+    contexts.push(zhOver);
+    await expect(bittorrentViewer.open({ ...zhOver.context, locale: "zh-CN" }))
+      .rejects.toMatchObject({ code: "resource-limit", message: expect.stringContaining("16 MiB") });
+    expect(slice).not.toHaveBeenCalled();
   });
 
   it("cancels a pending read during opening", async () => {

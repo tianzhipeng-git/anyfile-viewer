@@ -9,7 +9,7 @@ import {
 } from "@anyfile/viewer-protocol";
 
 import { cad2dManifest } from "./manifest";
-import { CAD_INPUT_LIMIT, readDxfText } from "./read";
+import { CAD_INPUT_LIMIT, readDxfBytes } from "./read";
 import { readCadScene } from "./parse";
 import { create3dViewer } from "@anyfile/rendering-3d";
 import { cadDocument } from "./adapter-3d";
@@ -58,11 +58,11 @@ async function openCad2d(context: OpenViewerContext): Promise<ViewerController> 
     if (file.size === 0) throw new ViewerError("invalid-file", copy.invalid);
 
     reportProgress({ stage: "reading", message: copy.reading, loaded: 0, total: file.size });
-    const source = await readDxfText(file, signal);
+    const bytes = await readDxfBytes(file, signal);
     if (signal.aborted) throw abortError();
 
     reportProgress({ stage: "parsing", message: copy.parsing, loaded: file.size, total: file.size });
-    const scene = await readCadScene(source, signal);
+    const scene = await readCadScene(bytes, signal);
     if (!scene) throw new ViewerError("invalid-file", copy.invalid);
     if (signal.aborted) throw abortError();
 

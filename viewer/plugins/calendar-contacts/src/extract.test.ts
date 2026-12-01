@@ -1,10 +1,11 @@
 // @vitest-environment node
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { DEFAULT_READ_MAX_BYTES, type ExtractContext, type VendorAssets } from "@anyfile/viewer-protocol";
 import { assertExtractorCompliance, createBufferBinarySource } from "@anyfile/viewer-test";
 
+import { MAX_FILE_BYTES } from "./document";
 import extractor from "./extract";
 
 const EXAMPLES = resolve(process.cwd(), "examples");
@@ -65,5 +66,31 @@ describe("calendar-contacts ./extract", () => {
     await expect(
       extractor.read(context("contact-single.vcf"), { target: "events", maxBytes: DEFAULT_READ_MAX_BYTES }),
     ).rejects.toMatchObject({ code: "target-not-found" });
+  });
+
+  it("rejects oversized files before reading with resource-limit", async () => {
+    const slice = vi.fn();
+    const arrayBuffer = vi.fn();
+    const stream = vi.fn();
+    const oversized = { name: "huge.ics", size: MAX_FILE_BYTES + 1, slice, arrayBuffer, stream } as unknown as File;
+    const ctx: ExtractContext = {
+      source: createBufferBinarySource(new Uint8Array(), "huge.ics"),
+      file: oversized,
+      vendor: NOOP_VENDOR,
+      signal: new AbortController().signal,
+    };
+    await expect(extractor.inspect(ctx)).rejects.toMatchObject({
+      code: "resource-limit",
+      message: expect.stringContaining("16 MiB"),
+    });
+    await expect(
+      extractor.read(ctx, { target: "events", maxBytes: DEFAULT_READ_MAX_BYTES }),
+    ).rejects.toMatchObject({
+      code: "resource-limit",
+      message: expect.stringContaining("16 MiB"),
+    });
+    expect(slice).not.toHaveBeenCalled();
+    expect(arrayBuffer).not.toHaveBeenCalled();
+    expect(stream).not.toHaveBeenCalled();
   });
 });

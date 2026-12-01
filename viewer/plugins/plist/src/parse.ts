@@ -2,7 +2,7 @@ import { decodeBinaryPlist } from "./binary-plist";
 import { PlistError, type PlistValue } from "./types";
 import { decodeXmlPlist } from "./xml-plist";
 
-export const MAX_PLIST_BYTES = 64 * 1024 * 1024;
+export const MAX_PLIST_BYTES = 16 * 1024 * 1024;
 
 const BINARY_MAGIC = "bplist00";
 const HEADER_BYTES = 64 * 1024;

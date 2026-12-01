@@ -6,6 +6,7 @@ import { HARD_READ_MAX_BYTES, type ExtractContext, type VendorAssets } from "@an
 import { assertExtractorCompliance, createBufferBinarySource } from "@anyfile/viewer-test";
 
 import extractor from "./extract";
+import { MAX_HAR_BYTES } from "./parse";
 
 const SAMPLE = resolve(process.cwd(), "examples/network.har");
 const NOOP_VENDOR: VendorAssets = { url: async () => "", bytes: async () => new Uint8Array() };
@@ -80,5 +81,26 @@ describe("har ./extract", () => {
     const inspected = await extractor.inspect(context(bytes));
     expect(inspected.targets).toHaveLength(51);
     expect(inspected.targetsTruncated).toBe(true);
+  });
+
+  it("rejects HAR files larger than 16 MiB before reading", async () => {
+    const oversizedContext: ExtractContext = {
+      source: {
+        name: "huge.har",
+        size: MAX_HAR_BYTES + 1,
+        read: async () => { throw new Error("should not read oversized HAR"); },
+        readSync: () => { throw new Error("should not read oversized HAR"); },
+      },
+      file: { name: "huge.har", size: MAX_HAR_BYTES + 1 } as File,
+      vendor: NOOP_VENDOR,
+      signal: new AbortController().signal,
+    };
+    await expect(extractor.inspect(oversizedContext)).rejects.toMatchObject({
+      code: "resource-limit",
+      message: expect.stringContaining("16 MiB"),
+    });
+    await expect(extractor.read(oversizedContext, { maxBytes: HARD_READ_MAX_BYTES })).rejects.toMatchObject({
+      code: "resource-limit",
+    });
   });
 });

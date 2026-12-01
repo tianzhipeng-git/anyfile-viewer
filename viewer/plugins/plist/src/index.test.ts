@@ -79,12 +79,35 @@ describe("Apple plist viewer", () => {
     expect(test.outside.dataset.viewerTestOutside).toBe("untouched");
   });
 
-  it("parses an XML plist and enforces the size limit", async () => {
+  it("parses an XML plist and enforces the 16 MiB size limit before reading", async () => {
+    expect(MAX_PLIST_BYTES).toBe(16 * 1024 * 1024);
     const doc = await readPlist(new File([xmlText], "config.plist"), new AbortController().signal);
     expect(doc.kind).toBe("dict");
 
-    const oversized = { name: "big.plist", size: MAX_PLIST_BYTES + 1 } as File;
-    await expect(readPlist(oversized, new AbortController().signal)).rejects.toMatchObject({ code: "resource-limit" });
+    const slice = vi.fn();
+    const arrayBuffer = vi.fn();
+    const oversized = { name: "big.plist", size: MAX_PLIST_BYTES + 1, slice, arrayBuffer } as unknown as File;
+    await expect(readPlist(oversized, new AbortController().signal)).rejects.toMatchObject({
+      code: "resource-limit",
+      message: expect.stringContaining("16 MiB"),
+    });
+
+    const en = createViewerTestContext(oversized);
+    contexts.push(en);
+    await expect(plistViewer.open({ ...en.context, locale: "en" })).rejects.toMatchObject({
+      code: "resource-limit",
+      message: expect.stringContaining("16 MiB"),
+    });
+
+    const zh = createViewerTestContext(oversized);
+    contexts.push(zh);
+    await expect(plistViewer.open({ ...zh.context, locale: "zh-CN" })).rejects.toMatchObject({
+      code: "resource-limit",
+      message: expect.stringContaining("16 MiB"),
+    });
+
+    expect(slice).not.toHaveBeenCalled();
+    expect(arrayBuffer).not.toHaveBeenCalled();
   });
 
   it("disposes an active view when aborted after opening", async () => {
