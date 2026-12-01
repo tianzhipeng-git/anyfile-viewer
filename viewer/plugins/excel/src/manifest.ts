@@ -8,7 +8,7 @@ export const excelManifest = {
     name: { en: "Spreadsheet", "zh-CN": "电子表格" },
     extensions: [
       ".xlsx", ".xlsm", ".xlsb", ".xls", ".xlw", ".xml",
-      ".ods", ".fods", ".numbers", ".et", ".csv", ".tsv", ".txt",
+      ".ods", ".fods", ".numbers", ".et", ".csv", ".tsv",
       ".dbf", ".dif", ".slk", ".prn", ".wk1", ".wk2", ".wk3",
       ".wk4", ".wks", ".123", ".wq1", ".wq2", ".wb1", ".wb2",
       ".wb3", ".qpw", ".xlr",

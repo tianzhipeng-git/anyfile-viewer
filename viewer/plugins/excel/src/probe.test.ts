@@ -21,6 +21,12 @@ describe("excel viewer probe", () => {
     })).resolves.toBe(0);
   });
 
+  it("does not claim plain .txt files", async () => {
+    await expect(probeExcelWorkbook({
+      file: new File([], "notes.txt"), signal: new AbortController().signal,
+    })).resolves.toBe(0);
+  });
+
   it("propagates cancellation", async () => {
     const controller = new AbortController();
     controller.abort();
