@@ -18,7 +18,7 @@
 - [ ] 低 | 为 `legacy-office`（`.doc` / `.ppt` / `.rtf`）补齐 Agent `./extract` 结构化读取 | 已有纯 JS 解析器，补齐 `./extract` 后 Agent 可直接读取旧版 Office 文档文本与表格，投入产出比高
 - [x] 中 | 修复中等大小 IFC 文件在 `anyfile inspect` 时触发 Worker 内存溢出（OOM） | 现行全量解码与逐实体参数解析在 512 MiB Worker 堆限制下易崩溃，需改为流式/低内存扫描 <2026-12-01 7a9fd8e>
 - [ ] 低 | 修复 `ofd` 与 `pdf` 在 512 MiB 超大文件合规守卫中的回退与挂起问题，并移除其 `oversizedGuardSkipReason` | `ofd` 中 `@zip.js/zip.js` `BlobReader` 缺失 EOCD 时回退全量 `file.arrayBuffer()`；`pdf` 中 `SourceRangeTransport` 范围读抛错后 `task.destroy()` 挂起
-- [ ] 中 | 修复 8 个插件的 Web `probe()` 超额切片读取并接入 `assertProbeBoundedReads` | `dev-source-map` 扫描整文件至 128 MiB（应 `<= 256 KiB`）；`archive` 共享 `readBookZipCatalog` 目录上限 4 MiB 且 `locateEocd` 逐字节 `slice()`（影响 `comic-book`/`epub`/`fictionbook`/`iwork`/`ofd`/`xps`）；`pixelmator-pxd` 目录上限 2 MiB（均应 `<= 1 MiB`）
+- [x] 中 | 修复 8 个插件的 Web `probe()` 超额切片读取并接入 `assertProbeBoundedReads` | `dev-source-map` 扫描整文件至 128 MiB（应 `<= 256 KiB`）；`archive` 共享 `readBookZipCatalog` 目录上限 4 MiB 且 `locateEocd` 逐字节 `slice()`（影响 `comic-book`/`epub`/`fictionbook`/`iwork`/`ofd`/`xps`）；`pixelmator-pxd` 目录上限 2 MiB（均应 `<= 1 MiB`） <2026-12-02 ba4c5e1>
 - [ ] 中 | 修复 `svg`、`design-source`、`font` 的无界解压与解压炸弹风险 | `svg` `.svgz` 与 `font` `inflateBytes` 在字节限制前无界 `new Response(stream)` 解压（`font` 还全量 `readBlob` 64 MiB，应改为按范围读表，避免靠砍小上限拒绝 CJK 大字库）；`design-source` Figma `inflateSync` 先解压后校验，需改有界流式解压
 - [x] 高 | 收紧小体积 JS 文本/DOM/对象树解析器上限并迁移 `cad-2d` 解码至 Worker | `plist`（64→16 MiB）、`calendar-contacts`/`torrent`（32→16 MiB）、`fictionbook`（128→16 MiB，含 `.fb2.zip`）已收紧至 16 MiB；`cad-2d` DXF 解码迁入 Worker 零拷贝转移；其余大文件高频格式保留原上限并拆为下方独立流式/Worker 重构项 <2026-12-02 d625ff3>
 - [ ] 中 | 重构 `ace-code-text` 大文件打开路径为分块流式/虚拟窗口预览（不砍 256 MiB 上限） | 当前 Ace 需全量 `setValue()` 导致大文本/日志内存放大 5–10×；重构为超大文本按块流式读取与虚拟滚动（或与流式日志查看器共用内核），避免靠收紧文件上限规避 OOM

@@ -68,4 +68,29 @@ describe("bounded publication ZIP source", () => {
     });
     await zip.dispose();
   });
+  it("scans EOCD in a single bounded tail read instead of per-byte slices", async () => {
+    const payload = new Uint8Array(128 * 1024);
+    payload.set([0x50, 0x4b, 0x03, 0x04], 0);
+    const file = new File([payload], "broken.epub");
+    const sliceSpy = vi.spyOn(file, "slice");
+    await expect(readBookZipCatalog(file, signal())).rejects.toMatchObject({
+      code: "invalid-file",
+    });
+    expect(sliceSpy.mock.calls.length).toBeLessThanOrEqual(3);
+  });
+  it("rejects central directories larger than 1 MiB", async () => {
+    const size = 2 * 1024 * 1024;
+    const payload = new Uint8Array(size);
+    payload.set([0x50, 0x4b, 0x03, 0x04], 0);
+    const eocdOffset = size - 22;
+    const eocd = new DataView(payload.buffer, eocdOffset, 22);
+    eocd.setUint32(0, 0x06054b50, true);
+    eocd.setUint16(8, 1, true);
+    eocd.setUint16(10, 1, true);
+    eocd.setUint32(12, 1024 * 1024 + 1, true);
+    eocd.setUint32(16, 30, true);
+    await expect(readBookZipCatalog(new File([payload], "huge-cd.epub"), signal())).rejects.toMatchObject({
+      code: "resource-limit",
+    });
+  });
 });
