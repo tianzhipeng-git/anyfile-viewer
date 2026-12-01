@@ -149,7 +149,7 @@ describe("ChromiumRenderer concurrent init & capture exception handling", () => 
     return { hostDir: dir, sampleFile };
   }
 
-  function createFakeBrowser(captureMode: "ok" | "exception" = "ok") {
+  function createFakeBrowser(captureMode: "ok" | "exception" | "navigate-error" = "ok") {
     const listeners = new Map<string, Set<CdpEventHandler>>();
     const emit = (method: string, params: Record<string, unknown>, sessionId?: string) => {
       for (const fn of listeners.get(method) ?? []) fn(params, sessionId);
@@ -188,6 +188,9 @@ describe("ChromiumRenderer concurrent init & capture exception handling", () => 
           case "Target.attachToTarget":
             return { sessionId: `sess-${seq}` };
           case "Page.navigate": {
+            if (captureMode === "navigate-error") {
+              throw new Error("Navigation failed: net::ERR_FAILED");
+            }
             const url = String(params?.url ?? "");
             queueMicrotask(() => {
               emit("Page.frameNavigated", { frame: { url } }, sessionId);
@@ -229,6 +232,9 @@ describe("ChromiumRenderer concurrent init & capture exception handling", () => 
         close: closeSpy,
       } satisfies HeadlessBrowserHandle,
       closeSpy,
+      listenerCount(method: string) {
+        return listeners.get(method)?.size ?? 0;
+      },
     };
   }
 
@@ -267,5 +273,67 @@ describe("ChromiumRenderer concurrent init & capture exception handling", () => 
       code: "runtime-unavailable",
       message: expect.stringContaining("WebGL context lost during capture"),
     });
+  });
+
+  it("cleans up CDP listeners and timers without unhandled rejection when Page.navigate fails", async () => {
+    const { hostDir, sampleFile } = await createHostDir();
+    const { handle, listenerCount } = createFakeBrowser("navigate-error");
+    launchMock.mockResolvedValueOnce(handle);
+
+    const unhandled: unknown[] = [];
+    const onUnhandled = (reason: unknown) => {
+      unhandled.push(reason);
+    };
+    process.on("unhandledRejection", onUnhandled);
+
+    const renderer = new ChromiumRenderer({ rendererHostDir: hostDir, persistent: true });
+    try {
+      await expect(
+        renderer.render({ pluginId: "ofd-reader", filePath: sampleFile, size: 4, mtimeMs: 1000, timeoutMs: 80 }),
+      ).rejects.toThrow("Navigation failed");
+
+      expect(listenerCount("Runtime.exceptionThrown")).toBe(0);
+      expect(listenerCount("Page.frameNavigated")).toBe(0);
+      expect(listenerCount("Page.loadEventFired")).toBe(0);
+      expect(listenerCount("Fetch.requestPaused")).toBe(0);
+
+      // Wait past timeoutMs to ensure no orphaned loadDone timer rejects unhandled.
+      await new Promise((resolve) => setTimeout(resolve, 140));
+      expect(unhandled).toEqual([]);
+    } finally {
+      process.off("unhandledRejection", onUnhandled);
+      await renderer.dispose();
+    }
+  });
+
+  it("closes in-flight browser/server when dispose() races with ensureRuntime() and prevents restart", async () => {
+    const { hostDir, sampleFile } = await createHostDir();
+    const { handle, closeSpy } = createFakeBrowser("ok");
+
+    let resolveLaunch!: (browser: HeadlessBrowserHandle) => void;
+    launchMock.mockImplementationOnce(
+      () =>
+        new Promise<HeadlessBrowserHandle>((resolve) => {
+          resolveLaunch = resolve;
+        }),
+    );
+
+    const renderer = new ChromiumRenderer({ rendererHostDir: hostDir, persistent: true });
+    const renderPromise = renderer.render({ pluginId: "ofd-reader", filePath: sampleFile, size: 4, mtimeMs: 1000 });
+
+    // Wait until launchHeadlessBrowser() has been invoked, then call dispose() mid-init.
+    await vi.waitFor(() => expect(launchMock).toHaveBeenCalledTimes(1));
+    const disposePromise = renderer.dispose();
+
+    resolveLaunch(handle);
+    await expect(renderPromise).rejects.toMatchObject({ code: "runtime-unavailable" });
+    await disposePromise;
+    expect(closeSpy).toHaveBeenCalledTimes(1);
+
+    // Subsequent render attempts after dispose() must fail immediately without launching again.
+    await expect(
+      renderer.render({ pluginId: "ofd-reader", filePath: sampleFile, size: 4, mtimeMs: 1000 }),
+    ).rejects.toMatchObject({ code: "runtime-unavailable" });
+    expect(launchMock).toHaveBeenCalledTimes(1);
   });
 });

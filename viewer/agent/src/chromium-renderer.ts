@@ -99,6 +99,8 @@ export class ChromiumRenderer {
   private initPromise: Promise<{ readonly server: RenderAssetServer; readonly browser: HeadlessBrowserHandle }> | null = null;
   private idleTimer: ReturnType<typeof setTimeout> | null = null;
   private activeRenders = 0;
+  private disposed = false;
+  private disposePromise: Promise<void> | null = null;
 
   constructor(options: ChromiumRendererOptions = {}) {
     this.persistent = options.persistent ?? false;
@@ -115,14 +117,17 @@ export class ChromiumRenderer {
 
   private scheduleIdleShutdown(): void {
     this.clearIdleTimer();
-    if (!this.persistent || this.activeRenders > 0) return;
+    if (this.disposed || !this.persistent || this.activeRenders > 0) return;
     this.idleTimer = setTimeout(() => {
-      void this.dispose();
+      void this.closeRuntime();
     }, this.idleTimeoutMs);
     this.idleTimer.unref();
   }
 
   private async ensureRuntime(): Promise<{ readonly server: RenderAssetServer; readonly browser: HeadlessBrowserHandle }> {
+    if (this.disposed) {
+      throw new AgentError("runtime-unavailable", "ChromiumRenderer has been disposed.");
+    }
     if (this.server && this.browser?.isAlive()) {
       return { server: this.server, browser: this.browser };
     }
@@ -137,11 +142,23 @@ export class ChromiumRenderer {
         if (!this.server) {
           const server = new RenderAssetServer({ rendererHostDir: this.rendererHostDir });
           await server.start();
+          if (this.disposed) {
+            await server.close();
+            throw new AgentError("runtime-unavailable", "ChromiumRenderer has been disposed.");
+          }
           this.server = server;
         }
         if (!this.browser || !this.browser.isAlive()) {
           await this.browser?.close();
-          this.browser = await launchHeadlessBrowser();
+          const browser = await launchHeadlessBrowser();
+          if (this.disposed) {
+            await browser.close();
+            const server = this.server;
+            this.server = null;
+            await server?.close();
+            throw new AgentError("runtime-unavailable", "ChromiumRenderer has been disposed.");
+          }
+          this.browser = browser;
         }
         return { server: this.server, browser: this.browser };
       })().finally(() => {
@@ -228,31 +245,37 @@ export class ChromiumRenderer {
 
       const hostUrl = `${server.origin}/renderer-host/index.html`;
       let navigatedToHost = false;
-      const loadDone = new Promise<void>((resolveLoad, rejectLoad) => {
-        const timer = setTimeout(() => {
-          offNav();
-          offLoad();
-          rejectLoad(new AgentError("timeout", "Timed out waiting for renderer-host to load."));
-        }, timeoutMs);
-        const offNav = cdp.on("Page.frameNavigated", (params, eventSessionId) => {
-          if (eventSessionId !== sessionId) return;
-          const frame = params.frame as { url?: string; parentId?: string } | undefined;
-          if (!frame?.parentId && frame?.url?.startsWith(server.origin)) {
-            navigatedToHost = true;
-          }
+      let loadTimer: ReturnType<typeof setTimeout> | undefined;
+      let offNav: (() => void) | undefined;
+      let offLoad: (() => void) | undefined;
+      try {
+        const loadDone = new Promise<void>((resolveLoad, rejectLoad) => {
+          loadTimer = setTimeout(() => {
+            rejectLoad(new AgentError("timeout", "Timed out waiting for renderer-host to load."));
+          }, timeoutMs);
+          offNav = cdp.on("Page.frameNavigated", (params, eventSessionId) => {
+            if (eventSessionId !== sessionId) return;
+            const frame = params.frame as { url?: string; parentId?: string } | undefined;
+            if (!frame?.parentId && frame?.url?.startsWith(server.origin)) {
+              navigatedToHost = true;
+            }
+          });
+          offLoad = cdp.on("Page.loadEventFired", (_params, eventSessionId) => {
+            if (eventSessionId === sessionId && navigatedToHost) {
+              resolveLoad();
+            }
+          });
         });
-        const offLoad = cdp.on("Page.loadEventFired", (_params, eventSessionId) => {
-          if (eventSessionId === sessionId && navigatedToHost) {
-            clearTimeout(timer);
-            offNav();
-            offLoad();
-            resolveLoad();
-          }
-        });
-      });
-      await cdp.send("Page.navigate", { url: hostUrl }, sessionId, timeoutMs);
-      await loadDone;
-      offException();
+        // Prevent UnhandledPromiseRejection if Page.navigate fails before loadDone is awaited.
+        loadDone.catch(() => undefined);
+        await cdp.send("Page.navigate", { url: hostUrl }, sessionId, timeoutMs);
+        await loadDone;
+      } finally {
+        if (loadTimer !== undefined) clearTimeout(loadTimer);
+        offNav?.();
+        offLoad?.();
+        offException();
+      }
 
       const openPayload = {
         pluginId: req.pluginId,
@@ -377,21 +400,33 @@ export class ChromiumRenderer {
       }
       grant?.revoke();
       this.activeRenders -= 1;
-      if (!this.persistent) {
-        if (this.activeRenders === 0) await this.dispose();
-      } else {
-        this.scheduleIdleShutdown();
+      if (!this.disposed) {
+        if (!this.persistent) {
+          if (this.activeRenders === 0) await this.closeRuntime();
+        } else {
+          this.scheduleIdleShutdown();
+        }
       }
     }
   }
 
-  async dispose(): Promise<void> {
+  private async closeRuntime(): Promise<void> {
     this.clearIdleTimer();
+    const inflight = this.initPromise;
+    if (inflight) {
+      await inflight.catch(() => undefined);
+    }
     const browser = this.browser;
     const server = this.server;
     this.browser = null;
     this.server = null;
     await browser?.close();
     await server?.close();
+  }
+
+  async dispose(): Promise<void> {
+    this.disposed = true;
+    this.disposePromise ??= this.closeRuntime();
+    await this.disposePromise;
   }
 }

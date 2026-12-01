@@ -110,8 +110,7 @@ export async function runCli(argv: readonly string[]): Promise<number> {
   if (command === "mcp") {
     const allowDirs = flags.get("allow-dir") ?? [];
     const allowedRoots = [process.cwd(), ...allowDirs];
-    await runMcpServer({ allowedRoots });
-    return 0;
+    return await runMcpServer({ allowedRoots });
   }
 
   if (command === "cache") {
@@ -156,6 +155,22 @@ export async function runCli(argv: readonly string[]): Promise<number> {
     allowedRoots: [resolvedParent],
     persistent: false,
   });
+
+  let receivedSignal: NodeJS.Signals | null = null;
+  let disposePromise: Promise<void> | null = null;
+  const disposeOnce = () => {
+    disposePromise ??= service.dispose().catch(() => undefined);
+    return disposePromise;
+  };
+  const onSignal = (signal: NodeJS.Signals) => {
+    if (receivedSignal) return;
+    receivedSignal = signal;
+    void disposeOnce();
+  };
+  const onSigint = () => onSignal("SIGINT");
+  const onSigterm = () => onSignal("SIGTERM");
+  process.once("SIGINT", onSigint);
+  process.once("SIGTERM", onSigterm);
 
   try {
     if (command === "inspect") {
@@ -256,9 +271,14 @@ export async function runCli(argv: readonly string[]): Promise<number> {
 
     throw new AgentError("invalid-argument", `Unknown command: ${command}`);
   } catch (error) {
+    if (receivedSignal) {
+      return receivedSignal === "SIGINT" ? 130 : 143;
+    }
     process.stderr.write(`${JSON.stringify(toAgentFileError(error))}\n`);
     return 1;
   } finally {
-    await service.dispose();
+    process.off("SIGINT", onSigint);
+    process.off("SIGTERM", onSigterm);
+    await disposeOnce();
   }
 }

@@ -67,8 +67,11 @@ function isNextStaticAsset(url) {
 
 // Same-origin `/vendor/*` is versioned by path and immutable; it shares the runtime
 // cache with trusted cross-origin runtimes since both are large, stable binaries.
+// Exclude the unversioned `/vendor/manifest.json` index.
 function isSameOriginVendorAsset(url) {
-  return url.origin === self.location.origin && url.pathname.startsWith("/vendor/");
+  return url.origin === self.location.origin
+    && url.pathname.startsWith("/vendor/")
+    && url.pathname !== "/vendor/manifest.json";
 }
 
 function isSameOriginShellAsset(url) {
@@ -116,12 +119,13 @@ async function safeCachePut(cacheName, key, response) {
 // Bounded LRU: `cache.keys()` returns entries in insertion order. Every hit is
 // re-put to move it to the most-recent end, and writes evict from the front
 // (least recently used) once the cache exceeds the entry cap.
-async function touchRuntimeEntry(cache, key) {
+async function touchRuntimeEntry(key) {
   try {
+    const cache = await caches.open(RUNTIME_CACHE);
     const response = await cache.match(key);
     if (response) await cache.put(key, response);
   } catch {
-    // Ignore re-put failures; the value is still readable from cache.
+    // Ignore re-put or private-storage failures; the value is still readable from cache.
   }
 }
 
@@ -142,22 +146,22 @@ async function trimRuntimeCache() {
 // When a write hits the storage quota, drop the oldest half of the runtime cache
 // and retry once so large runtimes keep accumulating instead of failing forever.
 async function putRuntimeEntry(key, response) {
-  const cache = await caches.open(RUNTIME_CACHE);
   try {
-    await cache.put(key, response);
-  } catch {
-    const keys = await cache.keys();
-    const evictCount = Math.max(1, Math.ceil(keys.length / 2));
-    for (let index = 0; index < evictCount && index < keys.length; index += 1) {
-      await cache.delete(keys[index]);
-    }
+    const cache = await caches.open(RUNTIME_CACHE);
     try {
-      await cache.put(key, response);
+      await cache.put(key, response.clone());
     } catch {
-      return;
+      const keys = await cache.keys();
+      const evictCount = Math.max(1, Math.ceil(keys.length / 2));
+      for (let index = 0; index < evictCount && index < keys.length; index += 1) {
+        await cache.delete(keys[index]);
+      }
+      await cache.put(key, response);
     }
+    await trimRuntimeCache();
+  } catch {
+    // Ignore quota or private-storage errors so caching never breaks live fetches.
   }
-  await trimRuntimeCache();
 }
 
 async function warmImmutableAssets(assetUrls) {
@@ -228,10 +232,10 @@ async function handleNextStatic(request) {
   return response;
 }
 
-async function handleSameOriginVendor(request) {
+async function handleSameOriginVendor(request, event) {
   const cached = await safeCacheMatch(RUNTIME_CACHE, request);
   if (cached) {
-    await touchRuntimeEntry(await caches.open(RUNTIME_CACHE), request);
+    event.waitUntil(touchRuntimeEntry(request));
     return cached;
   }
 
@@ -259,11 +263,11 @@ async function handleSameOriginShellAsset(request, event) {
   return networkUpdate;
 }
 
-async function handleCrossOriginRuntime(url) {
+async function handleCrossOriginRuntime(url, event) {
   const cacheKey = url.href;
   const cached = await safeCacheMatch(RUNTIME_CACHE, cacheKey);
   if (cached) {
-    await touchRuntimeEntry(await caches.open(RUNTIME_CACHE), cacheKey);
+    event.waitUntil(touchRuntimeEntry(cacheKey));
     return cached;
   }
 
@@ -327,7 +331,7 @@ self.addEventListener("fetch", (event) => {
   }
 
   if (isSameOriginVendorAsset(url)) {
-    event.respondWith(handleSameOriginVendor(request));
+    event.respondWith(handleSameOriginVendor(request, event));
     return;
   }
 
@@ -337,6 +341,6 @@ self.addEventListener("fetch", (event) => {
   }
 
   if (isTrustedCrossOriginRuntimeAsset(url)) {
-    event.respondWith(handleCrossOriginRuntime(url));
+    event.respondWith(handleCrossOriginRuntime(url, event));
   }
 });

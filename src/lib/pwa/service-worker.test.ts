@@ -21,6 +21,7 @@ class FakeResponse {
   readonly redirected: boolean;
   readonly headers: Headers;
   private readonly bodyText: string;
+  private _bodyUsed = false;
 
   constructor(init: FakeResponseInit = {}) {
     this.status = init.status ?? 200;
@@ -30,7 +31,14 @@ class FakeResponse {
     this.bodyText = init.body ?? "";
   }
 
+  get bodyUsed() {
+    return this._bodyUsed;
+  }
+
   clone() {
+    if (this._bodyUsed) {
+      throw new TypeError("Response body is already used");
+    }
     return new FakeResponse({
       status: this.status,
       type: this.type,
@@ -41,6 +49,10 @@ class FakeResponse {
   }
 
   async text() {
+    if (this._bodyUsed) {
+      throw new TypeError("Response body is already used");
+    }
+    this._bodyUsed = true;
     return this.bodyText;
   }
 }
@@ -81,11 +93,21 @@ class FakeCache {
   }
 
   async match(input: string | FakeRequest) {
-    return this.store.get(this.key(input));
+    return this.store.get(this.key(input))?.clone();
   }
 
   async put(input: string | FakeRequest, response: FakeResponse) {
-    this.store.set(this.key(input), response);
+    const body = await response.text();
+    const stored = new FakeResponse({
+      status: response.status,
+      type: response.type,
+      redirected: response.redirected,
+      headers: Object.fromEntries(response.headers.entries()),
+      body,
+    });
+    const key = this.key(input);
+    this.store.delete(key);
+    this.store.set(key, stored);
   }
 
   async keys() {
@@ -437,5 +459,86 @@ describe("service worker offline caching and isolation", () => {
     expect(shellAsset.handled).toBe(true);
     expect(shellAsset.response?.status).toBe(200);
     expect(await shellAsset.response?.text()).toBe("live-ok");
+  });
+
+  it("evicts oldest runtime entries on QuotaExceededError and retries put without failing on bodyUsed", async () => {
+    const oldUrl1 = "https://assets.anyfile.top/vendor/pkg/1.0.0/old-1.wasm";
+    const oldUrl2 = "https://assets.anyfile.top/vendor/pkg/1.0.0/old-2.wasm";
+    const newUrl = "https://assets.anyfile.top/vendor/pkg/1.0.0/new.wasm";
+    const harness = createServiceWorkerHarness(async (input) => {
+      const url = typeof input === "string" ? input : input.url;
+      return new FakeResponse({
+        type: "cors",
+        headers: { "cross-origin-resource-policy": "cross-origin" },
+        body: `payload:${url}`,
+      });
+    });
+
+    await harness.dispatchFetch(new FakeRequest(oldUrl1, { mode: "cors" }));
+    await harness.dispatchFetch(new FakeRequest(oldUrl2, { mode: "cors" }));
+
+    const runtime = await harness.caches.open("anyfile-runtime-v1");
+    const originalPut = runtime.put.bind(runtime);
+    let failedOnce = false;
+    vi.spyOn(runtime, "put").mockImplementation(async (input, response) => {
+      if (!failedOnce) {
+        failedOnce = true;
+        // Consume the body just like Cache.put does before failing on quota.
+        await response.text();
+        throw new DOMException("Storage quota exceeded", "QuotaExceededError");
+      }
+      return originalPut(input, response);
+    });
+
+    const result = await harness.dispatchFetch(new FakeRequest(newUrl, { mode: "cors" }));
+    expect(result.handled).toBe(true);
+    expect(result.response?.status).toBe(200);
+    expect(await result.response?.text()).toBe(`payload:${newUrl}`);
+
+    expect(runtime.store.has(oldUrl1)).toBe(false);
+    expect(runtime.store.has(oldUrl2)).toBe(true);
+    expect(runtime.store.has(newUrl)).toBe(true);
+    expect(await (await runtime.match(newUrl))?.text()).toBe(`payload:${newUrl}`);
+  });
+
+  it("returns live network responses when CacheStorage.open throws", async () => {
+    const vendorUrl = `${ORIGIN}/vendor/libraw/1.6.0/libraw.wasm`;
+    const r2Url = "https://assets.anyfile.top/vendor/libredwg/0.14-anyfile.1/dist/libredwg-web.wasm";
+    const harness = createServiceWorkerHarness(async (input) => {
+      const url = typeof input === "string" ? input : input.url;
+      if (url === r2Url) {
+        return new FakeResponse({
+          type: "cors",
+          headers: { "cross-origin-resource-policy": "cross-origin" },
+          body: "r2-live",
+        });
+      }
+      return new FakeResponse({ body: "vendor-live" });
+    });
+
+    vi.spyOn(harness.caches, "open").mockRejectedValue(
+      new DOMException("CacheStorage is unavailable", "SecurityError"),
+    );
+
+    const vendorResult = await harness.dispatchFetch(new FakeRequest(vendorUrl));
+    expect(vendorResult.handled).toBe(true);
+    expect(vendorResult.response?.status).toBe(200);
+    expect(await vendorResult.response?.text()).toBe("vendor-live");
+
+    const r2Result = await harness.dispatchFetch(new FakeRequest(r2Url, { mode: "cors" }));
+    expect(r2Result.handled).toBe(true);
+    expect(r2Result.response?.status).toBe(200);
+    expect(await r2Result.response?.text()).toBe("r2-live");
+  });
+
+  it("excludes unversioned /vendor/manifest.json from same-origin vendor caching", async () => {
+    const harness = createServiceWorkerHarness(async () => new FakeResponse({ body: "{}" }));
+
+    const manifestResult = await harness.dispatchFetch(new FakeRequest(`${ORIGIN}/vendor/manifest.json`));
+    expect(manifestResult.handled).toBe(false);
+    expect(harness.fetchSpy).not.toHaveBeenCalled();
+
+    const versionedResult = await harness.dispatchFetch(new FakeRequest(`${ORIGIN}/vendor/libraw/1.6.0/libraw.wasm`));
+    expect(versionedResult.handled).toBe(true);
   });
 });

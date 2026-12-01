@@ -19,7 +19,7 @@ export async function prepareGplApplicationSource(root) {
         continue;
       }
       if (
-        ["public/vendor", "public/source", "docs/tasks"].includes(file)
+        ["public/vendor", "public/source", "docs/tasks", "viewer/agent/dist"].includes(file)
         || /\.(log|tsbuildinfo)$/.test(file)
         || (file.endsWith(".pem") && !file.startsWith("viewer/plugins/certificate/examples/"))
       ) {

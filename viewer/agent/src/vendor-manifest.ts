@@ -33,8 +33,26 @@ export function parseVendorManifestMap(raw: unknown): Readonly<Record<string, st
   return map;
 }
 
-/** Locates and loads the vendor SHA-256 manifest from packaged `dist/` or monorepo `public/vendor/manifest.json`. */
-export function loadDefaultVendorManifest(): Readonly<Record<string, string>> {
+/** Parses `{ schemaVersion: 1, assets: { [path]: { sha256, bytes } } }` into a path -> expected bytes map. */
+export function parseVendorManifestSizes(raw: unknown): Readonly<Record<string, number>> {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
+  const obj = raw as Record<string, unknown>;
+  if (obj.schemaVersion !== 1 || !obj.assets || typeof obj.assets !== "object" || Array.isArray(obj.assets)) {
+    return {};
+  }
+  const map: Record<string, number> = {};
+  for (const [assetPath, entry] of Object.entries(obj.assets as Record<string, unknown>)) {
+    if (entry && typeof entry === "object") {
+      const bytes = (entry as { bytes?: unknown }).bytes;
+      if (typeof bytes === "number" && Number.isFinite(bytes) && bytes >= 0) {
+        map[assetPath] = bytes;
+      }
+    }
+  }
+  return map;
+}
+
+function readDefaultVendorManifestRaw(): unknown {
   const here = dirname(fileURLToPath(import.meta.url));
   const candidates = [
     join(here, "vendor-manifest.json"),
@@ -45,10 +63,20 @@ export function loadDefaultVendorManifest(): Readonly<Record<string, string>> {
   for (const candidate of candidates) {
     if (!existsSync(candidate)) continue;
     try {
-      return parseVendorManifestMap(JSON.parse(readFileSync(candidate, "utf8")));
+      return JSON.parse(readFileSync(candidate, "utf8"));
     } catch {
       // Fall through to next candidate.
     }
   }
-  return {};
+  return null;
+}
+
+/** Locates and loads the vendor SHA-256 manifest from packaged `dist/` or monorepo `public/vendor/manifest.json`. */
+export function loadDefaultVendorManifest(): Readonly<Record<string, string>> {
+  return parseVendorManifestMap(readDefaultVendorManifestRaw());
+}
+
+/** Locates and loads expected byte sizes from the vendor manifest. */
+export function loadDefaultVendorManifestSizes(): Readonly<Record<string, number>> {
+  return parseVendorManifestSizes(readDefaultVendorManifestRaw());
 }

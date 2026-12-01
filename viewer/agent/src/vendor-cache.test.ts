@@ -11,6 +11,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { AgentService } from "./agent-core";
 import { addVendorCache, isRuntimeVendorAsset, listVendorCache, resolveVendorAssetsForPlugins } from "./cache";
 import { loadDefaultVendorManifest } from "./vendor-manifest";
+import { VendorAssetStore } from "./vendor-store";
 
 const execFileAsync = promisify(execFile);
 const AGENT_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -196,5 +197,87 @@ describe("Node on-demand /vendor/ fetching and `cache add`", { timeout: 60_000 }
     }
     expect(badExitCode).toBe(1);
     expect(JSON.parse(badStderr).code).toBe("invalid-argument");
+  });
+
+  it("times out stalled upstream fetches and rejects oversized responses before caching", async () => {
+    const sockets = new Set<import("node:net").Socket>();
+    const stallServer = createServer((req, res) => {
+      const urlPath = (req.url ?? "").replace(/^\/vendor\//, "");
+      if (urlPath === "test/1.0/stall-headers.wasm") {
+        // Intentionally never respond.
+        return;
+      }
+      if (urlPath === "test/1.0/stall-body.wasm") {
+        res.writeHead(200, { "content-type": "application/wasm" });
+        res.write(Buffer.from([1, 2, 3]));
+        // Intentionally never end the body.
+        return;
+      }
+      if (urlPath === "test/1.0/oversize-cl.wasm") {
+        const big = Buffer.alloc(64, 0xaa);
+        res.writeHead(200, { "content-type": "application/wasm", "content-length": String(big.byteLength) });
+        res.end(big);
+        return;
+      }
+      if (urlPath === "test/1.0/oversize-chunked.wasm") {
+        res.writeHead(200, { "content-type": "application/wasm" });
+        res.write(Buffer.alloc(32, 0xbb));
+        res.end(Buffer.alloc(32, 0xcc));
+        return;
+      }
+      res.writeHead(404);
+      res.end();
+    });
+    stallServer.on("connection", (socket) => {
+      sockets.add(socket);
+      socket.on("close", () => sockets.delete(socket));
+    });
+    await new Promise<void>((resolveListen) => stallServer.listen(0, "127.0.0.1", resolveListen));
+    const addr = stallServer.address();
+    if (!addr || typeof addr === "string") throw new Error("Failed to bind stall server");
+    const baseUrl = `http://127.0.0.1:${addr.port}/vendor`;
+
+    const dummySha = "0".repeat(64);
+    const cacheRoot = join(tempDir, "vendor-timeout-oversize");
+    const store = new VendorAssetStore({
+      vendorCacheRoot: cacheRoot,
+      vendorRoots: [cacheRoot],
+      vendorUpstreamBaseUrl: baseUrl,
+      fetchTimeoutMs: 120,
+      vendorManifest: {
+        "test/1.0/stall-headers.wasm": dummySha,
+        "test/1.0/stall-body.wasm": dummySha,
+        "test/1.0/oversize-cl.wasm": dummySha,
+        "test/1.0/oversize-chunked.wasm": dummySha,
+      },
+      vendorManifestSizes: {
+        "test/1.0/stall-headers.wasm": 16,
+        "test/1.0/stall-body.wasm": 16,
+        "test/1.0/oversize-cl.wasm": 16,
+        "test/1.0/oversize-chunked.wasm": 16,
+      },
+    });
+
+    try {
+      await expect(store.ensureCached("test/1.0/stall-headers.wasm")).rejects.toMatchObject({
+        code: "timeout",
+      });
+      await expect(store.ensureCached("test/1.0/stall-body.wasm")).rejects.toMatchObject({
+        code: "timeout",
+      });
+      await expect(store.ensureCached("test/1.0/oversize-cl.wasm")).rejects.toMatchObject({
+        code: "runtime-unavailable",
+        message: expect.stringContaining("exceeds expected size"),
+      });
+      await expect(store.ensureCached("test/1.0/oversize-chunked.wasm")).rejects.toMatchObject({
+        code: "runtime-unavailable",
+        message: expect.stringContaining("exceeds expected size"),
+      });
+      expect(existsSync(join(cacheRoot, "test/1.0/oversize-cl.wasm"))).toBe(false);
+      expect(existsSync(join(cacheRoot, "test/1.0/oversize-chunked.wasm"))).toBe(false);
+    } finally {
+      for (const socket of sockets) socket.destroy();
+      await new Promise<void>((resolveClose) => stallServer.close(() => resolveClose()));
+    }
   });
 });

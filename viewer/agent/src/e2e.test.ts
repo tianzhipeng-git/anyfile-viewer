@@ -3,9 +3,12 @@ import { execFile, spawn } from "node:child_process";
 import { copyFile, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
+import { PassThrough } from "node:stream";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { runCli as runCliInProcess } from "./cli-main";
+import { runMcpServer } from "./mcp";
 import { readPngDimensions } from "./png";
 
 const execFileAsync = promisify(execFile);
@@ -304,5 +307,64 @@ describe("@anyfile/agent CLI & MCP end-to-end", { timeout: 60_000 }, () => {
     } finally {
       child.kill();
     }
+  });
+
+  it("handles SIGTERM gracefully in MCP subprocess and removes signal listeners on normal exit", async () => {
+    const child = spawn(process.execPath, [CLI_ENTRY, "mcp"], {
+      cwd: tempDir,
+      stdio: ["pipe", "pipe", "pipe"],
+    });
+    try {
+      const initDone = new Promise<void>((resolveInit, rejectInit) => {
+        const timer = setTimeout(() => rejectInit(new Error("MCP initialize timeout")), 15_000);
+        child.stdout.setEncoding("utf8");
+        child.stdout.once("data", () => {
+          clearTimeout(timer);
+          resolveInit();
+        });
+      });
+      child.stdin.write(
+        `${JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2024-11-05" } })}\n`,
+      );
+      await initDone;
+
+      const exitInfo = new Promise<{ code: number | null; signal: NodeJS.Signals | null }>((resolveExit, rejectExit) => {
+        const timer = setTimeout(() => rejectExit(new Error("MCP SIGTERM exit timeout")), 10_000);
+        child.once("exit", (code, signal) => {
+          clearTimeout(timer);
+          resolveExit({ code, signal });
+        });
+      });
+      child.kill("SIGTERM");
+      const exited = await exitInfo;
+      expect(exited.code).toBe(143);
+      expect(exited.signal).toBeNull();
+    } finally {
+      if (child.exitCode === null && child.signalCode === null) {
+        child.kill("SIGKILL");
+      }
+    }
+
+    // In-process normal exits must not leak SIGINT / SIGTERM listeners.
+    const sigintBefore = process.listenerCount("SIGINT");
+    const sigtermBefore = process.listenerCount("SIGTERM");
+
+    const input = new PassThrough();
+    const output = new PassThrough();
+    input.end(`${JSON.stringify({ jsonrpc: "2.0", id: 1, method: "ping" })}\n`);
+    const mcpExit = await runMcpServer({ allowedRoots: [tempDir], input, output });
+    expect(mcpExit).toBe(0);
+    expect(process.listenerCount("SIGINT")).toBe(sigintBefore);
+    expect(process.listenerCount("SIGTERM")).toBe(sigtermBefore);
+
+    const stdoutSpy = vi.spyOn(process.stdout, "write").mockImplementation(() => true);
+    try {
+      const cliExit = await runCliInProcess(["inspect", PLIST_SAMPLE]);
+      expect(cliExit).toBe(0);
+    } finally {
+      stdoutSpy.mockRestore();
+    }
+    expect(process.listenerCount("SIGINT")).toBe(sigintBefore);
+    expect(process.listenerCount("SIGTERM")).toBe(sigtermBefore);
   });
 });

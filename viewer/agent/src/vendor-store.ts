@@ -4,15 +4,19 @@ import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { assertVendorPath, defaultVendorRoots, getVendorCacheRoot, sha256Hex } from "@anyfile/runtime-assets/node";
 import { AgentError } from "@anyfile/viewer-protocol";
-import { loadDefaultVendorManifest } from "./vendor-manifest";
+import { loadDefaultVendorManifest, loadDefaultVendorManifestSizes } from "./vendor-manifest";
 
 export const DEFAULT_VENDOR_UPSTREAM_URL = "https://assets.anyfile.top/vendor";
+export const DEFAULT_VENDOR_FETCH_TIMEOUT_MS = 60_000;
+const DEFAULT_MAX_VENDOR_BYTES = 128 * 1024 * 1024;
 
 export interface VendorAssetStoreOptions {
   readonly vendorRoots?: readonly string[];
   readonly vendorCacheRoot?: string;
   readonly vendorManifest?: Readonly<Record<string, string>>;
+  readonly vendorManifestSizes?: Readonly<Record<string, number>>;
   readonly vendorUpstreamBaseUrl?: string;
+  readonly fetchTimeoutMs?: number;
 }
 
 export interface EnsureVendorResult {
@@ -29,19 +33,28 @@ export class VendorAssetStore {
   readonly vendorRoots: readonly string[];
   readonly vendorCacheRoot: string;
   readonly vendorManifest: Readonly<Record<string, string>>;
+  readonly vendorManifestSizes: Readonly<Record<string, number>>;
   readonly vendorUpstreamBaseUrl: string;
+  readonly fetchTimeoutMs: number;
   private readonly inflightDownloads = new Map<string, Promise<Uint8Array>>();
 
   constructor(options: VendorAssetStoreOptions = {}) {
     this.vendorCacheRoot = options.vendorCacheRoot ?? getVendorCacheRoot();
     this.vendorRoots = options.vendorRoots ?? (options.vendorCacheRoot ? [this.vendorCacheRoot] : defaultVendorRoots());
     this.vendorManifest = options.vendorManifest ?? loadDefaultVendorManifest();
+    this.vendorManifestSizes = options.vendorManifestSizes ?? (options.vendorManifest ? {} : loadDefaultVendorManifestSizes());
     const rawUpstream = options.vendorUpstreamBaseUrl ?? process.env.ANYFILE_VENDOR_UPSTREAM_URL ?? DEFAULT_VENDOR_UPSTREAM_URL;
     this.vendorUpstreamBaseUrl = rawUpstream.replace(/\/+$/, "");
+    this.fetchTimeoutMs = options.fetchTimeoutMs ?? DEFAULT_VENDOR_FETCH_TIMEOUT_MS;
   }
 
   expectedSha(vendorPath: string): string | undefined {
     return this.vendorManifest[vendorPath]?.toLowerCase();
+  }
+
+  expectedBytes(vendorPath: string): number | undefined {
+    const size = this.vendorManifestSizes[vendorPath];
+    return typeof size === "number" && Number.isFinite(size) && size >= 0 ? size : undefined;
   }
 
   locateLocal(vendorPath: string, roots: readonly string[] = this.vendorRoots): string | null {
@@ -118,6 +131,86 @@ export class VendorAssetStore {
     return { path: vendorPath, bytes: bytes.byteLength, downloaded: true };
   }
 
+  private async readBoundedResponse(
+    response: Response,
+    vendorPath: string,
+    maxBytes: number,
+    signal: AbortSignal,
+  ): Promise<Uint8Array> {
+    const contentLengthHeader = response.headers.get("content-length");
+    if (contentLengthHeader !== null) {
+      const contentLength = Number(contentLengthHeader);
+      if (Number.isFinite(contentLength) && contentLength > maxBytes) {
+        await response.body?.cancel().catch(() => undefined);
+        throw new AgentError(
+          "runtime-unavailable",
+          `Upstream vendor asset /vendor/${vendorPath} exceeds expected size (${contentLength} > ${maxBytes} bytes).`,
+        );
+      }
+    }
+
+    if (!response.body) {
+      let buf: ArrayBuffer;
+      try {
+        buf = await response.arrayBuffer();
+      } catch (error) {
+        if (signal.aborted) {
+          throw new AgentError("timeout", `Timed out fetching /vendor/${vendorPath} after ${this.fetchTimeoutMs}ms.`);
+        }
+        throw new AgentError(
+          "runtime-unavailable",
+          `Failed to read /vendor/${vendorPath}: ${error instanceof Error ? error.message : String(error)}`,
+        );
+      }
+      if (buf.byteLength > maxBytes) {
+        throw new AgentError(
+          "runtime-unavailable",
+          `Upstream vendor asset /vendor/${vendorPath} exceeds expected size (${buf.byteLength} > ${maxBytes} bytes).`,
+        );
+      }
+      return new Uint8Array(buf);
+    }
+
+    const reader = response.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let totalBytes = 0;
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (!value || value.byteLength === 0) continue;
+        totalBytes += value.byteLength;
+        if (totalBytes > maxBytes) {
+          await reader.cancel().catch(() => undefined);
+          throw new AgentError(
+            "runtime-unavailable",
+            `Upstream vendor asset /vendor/${vendorPath} exceeds expected size (>${maxBytes} bytes).`,
+          );
+        }
+        chunks.push(value);
+      }
+    } catch (error) {
+      if (error instanceof AgentError) throw error;
+      if (signal.aborted) {
+        throw new AgentError("timeout", `Timed out fetching /vendor/${vendorPath} after ${this.fetchTimeoutMs}ms.`);
+      }
+      throw new AgentError(
+        "runtime-unavailable",
+        `Failed to read /vendor/${vendorPath}: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    } finally {
+      reader.releaseLock();
+    }
+
+    const result = new Uint8Array(totalBytes);
+    let offset = 0;
+    for (const chunk of chunks) {
+      result.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    return result;
+  }
+
   private fetchAndCache(
     vendorPath: string,
     segments: readonly string[],
@@ -128,22 +221,28 @@ export class VendorAssetStore {
 
     const promise = (async () => {
       const upstreamUrl = `${this.vendorUpstreamBaseUrl}/${vendorPath}`;
+      const maxBytes = this.expectedBytes(vendorPath) ?? DEFAULT_MAX_VENDOR_BYTES;
+      const signal = AbortSignal.timeout(this.fetchTimeoutMs);
       let response: Response;
       try {
-        response = await fetch(upstreamUrl);
+        response = await fetch(upstreamUrl, { signal });
       } catch (error) {
+        if (signal.aborted) {
+          throw new AgentError("timeout", `Timed out fetching /vendor/${vendorPath} after ${this.fetchTimeoutMs}ms.`);
+        }
         throw new AgentError(
           "runtime-unavailable",
           `Failed to fetch /vendor/${vendorPath}: ${error instanceof Error ? error.message : String(error)}`,
         );
       }
       if (!response.ok) {
+        await response.body?.cancel().catch(() => undefined);
         throw new AgentError(
           "runtime-unavailable",
           `Upstream vendor fetch failed (${response.status}) for ${vendorPath}`,
         );
       }
-      const bytes = new Uint8Array(await response.arrayBuffer());
+      const bytes = await this.readBoundedResponse(response, vendorPath, maxBytes, signal);
       if (sha256Hex(bytes) !== expectedSha) {
         throw new AgentError(
           "runtime-unavailable",

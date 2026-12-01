@@ -91,7 +91,7 @@ export interface McpServerOptions {
   readonly output?: NodeJS.WritableStream;
 }
 
-export async function runMcpServer(options: McpServerOptions): Promise<void> {
+export async function runMcpServer(options: McpServerOptions): Promise<number> {
   const input = options.input ?? process.stdin;
   const output = options.output ?? process.stdout;
   const service = new AgentService({
@@ -192,8 +192,26 @@ export async function runMcpServer(options: McpServerOptions): Promise<void> {
   }
 
   const rl = createInterface({ input, crlfDelay: Infinity });
+  let receivedSignal: NodeJS.Signals | null = null;
+  let disposePromise: Promise<void> | null = null;
+  const disposeOnce = () => {
+    disposePromise ??= service.dispose().catch(() => undefined);
+    return disposePromise;
+  };
+  const onSignal = (signal: NodeJS.Signals) => {
+    if (receivedSignal) return;
+    receivedSignal = signal;
+    rl.close();
+    void disposeOnce();
+  };
+  const onSigint = () => onSignal("SIGINT");
+  const onSigterm = () => onSignal("SIGTERM");
+  process.once("SIGINT", onSigint);
+  process.once("SIGTERM", onSigterm);
+
   try {
     for await (const rawLine of rl) {
+      if (receivedSignal) break;
       const line = rawLine.trim();
       if (!line) continue;
 
@@ -239,6 +257,7 @@ export async function runMcpServer(options: McpServerOptions): Promise<void> {
             ? (params.arguments as Record<string, unknown>)
             : {};
         const result = await handleToolCall(name, args);
+        if (receivedSignal) break;
         send({ id: req.id, result });
       } else {
         send({
@@ -247,7 +266,11 @@ export async function runMcpServer(options: McpServerOptions): Promise<void> {
         });
       }
     }
+    return receivedSignal === "SIGINT" ? 130 : receivedSignal === "SIGTERM" ? 143 : 0;
   } finally {
-    await service.dispose();
+    process.off("SIGINT", onSigint);
+    process.off("SIGTERM", onSigterm);
+    rl.close();
+    await disposeOnce();
   }
 }
