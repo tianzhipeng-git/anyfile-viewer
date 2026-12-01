@@ -1,4 +1,5 @@
 import { BlobReader, Uint8ArrayWriter, ZipReader, type Entry, type FileEntry } from "@zip.js/zip.js/lib/zip-core-custom.js";
+import { readBlob } from "@anyfile/viewer-protocol";
 
 import { OFD_LIMITS } from "./limits";
 
@@ -6,6 +7,22 @@ export class OfdLimitError extends Error {}
 export class OfdFormatError extends Error {}
 
 const SUPPORTED_METHODS = new Set([0, 8]);
+/** End-of-central-directory is within this distance of EOF: 22 bytes + max 65535-byte comment, plus a ZIP64 locator record. */
+const EOCD_SEARCH_BYTES = 22 + 0xffff + 20;
+
+/**
+ * Verifies the tail holds a ZIP end-of-central-directory record. Without this, `@zip.js/zip.js` falls back to a full
+ * `file.arrayBuffer()` (and an unbounded backward scan) when the EOCD is absent, breaking the 512 MiB oversized guard.
+ */
+async function hasZipEndRecord(file: Blob, signal: AbortSignal) {
+  const offset = Math.max(0, file.size - EOCD_SEARCH_BYTES);
+  const tail = new Uint8Array(await readBlob(file.slice(offset, file.size), signal));
+  const view = new DataView(tail.buffer, tail.byteOffset, tail.byteLength);
+  for (let index = tail.byteLength - 22; index >= 0; index -= 1) {
+    if (view.getUint32(index, true) === 0x06054b50) return true; // "PK\x05\x06"
+  }
+  return false;
+}
 
 /** Package paths compare case-insensitively (producers disagree on `Tpls` vs `TPLS`). */
 function key(path: string) {
@@ -40,6 +57,7 @@ export class OfdPackage {
   ) {}
 
   static async open(file: Blob, signal: AbortSignal) {
+    if (!(await hasZipEndRecord(file, signal))) throw new OfdFormatError("Missing ZIP end of central directory.");
     const reader = new ZipReader(new BlobReader(file), {
       useWebWorkers: false,
       useCompressionStream: true,

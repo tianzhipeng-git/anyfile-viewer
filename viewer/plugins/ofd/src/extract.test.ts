@@ -21,9 +21,6 @@ function context(name: string): ExtractContext {
   };
 }
 
-const OVERSIZED_SKIP_REASON =
-  "@zip.js/zip.js BlobReader falls back to full 512 MiB file.arrayBuffer() when EOCD is missing; tracked in ROADMAP.md";
-
 describe("ofd ./extract", () => {
   it("passes extractor compliance on the real OFD samples", async () => {
     await assertExtractorCompliance(extractor, [
@@ -32,23 +29,19 @@ describe("ofd ./extract", () => {
         filePath: resolve(EXAMPLES, "invoice-sample.ofd"),
         invalidBytes: new TextEncoder().encode("not an ofd"),
         filter: "名称",
-        oversizedGuardSkipReason: OVERSIZED_SKIP_REASON,
       },
       {
         name: "embedded-font-outline.ofd",
         filePath: resolve(EXAMPLES, "embedded-font-outline.ofd"),
         targetId: "page:2",
-        oversizedGuardSkipReason: OVERSIZED_SKIP_REASON,
       },
       {
         name: "ses-v4-seal.ofd",
         filePath: resolve(EXAMPLES, "ses-v4-seal.ofd"),
-        oversizedGuardSkipReason: OVERSIZED_SKIP_REASON,
       },
       {
         name: "composite-clip.ofd",
         filePath: resolve(EXAMPLES, "composite-clip.ofd"),
-        oversizedGuardSkipReason: OVERSIZED_SKIP_REASON,
       },
     ]);
   });
