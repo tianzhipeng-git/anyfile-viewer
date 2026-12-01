@@ -37,7 +37,7 @@ anyfile render ./drawing.dwg --out preview.png     # bounded PNG preview
 }
 ```
 
-Tools: `inspect_file`, `read_file`, `query_file`, `render_file`. Only the startup directory and the `--allow-dir` roots are readable.
+Tools: `inspect_file`, `read_file`, `query_file`, `render_file`. When `--allow-dir` is given, only those roots are readable; otherwise the process working directory is the sole readable root.
 
 ## Offline use
 
