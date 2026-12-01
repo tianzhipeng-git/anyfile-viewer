@@ -4,6 +4,7 @@ import {
   abortError,
   isViewerAbortError,
   markdownDocumentHeader,
+  readBlob,
   readPagedTextDocument,
   type ExtractContext,
   type InspectPayload,
@@ -25,6 +26,10 @@ import { probePdf } from "./probe";
 const PLUGIN_ID = "pdfjs-pdf";
 /** pdf.js reads the file in ranges, so the cap only bounds parser bookkeeping, not memory per read. */
 const MAX_INPUT_BYTES = 2 * 1024 * 1024 * 1024;
+/** A valid PDF keeps its `startxref`/`%%EOF` trailer within this many bytes of the end (1024 per spec, generous here). */
+const TRAILER_SEARCH_BYTES = 64 * 1024;
+/** `task.destroy()` can park on a worker stuck awaiting a range read; never block on it longer than this. */
+const DESTROY_TIMEOUT_MS = 1_000;
 const MAX_OUTLINE_TITLES = 200;
 const MAX_PAGE_SIZES = 20;
 const INFO_FIELDS = ["Title", "Author", "Subject", "Keywords", "Creator", "Producer", "CreationDate", "ModDate"] as const;
@@ -48,6 +53,17 @@ function vendorDataFactory(context: ExtractContext) {
       return context.vendor.bytes(`${base}${filename}`);
     }
   };
+}
+
+/**
+ * A valid PDF always carries a `startxref` trailer near EOF. Absent it, pdf.js would scan backward through the whole
+ * file in range reads (hanging `task.destroy()` and blowing the oversized guard). Reject such files with a bounded check.
+ */
+async function hasPdfTrailer(context: ExtractContext) {
+  const { size } = context.source;
+  const offset = Math.max(0, size - TRAILER_SEARCH_BYTES);
+  const tail = new Uint8Array(await readBlob(context.file.slice(offset, size), context.signal));
+  return new TextDecoder("latin1").decode(tail).includes("startxref");
 }
 
 /** Feeds pdf.js range requests from `BinarySource` instead of loading the whole file. */
@@ -77,6 +93,9 @@ async function withDocument<T>(context: ExtractContext, run: (doc: PDFDocumentPr
   }
   if (await probePdf({ file: context.file, signal: context.signal }) === 0) {
     throw new AgentError("invalid-file", "The file is not a PDF document.", { pluginId: PLUGIN_ID });
+  }
+  if (!(await hasPdfTrailer(context))) {
+    throw new AgentError("invalid-file", "The file is not a readable PDF document.", { pluginId: PLUGIN_ID });
   }
   await ensureMainThreadWorker();
   let rejectRead!: (error: unknown) => void;
@@ -109,7 +128,14 @@ async function withDocument<T>(context: ExtractContext, run: (doc: PDFDocumentPr
     return mapError(error);
   } finally {
     context.signal.removeEventListener("abort", onAbort);
-    await task.destroy();
+    // A worker parked on an unresolved range read never answers `Terminate`; cap the wait so we never hang.
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<void>((resolve) => { timer = setTimeout(resolve, DESTROY_TIMEOUT_MS); });
+    try {
+      await Promise.race([task.destroy(), timeout]);
+    } finally {
+      clearTimeout(timer);
+    }
   }
 }
 
