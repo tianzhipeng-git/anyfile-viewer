@@ -9,6 +9,27 @@ import type { DataPage, DataSession, DataSet } from "./types";
 
 const SOURCE_NAME = "source";
 const MAX_FILE_BYTES = 2 * 1024 * 1024 * 1024;
+const R2_EXTENSIONS_REPO = "https://assets.anyfile.top/vendor/duckdb/1.32.0/extensions";
+
+function localExtensionsRepo(): string | undefined {
+  const origin = globalThis.location?.origin;
+  return origin && origin !== "null" ? `${origin}/vendor/duckdb/1.32.0/extensions` : undefined;
+}
+
+/** Tries loading parquet/json from R2 or same-origin vendor extensions before falling back to DuckDB's default repo. */
+async function tryLoadVendorExtension(connection: AsyncDuckDBConnection, name: "parquet" | "json"): Promise<void> {
+  const repos = [R2_EXTENSIONS_REPO, localExtensionsRepo()].filter((value): value is string => Boolean(value));
+  for (const repo of repos) {
+    try {
+      await connection.query(`SET custom_extension_repository = '${repo}'`);
+      await connection.query(`LOAD ${name}`);
+      return;
+    } catch {
+      // Fall through to next repository or DuckDB's default autoload.
+    }
+  }
+  await connection.query("SET custom_extension_repository = ''").catch(() => undefined);
+}
 
 type QuerySource = DataSet & { readonly sql: string };
 
@@ -130,6 +151,9 @@ export async function createDuckDBSession(file: File, signal: AbortSignal): Prom
     } else if (match.format.kind === "arrow") {
       sources = [await importArrow(connection, file, signal)];
     } else {
+      if (match.format.kind === "parquet" || match.format.kind === "json") {
+        await tryLoadVendorExtension(connection, match.format.kind);
+      }
       sources = [fileSource(match.format.kind, registeredName)];
     }
     if (sources.length === 0) throw new Error("The DuckDB database contains no tables");

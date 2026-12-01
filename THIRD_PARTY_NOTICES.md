@@ -6,6 +6,10 @@ under their own licenses. The exact installed versions are locked by
 `pnpm-lock.yaml`; `pnpm licenses list --prod` provides the complete installed
 production dependency closure.
 
+The statistical data viewer uses a source-built ReadStat 1.1.9 (MIT) WebAssembly
+runtime with zlib 1.3.1 (Zlib). Hashes, build instructions, and license texts
+are published with `/vendor/readstat/1.1.9-anyfile.1/`.
+
 The optional EPS/PostScript viewer also uses a source-built `stet` 0.8.1
 WebAssembly runtime under Apache-2.0 OR MIT. Exact source, hashes, build
 instructions, and license texts are published with
@@ -25,7 +29,10 @@ instructions, and license texts are published with
 | class-variance-authority | 0.7.1 | Apache-2.0 | <https://github.com/joe-bell/cva> |
 | clsx | 2.1.1 | MIT | <https://github.com/lukeed/clsx> |
 | docx-preview | 0.4.0 | Apache-2.0 | <https://github.com/VolodymyrBaydalka/docxjs> |
+| fzstd | 0.1.1 | MIT | <https://github.com/101arrowz/fzstd> |
 | GeoTIFF.js | 3.0.5 | MIT | <https://github.com/geotiffjs/geotiff.js> |
+| h5wasm | 0.10.3 | NIST Public Service / HDF5 BSD-3-Clause | <https://github.com/usnistgov/h5wasm> |
+| happy-dom | 20.11.6 | MIT | <https://github.com/capricorn86/happy-dom> |
 | jxl-oxide-wasm | 0.12.6 | MIT OR Apache-2.0 | <https://github.com/tirr-c/jxl-oxide> |
 | Lucide | 1.34.0 | ISC | <https://github.com/lucide-icons/lucide> |
 | Mediabunny | 1.55.3 | MPL-2.0 | <https://github.com/Vanilagy/mediabunny/tree/v1.55.3> |

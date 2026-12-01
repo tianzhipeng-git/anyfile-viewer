@@ -14,22 +14,30 @@ const R2_BUNDLES: duckdb.DuckDBBundles = {
   },
 };
 
-const LOCAL_BUNDLES: duckdb.DuckDBBundles = {
+const LOCAL_ASSET_ROOT = "/vendor/duckdb/1.32.0";
+
+function localAssetUrl(fileName: string): string {
+  const path = `${LOCAL_ASSET_ROOT}/${fileName}`;
+  const origin = globalThis.location?.origin;
+  return origin && origin !== "null" ? `${origin}${path}` : path;
+}
+
+const LOCAL_BUNDLES = (): duckdb.DuckDBBundles => ({
   mvp: {
-    mainModule: new URL("@duckdb/duckdb-wasm/dist/duckdb-mvp.wasm", import.meta.url).toString(),
-    mainWorker: new URL("@duckdb/duckdb-wasm/dist/duckdb-browser-mvp.worker.js", import.meta.url).toString(),
+    mainModule: localAssetUrl("duckdb-mvp.wasm"),
+    mainWorker: localAssetUrl("duckdb-browser-mvp.worker.js"),
   },
   eh: {
-    mainModule: new URL("@duckdb/duckdb-wasm/dist/duckdb-eh.wasm", import.meta.url).toString(),
-    mainWorker: new URL("@duckdb/duckdb-wasm/dist/duckdb-browser-eh.worker.js", import.meta.url).toString(),
+    mainModule: localAssetUrl("duckdb-eh.wasm"),
+    mainWorker: localAssetUrl("duckdb-browser-eh.worker.js"),
   },
-};
+});
 
 export async function createDuckDBRuntime(signal: AbortSignal) {
   const sources: RuntimeSource<duckdb.DuckDBBundles>[] = [
     { name: "jsDelivr", value: duckdb.getJsDelivrBundles() },
     { name: "R2", value: R2_BUNDLES },
-    { name: "local", value: LOCAL_BUNDLES },
+    { name: "local", value: LOCAL_BUNDLES() },
   ];
   return initializeRuntimeFromSources({
     signal,

@@ -13,14 +13,15 @@
 浏览器选择文件 → 候选的动态 probe → 选中插件的动态实现 → 实际需要的运行时资产
 ```
 
-- 网站外壳只静态导入插件 `/manifest`，不得静态导入插件根入口或共享 renderer。
+- 网站外壳只静态导入插件 `/manifest`，不得静态导入插件根入口、共享 renderer、`viewer/agent`、任何插件 `./extract` 或 Node 侧 XML 解析实现。
 - Manifest 不访问浏览器全局，不导入运行时文案、解析器或重型依赖。
-- Probe 通过独立动态入口加载，只做有界探测，不初始化完整 renderer、重型 Worker/WASM。
+- Probe 通过独立动态入口加载，只做有界探测，不初始化完整 renderer、重型 Worker/WASM，且 `/probe` 不得引用浏览器专属全局。
 - DOM、文件读取和引擎初始化发生在浏览器运行阶段；模块顶层不初始化这些资源。
+- 插件源码严禁通过 `new URL("*.wasm", import.meta.url)` 内联大型 WASM，也严禁在 `@anyfile/runtime-assets` 外手写 `webpackIgnore` / `turbopackIgnore` / `@vite-ignore`（统一使用 `importRuntime(url)`）。
 - 页面字典按 locale 在服务端加载，插件文案随完整实现加载；Server → Client props 可序列化，本地 `File` / handle 保留在客户端。
 - SSG/SSR 只生成外壳，不读取用户文件，也不在服务端初始化浏览器运行时。
 
-新增插件须更新[注册表](../src/lib/viewer-registrations.ts)（对应领域 `src/lib/registrations/*.ts`）并在插件目录提供 `policy.json`。没有独立运行时资产也要显式声明空 `runtimeSets`。全局体积预算维护在 [plugin-policies.json](../viewer/plugin-policies.json)。注册顺序仅用于同等级排序，不能替代内容 probe。
+新增插件须在共享注册表 `@anyfile/viewer-registry`（`viewer/registry/src/groups/<domain>.ts`）登记 Manifest 与 `./probe`，在 Web 注册表（`src/lib/registrations/<domain>.ts`，总入口 [viewer-registrations.ts](../src/lib/viewer-registrations.ts)）绑定 `load()`，并在插件目录提供 `policy.json`。没有独立运行时资产也要显式声明空 `runtimeSets`。全局体积预算维护在 [plugin-policies.json](../viewer/plugin-policies.json)。注册顺序仅用于同等级排序，不能替代内容 probe。
 
 ## 2. 资产来源与准备
 
@@ -123,22 +124,30 @@ WASM 使用 `application/wasm`，JavaScript/Worker 使用正确 JavaScript MIME�
 
 用户文件中的 URL 不属于公共运行时资产。不得自动加载任意远程子资源或通过本站 API/rewrite/Worker 代理任意 URL；具体内容安全规则见[渲染规范](viewer-rendering-guidelines.md)。
 
-## 5. 依赖与构建门禁
+## 5. Agent 宿主与共享 `/vendor/` 缓存
+
+`@anyfile/agent`（`viewer/agent/`）与 Web 主站共享同一套多格式插件与 R2 `/vendor/` 制品库（`https://assets.anyfile.top/vendor/<pkg>/<version>/<file>`），不维护平行远端目录：
+
+- **构建与自动映射**：`pnpm generate:agent` 扫描 `viewer/plugins/*/package.json` 自动生成 `./extract`、`renderer-host` 与 vendor 插件映射；`pnpm --filter @anyfile/agent build` 产出可直接 `npm publish` 的 `anyfile-cli` 包（`viewer/agent/dist`）：生成的 `package.json`（版本取自 `viewer/agent/package.json`，仅 `happy-dom` 为外部依赖）、CLI/MCP 入口（`cli.mjs`）、按插件切分的 `./extract` ESM chunk、单一 Vite `renderer-host`（`viewer/agent/renderer-host/`）、`skills/anyfile/SKILL.md` 副本与全量 `/vendor/` SHA-256 清单（`scripts/vendor-manifest.mjs`，纳入 `pnpm prepare:assets`）。
+- **Node 侧 `/vendor/` 解析与缓存**：`@anyfile/runtime-assets/node` 依次查找 `~/.cache/anyfile/vendor/`（`ANYFILE_CACHE_DIR` 可覆盖）及开发态本地 `public/vendor/`、`third_party/`；清单内资产均校验 SHA-256。未命中时由主进程按清单从 `https://assets.anyfile.top/vendor/` 拉取并校验落盘，此后离线运行；离线环境可用 `anyfile cache add <pluginId...|all>` 预热。
+- **视觉渲染宿主（`render_file`）**：纯像素插件直接在 Node `worker_threads` 解码出图；其余格式启动本机已安装的 Chromium（`ANYFILE_BROWSER_PATH` 覆盖路径，`ANYFILE_BROWSER_ARGS` 追加启动参数如 `--no-sandbox`），通过 Node 24 原生 `WebSocket` CDP 连接 `127.0.0.1` 隔离 HTTP 服务（COOP/COEP、一次性 Token 只读 `Range` 端点、`/vendor/*` 透明缓存映射），浏览器进程本身禁网。
+
+## 6. 依赖与构建门禁
 
 关键运行时依赖使用精确版本，内部包使用 `workspace:*`，CI 使用 `pnpm install --frozen-lockfile`。Node 与 pnpm 版本以 [package.json](../package.json) 的 `engines` / `packageManager` 为准，部署平台保持一致。
 
-`pnpm build` 包含 prepare、Next.js 构建及以下检查；失败阻止产物部署：
+`pnpm build` 包含 `generate:agent`、`prepare:assets`（含 `prepare:vendor-manifest`）、Next.js 构建及以下检查；失败阻止产物部署：
 
 | 检查 | 职责 |
 |---|---|
-| [check-view-bundle.mjs](../scripts/check-view-bundle.mjs) | 从 `/en/view` HTML 检查首包 gzip 预算、重型实现隔离和专属资源 |
+| [check-view-bundle.mjs](../scripts/check-view-bundle.mjs) | 从 `/en/view` HTML 检查首包 gzip 预算、重型实现与双宿主隔离（禁止 `viewer/agent`、`./extract`、Node XML 进入主站 chunk） |
 | [check-plugin-bundles.mjs](../scripts/check-plugin-bundles.mjs) | 根据实际动态 chunk 图检查 manifest、probe、插件入口及单 chunk 预算 |
-| [check-plugin-assets.mjs](../scripts/check-plugin-assets.mjs) | 注册与策略覆盖、资产完整性、版本、自建产物禁用 jsDelivr 和外部分发门槛 |
+| [check-plugin-assets.mjs](../scripts/check-plugin-assets.mjs) | 注册与策略覆盖、资产完整性、版本、自建产物禁用 jsDelivr、外部分发门槛与 `/vendor/` 清单一致性 |
 | [check-ffmpeg-bundles.mjs](../scripts/check-ffmpeg-bundles.mjs) | 共享 FFmpeg 的专属体积与依赖边界 |
 
 预算以脚本和策略文件为准，报告位于 `.next/diagnostics/`。这些检查不证明线上 CDN 可用，也不验证部署实际响应头。
 
-## 6. 变更验收
+## 7. 变更验收
 
 - 代码或依赖变更运行相关测试、`pnpm lint` 和 `pnpm build`；检查新增依赖只进入实际调用插件的延迟 chunk。
 - 部署配置变更验证已发布查看页预渲染；从非隔离页面真实点击进入查看页，确认 `crossOriginIsolated === true`，离开时完整导航。

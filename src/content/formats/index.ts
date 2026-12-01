@@ -1,4 +1,5 @@
 import { mindMapFormats } from "./mind-map";
+import { h5Format, matFormat, ncFormat } from "./scientific-data";
 import { nativeBinaryFormats } from "./native-binary";
 import { sceneExchangeFormats } from "./scene-exchange";
 import { ifcFormat } from "./ifc";
@@ -48,6 +49,8 @@ import { earFormat } from "./ear";
 import { eggFormat } from "./egg";
 import { epubFormat } from "./epub";
 import { epsFormat } from "./eps";
+import { xpsFormat } from "./xps";
+import { ofdFormat } from "./ofd";
 import { etFormat } from "./et";
 import { flacFormat } from "./flac";
 import { fodsFormat } from "./fods";
@@ -55,11 +58,15 @@ import { geotiffFormat } from "./geotiff";
 import { gifFormat } from "./gif";
 import { gzFormat } from "./gz";
 import { harFormat } from "./har";
+import { exrFormat, hdrFormat } from "./hdr-image";
+import { figFormat, sketchFormat } from "./design-source";
 import { torrentFormat } from "./torrent";
+import { plistFormat } from "./plist";
 import { safetensorsFormat } from "./safetensors";
 import { ggufFormat } from "./gguf";
 import { certificateFormat } from "./certificates";
 import { icsFormat, vcfFormat } from "./calendar";
+import { ostFormat, pstFormat } from "./pst";
 import { heicFormat } from "./heic";
 import { icoFormat } from "./ico";
 import { inspFormat } from "./insp";
@@ -71,6 +78,7 @@ import { jpgFormat } from "./jpg";
 import { jsonFormat } from "./json";
 import { jsonlFormat } from "./jsonl";
 import { jxlFormat } from "./jxl";
+import { keyFormat } from "./key";
 import { kmzFormat } from "./kmz";
 import { lz4Format } from "./lz4";
 import { lrvFormat } from "./lrv";
@@ -99,6 +107,7 @@ import { omeTiffFormat } from "./ome-tiff";
 import { opusFormat } from "./opus";
 import { orfFormat } from "./orf";
 import { osvFormat } from "./osv";
+import { pagesFormat } from "./pages";
 import { parquetFormat } from "./parquet";
 import { pdfFormat } from "./pdf";
 import { pefFormat } from "./pef";
@@ -122,6 +131,7 @@ import { rw2Format } from "./rw2";
 import { slkFormat } from "./slk";
 import { snupkgFormat } from "./snupkg";
 import { sqliteFormat } from "./sqlite";
+import { dtaFormat, porFormat, sas7bdatFormat, savFormat, xptFormat } from "./stat-data";
 import { svgFormat } from "./svg";
 import { tarFormat } from "./tar";
 import { tgaFormat } from "./tga";
@@ -191,18 +201,27 @@ export const formatContents: readonly FormatContent[] = [
   epubFormat, chmFormat, djvuFormat, ...mobiFormats, ...comicArchiveFormats,
   fb2Format,
   epsFormat,
+  xpsFormat,
+  ofdFormat,
   etFormat,
+  figFormat,
   flacFormat,
   fodsFormat,
   geotiffFormat,
   gifFormat,
   gzFormat,
   harFormat,
+  exrFormat,
+  hdrFormat,
+  h5Format,
+  ncFormat,
+  matFormat,
   torrentFormat,
+  plistFormat,
   safetensorsFormat,
   ggufFormat,
   certificateFormat,
-  icsFormat, vcfFormat,
+  icsFormat, vcfFormat, pstFormat, ostFormat,
   heicFormat,
   icoFormat,
   inspFormat,
@@ -214,6 +233,7 @@ export const formatContents: readonly FormatContent[] = [
   jsonFormat,
   jsonlFormat,
   jxlFormat,
+  keyFormat,
   kmzFormat,
   lz4Format,
   lrvFormat,
@@ -243,6 +263,7 @@ export const formatContents: readonly FormatContent[] = [
   opusFormat,
   orfFormat,
   osvFormat,
+  pagesFormat,
   parquetFormat,
   pdfFormat,
   pefFormat,
@@ -263,9 +284,15 @@ export const formatContents: readonly FormatContent[] = [
   rtfFormat,
   rwlFormat,
   rw2Format,
+  sketchFormat,
   slkFormat,
   snupkgFormat,
   sqliteFormat,
+  savFormat,
+  porFormat,
+  dtaFormat,
+  sas7bdatFormat,
+  xptFormat,
   svgFormat,
   tarFormat,
   tgaFormat,

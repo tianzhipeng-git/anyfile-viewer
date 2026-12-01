@@ -10,7 +10,7 @@ const loadableManifest = JSON.parse(await readFile(
   join(projectRoot, ".next/react-loadable-manifest.json"),
   "utf8",
 ));
-const registrationEntryPattern = /(?:^|\/)(?:viewer-registrations|registrations\/[^/]+)\.ts -> /;
+const registrationEntryPattern = /(?:^|\/)(?:viewer-registrations|viewer\/registry\/src\/(?:index|groups\/[^/]+))\.ts -> /;
 
 async function entryGzipBytes(specifier) {
   const suffix = ` -> ${specifier}`;
@@ -59,6 +59,12 @@ for (const [id, plugin] of Object.entries(policy.plugins)) {
     : undefined;
   if (probe && probe.bytes > probeLimit) {
     throw new Error(`${id} probe entry is ${(probe.bytes / 1024).toFixed(1)} KiB gzip; maximum is ${policy.budgets.probeGzipKiB} KiB`);
+  }
+  const browserProbe = packageJson.exports["./browser-probe"]
+    ? await entryGzipBytes(`${plugin.package}/browser-probe`)
+    : undefined;
+  if (browserProbe && browserProbe.bytes > probeLimit) {
+    throw new Error(`${id} browser-probe entry is ${(browserProbe.bytes / 1024).toFixed(1)} KiB gzip; maximum is ${policy.budgets.probeGzipKiB} KiB`);
   }
 
   report.plugins[id] = {

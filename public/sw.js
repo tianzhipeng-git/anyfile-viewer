@@ -1,8 +1,15 @@
 "use strict";
 
+// Build ID comes from the registration URL (`/sw.js?v=<buildId>`). Every deploy
+// registers with a new `v`, so a fresh worker takes over and purges the previous
+// build's static chunk cache on activate. Falls back to "dev" when absent.
+const BUILD_ID = resolveBuildId();
+
 const SHELL_CACHE = "anyfile-shell-v1";
 const RUNTIME_CACHE = "anyfile-runtime-v1";
-const ACTIVE_CACHES = new Set([SHELL_CACHE, RUNTIME_CACHE]);
+const STATIC_CACHE_PREFIX = "anyfile-next-static-";
+const STATIC_CACHE = `${STATIC_CACHE_PREFIX}${BUILD_ID}`;
+const RUNTIME_MAX_ENTRIES = 80;
 
 const VIEWER_SHELL_URLS = ["/en/view", "/zh-CN/view"];
 const STATIC_SHELL_URLS = [
@@ -15,6 +22,15 @@ const STATIC_SHELL_URLS = [
 
 const VIEWER_ROUTE_RE = /^\/(?:en|zh-CN)\/view\/?$/;
 const SHELL_ASSET_RE = /(?:src|href)=["'](\/_next\/static\/[^"'?#\s<>]+\.(?:js|css|woff2)(?:\?[^"'#\s<>]*)?)["']/g;
+
+function resolveBuildId() {
+  try {
+    const value = new URL(self.location.href).searchParams.get("v");
+    return value && /^[\w.-]+$/.test(value) ? value : "dev";
+  } catch {
+    return "dev";
+  }
+}
 
 function isViewerRoute(pathname) {
   return VIEWER_ROUTE_RE.test(pathname);
@@ -43,9 +59,19 @@ function isCacheableCrossOriginRuntimeResponse(response) {
   return corp === "cross-origin";
 }
 
-function isSameOriginImmutableAsset(url) {
+// `/_next/static/*` is content-hashed and versioned per build, so it lives in the
+// build-scoped static cache and is dropped wholesale when the next build activates.
+function isNextStaticAsset(url) {
+  return url.origin === self.location.origin && url.pathname.startsWith("/_next/static/");
+}
+
+// Same-origin `/vendor/*` is versioned by path and immutable; it shares the runtime
+// cache with trusted cross-origin runtimes since both are large, stable binaries.
+// Exclude the unversioned `/vendor/manifest.json` index.
+function isSameOriginVendorAsset(url) {
   return url.origin === self.location.origin
-    && (url.pathname.startsWith("/_next/static/") || url.pathname.startsWith("/vendor/"));
+    && url.pathname.startsWith("/vendor/")
+    && url.pathname !== "/vendor/manifest.json";
 }
 
 function isSameOriginShellAsset(url) {
@@ -90,14 +116,62 @@ async function safeCachePut(cacheName, key, response) {
   }
 }
 
+// Bounded LRU: `cache.keys()` returns entries in insertion order. Every hit is
+// re-put to move it to the most-recent end, and writes evict from the front
+// (least recently used) once the cache exceeds the entry cap.
+async function touchRuntimeEntry(key) {
+  try {
+    const cache = await caches.open(RUNTIME_CACHE);
+    const response = await cache.match(key);
+    if (response) await cache.put(key, response);
+  } catch {
+    // Ignore re-put or private-storage failures; the value is still readable from cache.
+  }
+}
+
+async function trimRuntimeCache() {
+  try {
+    const cache = await caches.open(RUNTIME_CACHE);
+    const keys = await cache.keys();
+    const overflow = keys.length - RUNTIME_MAX_ENTRIES;
+    if (overflow <= 0) return;
+    for (let index = 0; index < overflow; index += 1) {
+      await cache.delete(keys[index]);
+    }
+  } catch {
+    // Never let eviction break a live fetch.
+  }
+}
+
+// When a write hits the storage quota, drop the oldest half of the runtime cache
+// and retry once so large runtimes keep accumulating instead of failing forever.
+async function putRuntimeEntry(key, response) {
+  try {
+    const cache = await caches.open(RUNTIME_CACHE);
+    try {
+      await cache.put(key, response.clone());
+    } catch {
+      const keys = await cache.keys();
+      const evictCount = Math.max(1, Math.ceil(keys.length / 2));
+      for (let index = 0; index < evictCount && index < keys.length; index += 1) {
+        await cache.delete(keys[index]);
+      }
+      await cache.put(key, response);
+    }
+    await trimRuntimeCache();
+  } catch {
+    // Ignore quota or private-storage errors so caching never breaks live fetches.
+  }
+}
+
 async function warmImmutableAssets(assetUrls) {
   if (!assetUrls.length) return;
   await Promise.allSettled(assetUrls.map(async (assetUrl) => {
-    const existing = await safeCacheMatch(RUNTIME_CACHE, assetUrl);
+    const existing = await safeCacheMatch(STATIC_CACHE, assetUrl);
     if (existing) return;
     const response = await fetch(assetUrl, { credentials: "same-origin" });
     if (isCacheableBasicResponse(response)) {
-      await safeCachePut(RUNTIME_CACHE, assetUrl, response);
+      await safeCachePut(STATIC_CACHE, assetUrl, response);
     }
   }));
 }
@@ -147,13 +221,27 @@ async function handleNavigation(request, normalizedPath, event) {
   }
 }
 
-async function handleSameOriginImmutable(request) {
-  const cached = await safeCacheMatch(RUNTIME_CACHE, request);
+async function handleNextStatic(request) {
+  const cached = await safeCacheMatch(STATIC_CACHE, request);
   if (cached) return cached;
 
   const response = await fetch(request);
   if (isCacheableBasicResponse(response)) {
-    await safeCachePut(RUNTIME_CACHE, request, response.clone());
+    await safeCachePut(STATIC_CACHE, request, response.clone());
+  }
+  return response;
+}
+
+async function handleSameOriginVendor(request, event) {
+  const cached = await safeCacheMatch(RUNTIME_CACHE, request);
+  if (cached) {
+    event.waitUntil(touchRuntimeEntry(request));
+    return cached;
+  }
+
+  const response = await fetch(request);
+  if (isCacheableBasicResponse(response)) {
+    await putRuntimeEntry(request, response.clone());
   }
   return response;
 }
@@ -175,10 +263,13 @@ async function handleSameOriginShellAsset(request, event) {
   return networkUpdate;
 }
 
-async function handleCrossOriginRuntime(url) {
+async function handleCrossOriginRuntime(url, event) {
   const cacheKey = url.href;
   const cached = await safeCacheMatch(RUNTIME_CACHE, cacheKey);
-  if (cached) return cached;
+  if (cached) {
+    event.waitUntil(touchRuntimeEntry(cacheKey));
+    return cached;
+  }
 
   // Always request trusted external runtimes in CORS mode without credentials so
   // cached responses are never opaque and remain compatible with COEP require-corp.
@@ -189,7 +280,7 @@ async function handleCrossOriginRuntime(url) {
   });
   const response = await fetch(corsRequest);
   if (isCacheableCrossOriginRuntimeResponse(response)) {
-    await safeCachePut(RUNTIME_CACHE, cacheKey, response.clone());
+    await putRuntimeEntry(cacheKey, response.clone());
   }
   return response;
 }
@@ -203,12 +294,19 @@ self.addEventListener("activate", (event) => {
     const names = await caches.keys();
     await Promise.all(
       names
-        .filter((name) => name.startsWith("anyfile-") && !ACTIVE_CACHES.has(name))
+        .filter((name) => name.startsWith("anyfile-") && !isActiveCache(name))
         .map((name) => caches.delete(name)),
     );
+    if (names.includes(RUNTIME_CACHE)) await trimRuntimeCache();
     await self.clients.claim();
   })());
 });
+
+function isActiveCache(name) {
+  if (name === SHELL_CACHE || name === RUNTIME_CACHE) return true;
+  // Keep only the current build's static cache; prior `anyfile-next-static-*` are purged.
+  return name === STATIC_CACHE;
+}
 
 self.addEventListener("fetch", (event) => {
   const { request } = event;
@@ -227,8 +325,13 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  if (isSameOriginImmutableAsset(url)) {
-    event.respondWith(handleSameOriginImmutable(request));
+  if (isNextStaticAsset(url)) {
+    event.respondWith(handleNextStatic(request));
+    return;
+  }
+
+  if (isSameOriginVendorAsset(url)) {
+    event.respondWith(handleSameOriginVendor(request, event));
     return;
   }
 
@@ -238,6 +341,6 @@ self.addEventListener("fetch", (event) => {
   }
 
   if (isTrustedCrossOriginRuntimeAsset(url)) {
-    event.respondWith(handleCrossOriginRuntime(url));
+    event.respondWith(handleCrossOriginRuntime(url, event));
   }
 });

@@ -2,8 +2,11 @@ import { describe, expect, it } from "vitest";
 import {
   VIEWER_PROTOCOL_VERSION,
   ViewerError,
+  abortError,
   findViewerRegistrations,
+  isViewerAbortError,
   normalizeViewerError,
+  readBlob,
   resolveViewerRegistrations,
   validateLoadedPlugin,
   validateManifest,
@@ -156,6 +159,24 @@ describe("viewer protocol", () => {
     await expect(resolution).rejects.toMatchObject({ name: "AbortError" });
   });
 
+  it("falls back to byte probes for files whose name matches only catch-alls", async () => {
+    const sniffs: ViewerPluginRegistration = {
+      ...registration("sniffs", [".db"]),
+      async probe({ file }) { return new Uint8Array(await file.slice(0, 2).arrayBuffer())[0] === 0x53 ? 3 : 0; },
+    };
+    const guesses: ViewerPluginRegistration = { ...registration("guesses", [".x"]), async probe() { return 4; } };
+    const resolve = (name: string, magicFallback?: boolean) => resolveViewerRegistrations(
+      new File(["SQ"], name),
+      [sniffs, guesses, registration("catch-all", ["*"])],
+      { signal: new AbortController().signal, magicFallback },
+    );
+
+    expect((await resolve("blob")).map(({ registration: { manifest } }) => manifest.id)).toEqual(["catch-all"]);
+    expect((await resolve("blob", true)).map(({ registration: { manifest }, matchedBy }) => [manifest.id, matchedBy]))
+      .toEqual([["sniffs", "magic"], ["catch-all", undefined]]);
+    expect((await resolve("data.db", true)).map(({ matchedBy }) => matchedBy)).toEqual([undefined, undefined]);
+  });
+
   it("rejects a loaded plugin whose identity differs from its registration", () => {
     const registered = registration("registered", [".pdf"]);
     const loaded: FileViewerPlugin = {
@@ -173,5 +194,19 @@ describe("viewer protocol", () => {
     const normalized = normalizeViewerError(new Error("internal path leaked"));
     expect(normalized).toMatchObject({ code: "open-failed", message: "Unable to open this file." });
     expect(normalized.cause).toBeInstanceOf(Error);
+  });
+
+  it("abortError is a standard AbortError and recognized as cancellation", () => {
+    const error = abortError();
+    expect(error).toBeInstanceOf(DOMException);
+    expect(error.name).toBe("AbortError");
+    expect(isViewerAbortError(error)).toBe(true);
+  });
+
+  it("readBlob concatenates the blob and rejects on an already-aborted signal", async () => {
+    const blob = new Blob([new Uint8Array([1, 2, 3]), new Uint8Array([4, 5])]);
+    expect([...await readBlob(blob, new AbortController().signal)]).toEqual([1, 2, 3, 4, 5]);
+
+    await expect(readBlob(blob, AbortSignal.abort())).rejects.toSatisfy(isViewerAbortError);
   });
 });

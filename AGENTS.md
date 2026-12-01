@@ -8,29 +8,34 @@
 避免留下一些冗长的、无意义的、只会拖慢后续AI Agent对项目的理解和开发速度的东西.
 
 # 项目设计思路
-- 文件在浏览器中直接读取与预览，不上传到服务器, 不用下载桌面软件。 速度更快, 隐私更好。
+- 双宿主共用同一多格式引擎：Web 宿主在浏览器中直接读取与预览，Agent 宿主（`@anyfile/agent`，CLI + MCP）在本地为 AI Agent 提供只读结构化提取、只读 SQL 查询与有界 PNG 出图；文件内容均不上传服务器，速度更快、隐私更好。
 - 支持的文件格式, 超级超级多, 项目追求的主要是支持的格式多, 而不是支持等级高。
-- 只提供查看功能, 不提供编辑, 要轻量、快、能打开大文件。
+- 只提供查看与本地只读提取功能, 不提供编辑, 要轻量、快、能打开大文件。
 
 # 代码地图
 | 路径 | 内容 |
 |---|---|
-| `viewer/plugins/<dir>/` | 每个查看器插件一个 pnpm 包；含 `policy.json`（运行时资产声明）、`README.md`、`examples/` 真实样例 |
+| `viewer/plugins/<dir>/` | 每个查看器插件一个 pnpm 包；含 `policy.json`（运行时资产声明）、`README.md`、`examples/` 真实样例及可选 `./extract` |
+| `viewer/registry/` | `@anyfile/viewer-registry`：双宿主共享的插件路由顺序、`manifest` 与 `./probe` 表 |
+| `viewer/agent/` | `@anyfile/agent`：AI Agent 本地宿主（CLI、MCP stdio、`worker_threads` 执行池、单一 Vite `renderer-host`）；构建产物 `dist/` 即 npm 包 `anyfile-cli`，发布流程见其 README |
+| `skills/anyfile/` | 对外 Agent Skill 唯一源文件；随构建复制进 `dist/`，用 `pnpm sync:skills` 同步到 `anyfile-skills` 仓库（`npx skills add` 与 Claude Code 插件市场的安装源，本仓库体积过大不适合作安装源） |
 | `viewer/*`（protocol、ui、rendering*、runtime-assets、testing…） | 共享包，不注册为插件 |
-| `src/lib/viewer-registrations.ts`、`src/lib/registrations/*.ts` | 按领域拆分的插件注册与路由顺序 |
+| `src/lib/viewer-registrations.ts`、`src/lib/registrations/*.ts` | Web 宿主按领域绑定浏览器动态 `load()` |
 | `src/content/` | 站点格式页、插件页、SEO 文案 |
 | `viewer/plugin-policies.json` | 全局 bundle / 运行时资产预算（按插件策略在各插件 `policy.json`） |
-| `scripts/` | 资产准备、门禁检查；`tools/` 自建 WASM 配方；`third_party/` 审核后的二进制产物 |
+| `scripts/` | 资产准备、`/vendor/` 清单、门禁检查；`tools/` 自建 WASM 配方；`third_party/` 审核后的二进制产物 |
 
 # 门禁与命令
 | 命令 | 内容 | 何时 |
 |---|---|---|
 | `pnpm check` | check:repo + lint + typecheck + 全部测试（约 1 分钟） | 每次合并前 |
-| `pnpm build` | 资产准备 + Next 构建 + bundle/资产预算（约 1.5 分钟） | 改动注册、依赖、Worker/WASM、资产、`next.config.ts` 时；CI 每次都跑 |
+| `pnpm build` | generate:agent + 资产准备 + Next 构建 + bundle/资产预算（约 1.5 分钟） | 改动注册、依赖、Worker/WASM、资产、`next.config.ts` 时；CI 每次都跑 |
+| `pnpm --filter @anyfile/agent build` | 构建 npm 包 `anyfile-cli`（`viewer/agent/dist`：CLI/MCP、`./extract` chunks、`renderer-host`、SKILL.md） | 改动 `viewer/agent` 或 `./extract` 打包边界时 |
 | `pnpm test viewer/plugins/<dir>` | 单个插件测试 | 开发循环 |
+| `pnpm test viewer/agent` | Agent 宿主与 CLI/MCP 测试 | 改动 `viewer/agent` 时 |
 | `pnpm exec vitest related <files>` | 只跑受改动文件影响的测试 | 开发循环 |
 
-`scripts/check-repo.mjs` 强制：文件不超过 1000 行、入库文件不超过 2 MiB、插件接线完整（policies / 根依赖 / 注册 / 站点 Manifest）、插件有 README、测试和真实样例、Manifest 纯净、不导入其他插件根入口。其中的 allowlist 只减不增。
+`scripts/check-repo.mjs` 强制：文件不超过 1000 行、入库文件不超过 2 MiB、插件接线完整（policies / 根依赖 / 注册 / 站点 Manifest）、插件有 README、测试和真实样例、Manifest 与 `./probe` 纯净、禁止插件内联 WASM URL 或手写 bundler ignore 注释、Web 与 Agent 双宿主边界隔离、导出 `./extract` 的插件含 Node 合规测试、不导入其他插件根入口。其中的 allowlist 只减不增。
 
 # 硬性规则
 - 测试不联网、不依赖本机私有文件（私有/大样例只能用环境变量开启的可选测试）。
@@ -47,8 +52,9 @@
 | 任务场景 | 必读文档 |
 |---|---|
 | 新增格式或插件、补充样例与测试、判断完成标准 | `docs/plugin-development.md` |
-| Agent执行每日自动开发 | `docs/agent-daily-dev.md` |
-| Agent执行或协助每周 dev → main review | `docs/agent-weekly-review.md` |
+| Agent执行每日自动开发 | `docs/dev-loop/agent-daily-dev.md` |
+| Agent执行或协助每周 dev → main review | `docs/dev-loop/agent-weekly-review.md` |
+| 发版、版本号递增、`anyfile-cli` npm 自动发布或 Skill 同步 | `docs/release.md` |
 | 领取每日任务或调研补充需求池 | `ROADMAP.md` |
 | 新增或修改查看器插件、Manifest、插件注册与选择、`open()` 上下文、工作区读取、生命周期、错误码、协议版本或协议合规测试 | `docs/viewer-plugin-protocol.md` |
 | 修改插件内的 DOM、布局、滚动、第三方渲染器、异步渲染、加载与错误 UI、样式、主题、无障碍、内容安全或渲染性能 | `docs/viewer-rendering-guidelines.md` |

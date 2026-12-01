@@ -4,7 +4,7 @@
 
 English · [简体中文](README.zh-CN.md)
 
-[Open the viewer](https://www.anyfile.top/en/view) · [Explore formats](https://www.anyfile.top/en) · [Report an issue](https://github.com/tianzhipeng-git/anyfile-viewer/issues)
+[Open the viewer](https://www.anyfile.top/en/view) · [Explore formats](https://www.anyfile.top/en) · [AI Agent Skill & MCP](https://www.anyfile.top/en/agent) · [Report an issue](https://github.com/tianzhipeng-git/anyfile-viewer/issues)
 
 Anyfile Viewer is a free, open-source file viewer that reads and previews local files on your device. No desktop installation, no account, and no file uploads for previewing.
 
@@ -46,6 +46,28 @@ The interface is available in English and Simplified Chinese. Folder access and 
 Selected files are read, decoded, and rendered in your browser; their contents are not uploaded for conversion or previewing. Viewer code, WebAssembly decoders, and other runtime assets may be downloaded on demand, so local processing does not mean fully offline operation.
 
 The hosted site uses Google Analytics 4 after visitor consent, and Vercel Speed Insights for page performance. Product events exclude file names and contents. See [measurement setup](docs/product-measurement.md) for event definitions and reporting. Feedback is sent only when you submit the form and does not attach your files. See the [privacy policy](https://www.anyfile.top/en/privacy) for details.
+
+## Use with AI Agents
+
+The same local, read-only format engine is published on npm as [`anyfile-cli`](viewer/agent/README.md) for Coding Agents and MCP clients. There are two ways to connect it:
+
+**Skill + CLI** for agents with a shell (Claude Code, Codex, Cursor, Gemini CLI, …). The [skill](skills/anyfile/SKILL.md) teaches the agent the inspect → read / query / render workflow, and the agent runs the CLI through `npx -y anyfile-cli`:
+
+```bash
+npx skills add tianzhipeng-git/anyfile-skills
+
+# Claude Code can also use the plugin marketplace
+/plugin marketplace add tianzhipeng-git/anyfile-skills
+/plugin install anyfile@anyfile-skills
+```
+
+**MCP** for clients without a shell (Claude Desktop, chat apps). It provides the tools `inspect_file`, `read_file`, `query_file`, and `render_file`:
+
+```json
+{ "mcpServers": { "anyfile": { "command": "npx", "args": ["-y", "anyfile-cli", "mcp", "--allow-dir", "/abs/path/to/files"] } } }
+```
+
+Requires Node.js 24+. See the [AI Agent guide](https://www.anyfile.top/en/agent) for details.
 
 ## Run locally
 
@@ -99,8 +121,11 @@ Built with Next.js, React, TypeScript, and a pnpm workspace. Format implementati
 | `src/app/[locale]/` | Localized pages: home, categories, formats, plugin details, and viewer workspace |
 | `src/components/` | Website shell and file workspace |
 | `src/content/` | Format catalog and bilingual page content |
-| `src/lib/viewer-registrations.ts`, `src/lib/registrations/` | Domain-grouped plugin registration and dynamic loading |
-| `viewer/plugins/` | Individual format viewers and per-plugin `policy.json` |
+| `src/lib/viewer-registrations.ts`, `src/lib/registrations/` | Web host dynamic `load()` bindings grouped by domain |
+| `viewer/registry/` | Shared plugin routing order, manifests, and `./probe` table |
+| `viewer/agent/` | `@anyfile/agent` CLI, MCP stdio server, `worker_threads` pool, and Vite `renderer-host`; `dist/` is the npm package `anyfile-cli` |
+| `skills/anyfile/` | Agent Skill source, mirrored to [anyfile-skills](https://github.com/tianzhipeng-git/anyfile-skills) for installation |
+| `viewer/plugins/` | Individual format viewers, optional `./extract`, and per-plugin `policy.json` |
 | `viewer/protocol/` | Host/plugin interfaces and validation |
 | `viewer/ui/`, `viewer/rendering*/` | Shared UI and rendering infrastructure |
 | `viewer/runtime-assets/`, `viewer/plugin-policies.json` | Runtime asset loading and global budgets |

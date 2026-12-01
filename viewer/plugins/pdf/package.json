@@ -6,10 +6,12 @@
   "exports": {
     ".": "./src/index.ts",
     "./manifest": "./src/manifest.ts",
-    "./probe": "./src/probe.ts"
+    "./probe": "./src/probe.ts",
+    "./extract": "./src/extract.ts"
   },
   "dependencies": {
     "@anyfile/viewer-protocol": "workspace:*",
+    "@anyfile/viewer-rendering": "workspace:*",
     "pdfjs-dist": "6.2.108"
   },
   "devDependencies": {

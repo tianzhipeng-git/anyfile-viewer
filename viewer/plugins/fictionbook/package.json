@@ -6,13 +6,15 @@
   "exports": {
     ".": "./src/index.ts",
     "./manifest": "./src/manifest.ts",
-    "./probe": "./src/probe.ts"
+    "./probe": "./src/probe.ts",
+    "./extract": "./src/extract.ts"
   },
   "dependencies": {
-    "@anyfile/viewer-protocol": "workspace:*",
     "@anyfile/archive-metadata-viewer": "workspace:*",
     "@anyfile/browser-image-viewer": "workspace:*",
-    "@anyfile/rendering-publication": "workspace:*"
+    "@anyfile/rendering-publication": "workspace:*",
+    "@anyfile/runtime-assets": "workspace:*",
+    "@anyfile/viewer-protocol": "workspace:*"
   },
   "devDependencies": {
     "@anyfile/viewer-test": "workspace:*"

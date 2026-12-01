@@ -1,8 +1,22 @@
+import { AgentError, ViewerError, abortError, type CaptureImageOptions } from "@anyfile/viewer-protocol";
 import type { PostscriptPageInfo } from "./types";
 import { PostscriptWorkerClient } from "./worker-client";
 
 const MAX_CANVAS_PIXELS = 16_000_000;
 const ZOOM_LEVELS = [0.5, 1, 2, 4] as const;
+
+function raceAbort<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
+  if (!signal) return promise;
+  if (signal.aborted) return Promise.reject(abortError());
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => reject(abortError());
+    signal.addEventListener("abort", onAbort, { once: true });
+    promise.then(
+      (value) => { signal.removeEventListener("abort", onAbort); resolve(value); },
+      (error) => { signal.removeEventListener("abort", onAbort); reject(error); },
+    );
+  });
+}
 
 export interface PostscriptCopy {
   fitWidth: string;
@@ -245,6 +259,78 @@ export class PostscriptView {
     this.next.disabled = this.stepping || (!this.streaming && this.currentPage >= this.pages.length - 1);
     this.zoomOut.disabled = this.zoomIndex === 0;
     this.zoomIn.disabled = this.zoomIndex === ZOOM_LEVELS.length - 1;
+  }
+
+  async captureImage(options: CaptureImageOptions, openSignal: AbortSignal): Promise<Blob> {
+    if (options.signal?.aborted) throw abortError();
+    if (this.disposed || openSignal.aborted) {
+      throw new ViewerError("open-failed", "PostScript viewer has been disposed.");
+    }
+    if (!Number.isFinite(options.maxDimension) || options.maxDimension < 1) {
+      throw new AgentError("invalid-argument", "maxDimension must be a positive number.");
+    }
+
+    const trimmed = options.target?.trim() ?? "";
+    const pageNumber = trimmed ? Number(/^(?:page:)?([1-9]\d*)$/.exec(trimmed)?.[1] ?? Number.NaN) : 1;
+    if (!Number.isInteger(pageNumber) || pageNumber < 1) {
+      throw new AgentError("target-not-found", `PostScript page target "${options.target}" is out of range (1..${this.pages.length}).`);
+    }
+
+    while (pageNumber > this.pages.length && this.streaming) {
+      if (options.signal?.aborted) throw abortError();
+      if (this.disposed || openSignal.aborted) {
+        throw new ViewerError("open-failed", "PostScript viewer has been disposed.");
+      }
+      const stepped = await raceAbort(this.client.step(), options.signal);
+      if (options.signal?.aborted) throw abortError();
+      if (this.disposed || openSignal.aborted) {
+        throw new ViewerError("open-failed", "PostScript viewer has been disposed.");
+      }
+      this.appendPages(stepped.pages, stepped.done);
+      if (stepped.pages.length === 0 && stepped.done) break;
+    }
+
+    if (pageNumber > this.pages.length) {
+      throw new AgentError("target-not-found", `PostScript page target "${options.target}" is out of range (1..${this.pages.length}).`);
+    }
+
+    const pageIndex = pageNumber - 1;
+    const info = this.pages[pageIndex]!;
+    const maxDim = Math.round(options.maxDimension);
+    const maxSide = Math.max(info.width, info.height);
+    let scale = maxDim / maxSide;
+    const pixels = info.width * scale * info.height * scale;
+    if (pixels > MAX_CANVAS_PIXELS) scale *= Math.sqrt(MAX_CANVAS_PIXELS / pixels);
+    const width = Math.max(1, Math.min(maxDim, Math.round(info.width * scale)));
+    const height = Math.max(1, Math.min(maxDim, Math.round(info.height * scale)));
+
+    const result = await raceAbort(this.client.render(pageIndex, width, height), options.signal);
+    if (options.signal?.aborted) throw abortError();
+    if (this.disposed || openSignal.aborted) {
+      throw new ViewerError("open-failed", "PostScript viewer has been disposed.");
+    }
+
+    const canvas = document.createElement("canvas");
+    try {
+      const ctx = canvas.getContext("2d", { alpha: false });
+      if (!ctx) throw new ViewerError("unsupported-environment", "Canvas 2D is unavailable.");
+      canvas.width = result.width;
+      canvas.height = result.height;
+      ctx.putImageData(new ImageData(new Uint8ClampedArray(result.rgba), result.width, result.height), 0, 0);
+      return await new Promise<Blob>((resolve, reject) => {
+        if (typeof canvas.toBlob !== "function") {
+          reject(new ViewerError("unsupported-environment", "Canvas PNG export is unavailable."));
+          return;
+        }
+        canvas.toBlob((blob) => {
+          if (blob) resolve(blob);
+          else reject(new ViewerError("open-failed", "Failed to encode the PostScript page as PNG."));
+        }, "image/png");
+      });
+    } finally {
+      canvas.width = 0;
+      canvas.height = 0;
+    }
   }
 
   dispose() {

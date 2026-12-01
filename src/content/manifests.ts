@@ -29,10 +29,13 @@ import { devWasmManifest } from "@anyfile/dev-wasm-viewer/manifest";
 import { djiOsmoManifest } from "@anyfile/dji-osmo-viewer/manifest";
 import { excelManifest } from "@anyfile/excel-viewer/manifest";
 import { generalRasterManifest } from "@anyfile/general-raster-viewer/manifest";
+import { hdrImageManifest } from "@anyfile/hdr-image-viewer/manifest";
 import { goProMaxManifest } from "@anyfile/gopro-max-viewer/manifest";
 import { harManifest } from "@anyfile/har-viewer/manifest";
 import { bittorrentManifest } from "@anyfile/bittorrent-viewer/manifest";
 import { mlWeightsManifest } from "@anyfile/ml-weights-viewer/manifest";
+import { plistManifest } from "@anyfile/plist-viewer/manifest";
+import { pstManifest } from "@anyfile/pst-viewer/manifest";
 import { certificateManifest } from "@anyfile/x509-certificate-viewer/manifest";
 import { calendarContactsManifest } from "@anyfile/calendar-contacts-viewer/manifest";
 import { hexManifest } from "@anyfile/hex-viewer/manifest";
@@ -42,13 +45,19 @@ import { nonNativeAudioManifest } from "@anyfile/non-native-audio-viewer/manifes
 import { nonNativeVideoManifest } from "@anyfile/non-native-video-viewer/manifest";
 import { pdfManifest } from "@anyfile/pdf-viewer/manifest";
 import { photoshopManifest } from "@anyfile/photoshop-viewer/manifest";
+import { designSourceManifest } from "@anyfile/design-source-viewer/manifest";
+import { iworkManifest } from "@anyfile/iwork-viewer/manifest";
 import { pixelmatorPxdManifest } from "@anyfile/pixelmator-pxd-viewer/manifest";
 import { postscriptManifest } from "@anyfile/postscript-viewer/manifest";
+import { xpsManifest } from "@anyfile/xps-viewer/manifest";
+import { ofdManifest } from "@anyfile/ofd-viewer/manifest";
 import { powerpointManifest } from "@anyfile/powerpoint-viewer/manifest";
 import { legacyOfficeManifest } from "@anyfile/legacy-office-viewer/manifest";
 import { fontManifest } from "@anyfile/font-viewer/manifest";
 import { safeSvgManifest } from "@anyfile/safe-svg-viewer/manifest";
+import { scientificDataManifest } from "@anyfile/scientific-data-viewer/manifest";
 import { sqliteManifest } from "@anyfile/sqlite-viewer/manifest";
+import { statDataManifest } from "@anyfile/stat-data-viewer/manifest";
 import { wordManifest } from "@anyfile/word-viewer/manifest";
 import type { ViewerPluginManifest } from "@anyfile/viewer-protocol";
 
@@ -57,9 +66,9 @@ export const viewerManifests: readonly ViewerPluginManifest[] = [
   ifcManifest, dicomManifest,
   mindMapManifest,
   visioManifest, djiOsmoManifest, goProMaxManifest, insta360Manifest, browserVideoManifest, nonNativeVideoManifest, browserAudioManifest, nonNativeAudioManifest,
-  browserImageManifest, modernRasterManifest, cameraRawManifest, generalRasterManifest, pixelmatorPxdManifest,
-  dwgManifest, cadExchangeManifest, pointCloudManifest, print3dManifest, mesh3dManifest, safeSvgManifest, fontManifest, photoshopManifest, cad2dManifest, pdfManifest, postscriptManifest, wordManifest, excelManifest, powerpointManifest, legacyOfficeManifest, mppManifest, harManifest, bittorrentManifest, mlWeightsManifest, certificateManifest, calendarContactsManifest,
-  codeManifest, sqliteManifest, devArrayManifest, devWasmManifest, devSourceMapManifest, devNativeBinaryManifest,
+  browserImageManifest, modernRasterManifest, cameraRawManifest, generalRasterManifest, hdrImageManifest, pixelmatorPxdManifest,
+  dwgManifest, cadExchangeManifest, pointCloudManifest, print3dManifest, mesh3dManifest, safeSvgManifest, fontManifest, photoshopManifest, designSourceManifest, cad2dManifest, pdfManifest, postscriptManifest, xpsManifest, ofdManifest, wordManifest, excelManifest, powerpointManifest, iworkManifest, legacyOfficeManifest, mppManifest, harManifest, bittorrentManifest, mlWeightsManifest, certificateManifest, calendarContactsManifest, pstManifest, plistManifest,
+  codeManifest, sqliteManifest, statDataManifest, scientificDataManifest, devArrayManifest, devWasmManifest, devSourceMapManifest, devNativeBinaryManifest,
   comicBookManifest, mobiManifest, fictionBookManifest, epubManifest, chmManifest, djvuManifest, duckdbManifest, archiveMetadataManifest, hexManifest,
 ];
 

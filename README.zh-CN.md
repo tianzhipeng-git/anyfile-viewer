@@ -4,7 +4,7 @@
 
 [English](README.md) · 简体中文
 
-[打开查看器](https://www.anyfile.top/zh-CN/view) · [浏览文件格式](https://www.anyfile.top/zh-CN) · [报告问题](https://github.com/tianzhipeng-git/anyfile-viewer/issues)
+[打开查看器](https://www.anyfile.top/zh-CN/view) · [浏览文件格式](https://www.anyfile.top/zh-CN) · [AI Agent 接入（Skill / MCP）](https://www.anyfile.top/zh-CN/agent) · [报告问题](https://github.com/tianzhipeng-git/anyfile-viewer/issues)
 
 Anyfile Viewer 是一个免费、开源的文件查看器，在你的设备上读取和预览本地文件。无需安装桌面软件，无需注册账号，也无需上传文件进行预览。
 
@@ -46,6 +46,28 @@ Anyfile Viewer 是一个免费、开源的文件查看器，在你的设备上�
 所选文件在浏览器中读取、解码和渲染，不会上传文件内容进行转换或预览。查看器代码、WebAssembly 解码器及其他运行时资源可能按需从网络下载，因此本地处理不等于完全离线运行。
 
 线上站点在访客同意后使用 Google Analytics 4，并使用 Vercel Speed Insights 衡量页面性能；产品事件不包含文件名或文件内容，事件定义与统计口径见[测量说明](docs/product-measurement.md)。反馈仅在你提交表单时发送，不会附带你的文件。详情请阅读[隐私政策](https://www.anyfile.top/zh-CN/privacy)。
+
+## 在 AI Agent 中使用
+
+同一套本地只读多格式引擎以 [`anyfile-cli`](viewer/agent/README.md) 发布到 npm，供 Coding Agent 与 MCP 客户端使用。有两种接入方式：
+
+**Skill + CLI**：适用于能执行命令行的 Agent（Claude Code、Codex、Cursor、Gemini CLI 等）。[Skill](skills/anyfile/SKILL.md) 教 Agent 按 inspect → read / query / render 的流程处理文件，Agent 通过 `npx -y anyfile-cli` 调用 CLI：
+
+```bash
+npx skills add tianzhipeng-git/anyfile-skills
+
+# Claude Code 也可以通过插件市场安装
+/plugin marketplace add tianzhipeng-git/anyfile-skills
+/plugin install anyfile@anyfile-skills
+```
+
+**MCP**：适用于不能执行命令行的客户端（Claude Desktop、聊天应用等），提供 `inspect_file`、`read_file`、`query_file`、`render_file` 四个工具：
+
+```json
+{ "mcpServers": { "anyfile": { "command": "npx", "args": ["-y", "anyfile-cli", "mcp", "--allow-dir", "/abs/path/to/files"] } } }
+```
+
+需要 Node.js 24+。详见 [AI Agent 接入指南](https://www.anyfile.top/zh-CN/agent)。
 
 ## 本地运行
 
@@ -99,8 +121,11 @@ pnpm test viewer/plugins/pdf
 | `src/app/[locale]/` | 多语言页面：首页、分类、格式、插件详情与查看器工作区 |
 | `src/components/` | 网站外壳与文件工作区 |
 | `src/content/` | 格式目录与双语页面内容 |
-| `src/lib/viewer-registrations.ts`、`src/lib/registrations/` | 按领域拆分的插件注册与动态加载 |
-| `viewer/plugins/` | 各格式查看器与单插件 `policy.json` |
+| `src/lib/viewer-registrations.ts`、`src/lib/registrations/` | Web 宿主按领域绑定的动态 `load()` 注册 |
+| `viewer/registry/` | 双宿主共享的插件路由顺序、Manifest 与 `./probe` 表 |
+| `viewer/agent/` | `@anyfile/agent` CLI、MCP stdio 服务、`worker_threads` 执行池、Vite `renderer-host`；`dist/` 即 npm 包 `anyfile-cli` |
+| `skills/anyfile/` | Agent Skill 源文件，同步到 [anyfile-skills](https://github.com/tianzhipeng-git/anyfile-skills) 供安装 |
+| `viewer/plugins/` | 各格式查看器、可选 `./extract` 与单插件 `policy.json` |
 | `viewer/protocol/` | 宿主与插件的接口及校验 |
 | `viewer/ui/`、`viewer/rendering*/` | 共享 UI 与渲染基础设施 |
 | `viewer/runtime-assets/`、`viewer/plugin-policies.json` | 运行时资源加载与全局预算 |

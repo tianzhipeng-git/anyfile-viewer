@@ -12,17 +12,19 @@
 
 ```
 viewer/plugins/<dir>/
-  package.json        # name @anyfile/<x>-viewer；exports: ".", "./manifest", "./probe"（如有）
-  policy.json         # 声明 runtimeSets（无独立运行时资产时写 {"runtimeSets": []}）
-  README.md           # 当前能力、实现、依赖、限制、验证命令；不写日期和验证流水
-  examples/           # 真实样例 + README.md（来源、许可证、每个文件的用途）
-  src/manifest.ts     # 纯数据，只能导入 @anyfile/viewer-protocol 和本地纯数据
-  src/probe.ts        # 有界读取，不加载解析器/渲染器
-  src/index.ts        # 导出 FileViewerPlugin，只有 open()
-  src/*.test.ts
+  package.json          # name @anyfile/<x>-viewer；exports: ".", "./manifest", "./probe", "./browser-probe"（如有）, "./extract"（如有）
+  policy.json           # 声明 runtimeSets（无独立运行时资产时写 {"runtimeSets": []}）
+  README.md             # 当前能力、实现、依赖、限制、验证命令；不写日期和验证流水
+  examples/             # 真实样例 + README.md（来源、许可证、每个文件的用途）
+  src/manifest.ts       # 纯数据，只能导入 @anyfile/viewer-protocol 和本地纯数据
+  src/probe.ts          # 有界读取，不加载解析器/渲染器，严禁访问浏览器专属全局
+  src/browser-probe.ts  # 可选：需检测浏览器能力（如 WebCodecs）时才建，仅 Web 宿主调用
+  src/extract.ts        # 可选：Node 结构化提取 / 只读 SQL / 纯像素解码（经 BinarySource、共享 XML 与 context.vendor）
+  src/index.ts          # 导出 FileViewerPlugin（open() 与可选 captureImage()）
+  src/*.test.ts         # 浏览器测试；导出 ./extract 时须另含 // @vitest-environment node 合规测试
 ```
 
-参考实现：结构/元数据检查插件优先使用 `@anyfile/viewer-ui` Inspector UI Kit（参考 `torrent`、`ml-weights`、`har`、`dev-native-binary`），Worker + WASM 看 `mpp`，Canvas/视口看 `dicom`，三维看 `ifc`。
+参考实现：结构/元数据检查插件优先使用 `@anyfile/viewer-ui` Inspector UI Kit（参考 `torrent`、`ml-weights`、`har`、`dev-native-binary`），Worker + WASM 看 `mpp` / `stat-data`，Canvas/视口看 `dicom`，三维看 `ifc`；Agent `./extract` 样板看 `plist`（纯 JS）、`sqlite` / `duckdb`（只读 SQL）、`pst`（随机读）、`stat-data`（WASM + `context.vendor`）、`hdr-image` / `photoshop`（纯像素 `renderImage`）；`captureImage()` 看 `ofd` / `cad-2d` / `@anyfile/rendering-3d`。
 
 ## 3. 接线清单
 
@@ -30,12 +32,15 @@ viewer/plugins/<dir>/
 |---|---|---|
 | `viewer/plugins/<dir>/policy.json` | 声明 `runtimeSets`（无运行时资产写 `[]`） | check:repo、build |
 | 根 `package.json` | `"@anyfile/<x>": "workspace:*"`，然后 `pnpm install` | check:repo |
-| `src/lib/registrations/<domain>.ts` | 导入 Manifest，按领域和路由优先级插入注册项（总入口 `src/lib/viewer-registrations.ts`） | check:repo |
+| `viewer/registry/src/groups/<domain>.ts` | 登记 Manifest、路由顺序、`./probe`（与可选 `./browser-probe`） | check:repo |
+| `src/lib/registrations/<domain>.ts` | 按 manifest `id` 绑定 Web 侧动态 `load()`（总入口 `src/lib/viewer-registrations.ts`） | check:repo |
 | `src/lib/viewer-routing/<domain>.test.ts` | 补充该领域路由用例（`registry.test.ts` 自动校验 `./probe` 接线） | test |
 | `src/content/manifests.ts`、`src/content/plugins.ts`、`src/content/formats/` | 站点插件页与格式页（中英文） | test |
 | `src/components/file-type-icon.tsx` | 将插件 ID 加入对应文件树语义分类 | test |
 | `scripts/prepare-*-assets.mjs`、`THIRD_PARTY_NOTICES.md` | 仅有运行时资产时 | build |
 | 领域架构与支持矩阵（`docs/domains/*.md`，如 `docs/domains/3d.md`） | 新格式的等级与验证状态 | 人工 |
+
+> `@anyfile/agent` 的 `./extract`、`renderer-host` 与 vendor 插件映射由 `pnpm generate:agent` 自动扫描生成，无需手工维护中央总表。插件源码动态加载运行时资产统一使用 `@anyfile/runtime-assets` 的 `importRuntime(url)`，XML 解析统一使用 `@anyfile/runtime-assets` 的共享 XML 接口（不直接调用全局 `DOMParser`），严禁 `new URL("*.wasm", import.meta.url)`。
 
 ## 4. 真实样例
 
@@ -54,6 +59,8 @@ viewer/plugins/<dir>/
 - **上限**：超过输入/解码预算时返回 `resource-limit`；probe 只读有界范围（`assertReadsWithin`）。
 - **生命周期**：opening 中 abort、active 后 abort、`dispose()` 重复调用；之后不再更新 DOM、不报告进度，Worker/Object URL/监听器已释放。
 - 依赖浏览器能力（WebGL、WebCodecs、Canvas 像素）的部分可以 mock 渲染器，但解析层仍需用真实样例测试。
+- 读取有界输入使用 `@anyfile/viewer-protocol` 的 `readBlob` / `abortError`，不要在插件内复制；implement `reportPreview` 的插件用 `@anyfile/viewer-test` 的 `expectPreviewReported(test, kinds)` 断言恰好一次成功信号。
+- **Agent 提取合规**：凡在 `package.json` 导出 `./extract` 的插件，必须提供 `// @vitest-environment node` 测试文件并接入 `examples/` 真实样例，使用 `@anyfile/testing` 的 `assertExtractorCompliance()` 校验 `inspect`/`read`（及可选 `query`/`renderImage`）、分页终止、字节上限、取消、错误码与零网络请求（`check:repo` 强制）。
 
 不写快照测试、不测第三方库自身行为、不为一次性排查留下测试。
 

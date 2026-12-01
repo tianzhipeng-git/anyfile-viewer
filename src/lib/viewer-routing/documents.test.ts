@@ -64,6 +64,38 @@ describe("document and office routing", () => {
     }
   });
 
+  it("routes iWork packages by content: IWA Pages/Keynote ahead of archive inspection, PEM keys away", async () => {
+    const signal = new AbortController().signal;
+    const pages = readFileSync(join(process.cwd(), "viewer/plugins/iwork/examples/testPages2013.pages"));
+    const resolved = await resolveViewerRegistrations(new File([pages], "letter.pages"), viewerRegistrations, { signal });
+    expect(resolved.map(({ registration, supportLevel }) => [registration.manifest.id, supportLevel]))
+      .toEqual([["iwork", 3], ["hex-viewer", 1]]);
+    const pem = await resolveViewerRegistrations(new File(["-----BEGIN PRIVATE KEY-----\n"], "server.key"), viewerRegistrations, { signal });
+    expect(pem.map(({ registration }) => registration.manifest.id)).toEqual(["hex-viewer"]);
+  });
+
+  it("routes XPS and OpenXPS packages by FixedPage content", async () => {
+    const signal = new AbortController().signal;
+    const xps = readFileSync(join(process.cwd(), "viewer/plugins/xps/examples/testPPT.xps"));
+    for (const name of ["slides.xps", "slides.oxps"]) {
+      const resolved = await resolveViewerRegistrations(new File([xps], name), viewerRegistrations, { signal });
+      expect(resolved.map(({ registration, supportLevel }) => [registration.manifest.id, supportLevel]))
+        .toEqual([["xps-reader", 4], ["hex-viewer", 1]]);
+    }
+    const docx = await resolveViewerRegistrations(new File(["PK\u0003\u0004"], "disguised.xps"), viewerRegistrations, { signal });
+    expect(docx.map(({ registration }) => registration.manifest.id)).toEqual(["hex-viewer"]);
+  });
+
+  it("routes OFD packages by their OFD.xml entry ahead of archive inspection", async () => {
+    const signal = new AbortController().signal;
+    const ofd = readFileSync(join(process.cwd(), "viewer/plugins/ofd/examples/invoice-sample.ofd"));
+    const resolved = await resolveViewerRegistrations(new File([ofd], "invoice.ofd"), viewerRegistrations, { signal });
+    expect(resolved.map(({ registration, supportLevel }) => [registration.manifest.id, supportLevel]))
+      .toEqual([["ofd-reader", 4], ["hex-viewer", 1]]);
+    const zip = await resolveViewerRegistrations(new File(["PK\u0003\u0004"], "disguised.ofd"), viewerRegistrations, { signal });
+    expect(zip.map(({ registration }) => registration.manifest.id)).toEqual(["hex-viewer"]);
+  });
+
   it.each(["records.csv", "records.tsv"])("routes %s to main-content table viewers", async (name) => {
     const resolved = await resolveViewerRegistrations(
       new File(["name,value\nAlice,42\n"], name), viewerRegistrations,
@@ -90,6 +122,10 @@ describe("document and office routing", () => {
       .toEqual(["legacy-office", "hex-viewer"]);
     expect(findViewerRegistrations("book.xlsx", viewerRegistrations).map(({ manifest }) => manifest.id))
       .toEqual(["excel-workbook", "archive-metadata-viewer", "hex-viewer"]);
+    for (const extension of ["pst", "ost"]) {
+      expect(findViewerRegistrations(`mailbox.${extension}`, viewerRegistrations).map(({ manifest }) => manifest.id))
+        .toEqual(["outlook-pst", "hex-viewer"]);
+    }
     for (const extension of ["ics", "vcf"]) {
       expect(findViewerRegistrations(`invite.${extension}`, viewerRegistrations).map(({ manifest }) => manifest.id))
         .toEqual(["calendar-contacts", "hex-viewer"]);

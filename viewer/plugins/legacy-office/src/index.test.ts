@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ViewerError } from "@anyfile/viewer-protocol";
+import { AgentError, ViewerError } from "@anyfile/viewer-protocol";
 import {
   assertReadsWithin,
   createDeferredFile,
@@ -233,5 +233,67 @@ describe("legacy-office viewer", () => {
     expect(active.container.children).toHaveLength(0);
     expect(() => controller.dispose()).not.toThrow();
     expect(legacyOfficeManifest.id).toBe("legacy-office");
+  });
+
+  it("captures DOC pages and PPT slides via captureImage with target, abort, and dispose guards", async () => {
+    const ctx2d = { fillStyle: "", font: "", fillRect: vi.fn(), fillText: vi.fn(), drawImage: vi.fn() };
+    const getCtxSpy = vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(ctx2d as unknown as CanvasRenderingContext2D);
+    const toBlobSpy = vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation(function (
+      this: HTMLCanvasElement,
+      cb: BlobCallback,
+      type?: string,
+    ) {
+      cb(new Blob([new Uint8Array([137, 80, 78, 71])], { type: type ?? "image/png" }));
+    });
+    vi.stubGlobal("Image", class {
+      onload: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      set src(_value: string) { queueMicrotask(() => this.onload?.()); }
+    });
+
+    try {
+      const docCtx = setupFile(readExample("sample-doc.doc"), "sample-doc.doc");
+      const docCtrl = await legacyOfficeViewer.open(docCtx.context);
+      expect(typeof docCtrl.captureImage).toBe("function");
+
+      const docPage1 = await docCtrl.captureImage!({ maxDimension: 400 });
+      expect(docPage1.type).toBe("image/png");
+      const docPage2 = await docCtrl.captureImage!({ target: "page:2", maxDimension: 400 });
+      expect(docPage2.type).toBe("image/png");
+
+      for (const badTarget of ["page:0", "page:3", "bogus"]) {
+        const err = await docCtrl.captureImage!({ target: badTarget, maxDimension: 400 }).catch((e: unknown) => e);
+        expect(err).toBeInstanceOf(AgentError);
+        expect((err as AgentError).code).toBe("target-not-found");
+      }
+
+      const badDim = await docCtrl.captureImage!({ maxDimension: 0 }).catch((e: unknown) => e);
+      expect(badDim).toBeInstanceOf(AgentError);
+      expect((badDim as AgentError).code).toBe("invalid-argument");
+
+      const aborted = new AbortController();
+      aborted.abort();
+      await expect(docCtrl.captureImage!({ maxDimension: 400, signal: aborted.signal })).rejects.toMatchObject({
+        name: "AbortError",
+      });
+
+      await docCtrl.dispose();
+      await expect(docCtrl.captureImage!({ maxDimension: 400 })).rejects.toBeInstanceOf(ViewerError);
+
+      const pptCtx = setupFile(readExample("sample-show.ppt"), "sample-show.ppt");
+      const pptCtrl = await legacyOfficeViewer.open(pptCtx.context);
+      const slide1 = await pptCtrl.captureImage!({ maxDimension: 480 });
+      expect(slide1.type).toBe("image/png");
+      const slide2 = await pptCtrl.captureImage!({ target: "slide:2", maxDimension: 480 });
+      expect(slide2.type).toBe("image/png");
+      const outOfRange = await pptCtrl.captureImage!({ target: "slide:3", maxDimension: 480 }).catch((e: unknown) => e);
+      expect(outOfRange).toBeInstanceOf(AgentError);
+      expect((outOfRange as AgentError).code).toBe("target-not-found");
+      await pptCtrl.dispose();
+    } finally {
+      getCtxSpy.mockRestore();
+      toBlobSpy.mockRestore();
+      vi.unstubAllGlobals();
+    }
   });
 });

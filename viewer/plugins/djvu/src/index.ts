@@ -1,5 +1,6 @@
 import { ViewerError, isViewerAbortError, type FileViewerPlugin } from "@anyfile/viewer-protocol";
-import { createDjvuView } from "./djvu-view";
+import { captureDjvuPage } from "./capture";
+import { createDjvuView, type DjvuRenderer } from "./djvu-view";
 import { DJVU_LIMITS } from "./limits";
 import { djvuManifest } from "./manifest";
 import { inspectDjvuHeader } from "./probe";
@@ -60,12 +61,26 @@ export const djvuViewer: FileViewerPlugin = {
         throw new DOMException("Viewer operation aborted.", "AbortError");
       }
 
-      view = createDjvuView(context.file.name, document, copy, {
+      const renderer: DjvuRenderer = {
         renderPage: (pageIndex, width, height, options) => client!.renderPage(pageIndex, width, height, options),
         getPageText: (pageIndex, callSignal) => client!.getPageText(pageIndex, callSignal),
-      });
+      };
+      const reportInitialPreview = () => {
+        if (!disposed && !lifetime.signal.aborted) {
+          context.reportPreview?.({ outcome: "success", kind: "static" });
+        }
+      };
+      view = createDjvuView(context.file.name, context.locale, document, copy, renderer, reportInitialPreview);
       context.container.append(view.root);
-      return { dispose };
+      if (document.pageCount === 0) reportInitialPreview();
+      return {
+        dispose,
+        captureImage(options) {
+          if (disposed) return Promise.reject(new ViewerError("open-failed", "DjVu viewer has been disposed."));
+          const signal = options.signal ? AbortSignal.any([lifetime.signal, options.signal]) : lifetime.signal;
+          return captureDjvuPage(document, renderer, options, signal);
+        },
+      };
     } catch (error) {
       dispose();
       if (isViewerAbortError(error)) throw error;
@@ -75,7 +90,7 @@ export const djvuViewer: FileViewerPlugin = {
             ? copy.limit
             : error.code === "missing-related-file"
               ? copy.indirect
-              : error.code === "unsupported-environment"
+              : error.code === "unsupported-environment" || error.code === "runtime-unavailable"
                 ? copy.unsupported
                 : copy.invalid;
         throw new ViewerError(error.code, message, { cause: error });

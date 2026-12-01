@@ -21,6 +21,7 @@ class FakeResponse {
   readonly redirected: boolean;
   readonly headers: Headers;
   private readonly bodyText: string;
+  private _bodyUsed = false;
 
   constructor(init: FakeResponseInit = {}) {
     this.status = init.status ?? 200;
@@ -30,7 +31,14 @@ class FakeResponse {
     this.bodyText = init.body ?? "";
   }
 
+  get bodyUsed() {
+    return this._bodyUsed;
+  }
+
   clone() {
+    if (this._bodyUsed) {
+      throw new TypeError("Response body is already used");
+    }
     return new FakeResponse({
       status: this.status,
       type: this.type,
@@ -41,6 +49,10 @@ class FakeResponse {
   }
 
   async text() {
+    if (this._bodyUsed) {
+      throw new TypeError("Response body is already used");
+    }
+    this._bodyUsed = true;
     return this.bodyText;
   }
 }
@@ -81,11 +93,29 @@ class FakeCache {
   }
 
   async match(input: string | FakeRequest) {
-    return this.store.get(this.key(input));
+    return this.store.get(this.key(input))?.clone();
   }
 
   async put(input: string | FakeRequest, response: FakeResponse) {
-    this.store.set(this.key(input), response);
+    const body = await response.text();
+    const stored = new FakeResponse({
+      status: response.status,
+      type: response.type,
+      redirected: response.redirected,
+      headers: Object.fromEntries(response.headers.entries()),
+      body,
+    });
+    const key = this.key(input);
+    this.store.delete(key);
+    this.store.set(key, stored);
+  }
+
+  async keys() {
+    return [...this.store.keys()].map((href) => new FakeRequest(href));
+  }
+
+  async delete(input: string | FakeRequest) {
+    return this.store.delete(this.key(input));
   }
 }
 
@@ -112,6 +142,7 @@ class FakeCacheStorage {
 
 function createServiceWorkerHarness(
   fetchImpl: (input: string | FakeRequest, init?: RequestInit) => Promise<FakeResponse>,
+  swUrl = `${ORIGIN}/sw.js`,
 ) {
   const caches = new FakeCacheStorage();
   const listeners = new Map<string, (event: unknown) => void>();
@@ -120,7 +151,7 @@ function createServiceWorkerHarness(
   const fetchSpy = vi.fn(fetchImpl);
 
   const selfObj = {
-    location: new URL(`${ORIGIN}/sw.js`),
+    location: new URL(swUrl),
     addEventListener(type: string, listener: (event: unknown) => void) {
       listeners.set(type, listener);
     },
@@ -206,14 +237,35 @@ describe("service worker offline caching and isolation", () => {
 
     expect(harness.skipWaiting).toHaveBeenCalledTimes(1);
     const shell = await harness.caches.open("anyfile-shell-v1");
-    const runtime = await harness.caches.open("anyfile-runtime-v1");
+    const statics = await harness.caches.open("anyfile-next-static-dev");
 
     expect(shell.store.has(`${ORIGIN}/en/view`)).toBe(true);
     expect(shell.store.has(`${ORIGIN}/zh-CN/view`)).toBe(true);
     expect(shell.store.has(`${ORIGIN}/brand/anyfile-192.png`)).toBe(true);
     expect(shell.store.has(`${ORIGIN}/en/manifest.webmanifest`)).toBe(true);
-    expect(runtime.store.has(`${ORIGIN}/_next/static/css/app.css?dpl=1`)).toBe(true);
-    expect(runtime.store.has(`${ORIGIN}/_next/static/chunks/main-abc.js`)).toBe(true);
+    expect(statics.store.has(`${ORIGIN}/_next/static/css/app.css?dpl=1`)).toBe(true);
+    expect(statics.store.has(`${ORIGIN}/_next/static/chunks/main-abc.js`)).toBe(true);
+  });
+
+  it("names the static cache after the build id from the registration URL and purges older builds on activate", async () => {
+    const harness = createServiceWorkerHarness(
+      async () => new FakeResponse({ headers: { "content-type": "application/javascript" }, body: "ok" }),
+      `${ORIGIN}/sw.js?v=build-42`,
+    );
+    await harness.caches.open("anyfile-next-static-build-41");
+    await harness.caches.open("anyfile-next-static-build-40");
+    await harness.caches.open("anyfile-shell-v1");
+
+    await harness.dispatchFetch(new FakeRequest(`${ORIGIN}/_next/static/chunks/app.js`));
+    expect((await harness.caches.open("anyfile-next-static-build-42")).store.has(`${ORIGIN}/_next/static/chunks/app.js`)).toBe(true);
+
+    await harness.dispatchLifecycle("activate");
+
+    expect(await harness.caches.keys()).toEqual(
+      expect.arrayContaining(["anyfile-next-static-build-42", "anyfile-shell-v1"]),
+    );
+    expect(await harness.caches.keys()).not.toContain("anyfile-next-static-build-41");
+    expect(await harness.caches.keys()).not.toContain("anyfile-next-static-build-40");
   });
 
   it("refuses to cache viewer shells that lack COOP/COEP headers or are redirected", async () => {
@@ -350,6 +402,27 @@ describe("service worker offline caching and isolation", () => {
     expect(harness.fetchSpy).not.toHaveBeenCalled();
   });
 
+  it("bounds the runtime cache with LRU eviction so the oldest entries are dropped past the cap", async () => {
+    const harness = createServiceWorkerHarness(async (input) => {
+      const url = typeof input === "string" ? input : input.url;
+      return new FakeResponse({ type: "cors", headers: { "cross-origin-resource-policy": "cross-origin" }, body: url });
+    });
+
+    const urls = Array.from({ length: 90 }, (_, i) =>
+      `https://assets.anyfile.top/vendor/pkg/1.0.0/chunk-${i}.wasm`);
+
+    for (const url of urls) {
+      await harness.dispatchFetch(new FakeRequest(url, { mode: "cors" }));
+    }
+
+    const runtime = await harness.caches.open("anyfile-runtime-v1");
+    expect(runtime.store.size).toBe(80);
+    expect(runtime.store.has(urls[0])).toBe(false);
+    expect(runtime.store.has(urls[9])).toBe(false);
+    expect(runtime.store.has(urls[10])).toBe(true);
+    expect(runtime.store.has(urls[89])).toBe(true);
+  });
+
   it("returns live network responses even when cache writes throw QuotaExceededError", async () => {
     const r2Url = "https://assets.anyfile.top/vendor/libredwg/0.14-anyfile.1/dist/libredwg-web.wasm";
     const chunkUrl = `${ORIGIN}/_next/static/chunks/heavy.js`;
@@ -386,5 +459,86 @@ describe("service worker offline caching and isolation", () => {
     expect(shellAsset.handled).toBe(true);
     expect(shellAsset.response?.status).toBe(200);
     expect(await shellAsset.response?.text()).toBe("live-ok");
+  });
+
+  it("evicts oldest runtime entries on QuotaExceededError and retries put without failing on bodyUsed", async () => {
+    const oldUrl1 = "https://assets.anyfile.top/vendor/pkg/1.0.0/old-1.wasm";
+    const oldUrl2 = "https://assets.anyfile.top/vendor/pkg/1.0.0/old-2.wasm";
+    const newUrl = "https://assets.anyfile.top/vendor/pkg/1.0.0/new.wasm";
+    const harness = createServiceWorkerHarness(async (input) => {
+      const url = typeof input === "string" ? input : input.url;
+      return new FakeResponse({
+        type: "cors",
+        headers: { "cross-origin-resource-policy": "cross-origin" },
+        body: `payload:${url}`,
+      });
+    });
+
+    await harness.dispatchFetch(new FakeRequest(oldUrl1, { mode: "cors" }));
+    await harness.dispatchFetch(new FakeRequest(oldUrl2, { mode: "cors" }));
+
+    const runtime = await harness.caches.open("anyfile-runtime-v1");
+    const originalPut = runtime.put.bind(runtime);
+    let failedOnce = false;
+    vi.spyOn(runtime, "put").mockImplementation(async (input, response) => {
+      if (!failedOnce) {
+        failedOnce = true;
+        // Consume the body just like Cache.put does before failing on quota.
+        await response.text();
+        throw new DOMException("Storage quota exceeded", "QuotaExceededError");
+      }
+      return originalPut(input, response);
+    });
+
+    const result = await harness.dispatchFetch(new FakeRequest(newUrl, { mode: "cors" }));
+    expect(result.handled).toBe(true);
+    expect(result.response?.status).toBe(200);
+    expect(await result.response?.text()).toBe(`payload:${newUrl}`);
+
+    expect(runtime.store.has(oldUrl1)).toBe(false);
+    expect(runtime.store.has(oldUrl2)).toBe(true);
+    expect(runtime.store.has(newUrl)).toBe(true);
+    expect(await (await runtime.match(newUrl))?.text()).toBe(`payload:${newUrl}`);
+  });
+
+  it("returns live network responses when CacheStorage.open throws", async () => {
+    const vendorUrl = `${ORIGIN}/vendor/libraw/1.6.0/libraw.wasm`;
+    const r2Url = "https://assets.anyfile.top/vendor/libredwg/0.14-anyfile.1/dist/libredwg-web.wasm";
+    const harness = createServiceWorkerHarness(async (input) => {
+      const url = typeof input === "string" ? input : input.url;
+      if (url === r2Url) {
+        return new FakeResponse({
+          type: "cors",
+          headers: { "cross-origin-resource-policy": "cross-origin" },
+          body: "r2-live",
+        });
+      }
+      return new FakeResponse({ body: "vendor-live" });
+    });
+
+    vi.spyOn(harness.caches, "open").mockRejectedValue(
+      new DOMException("CacheStorage is unavailable", "SecurityError"),
+    );
+
+    const vendorResult = await harness.dispatchFetch(new FakeRequest(vendorUrl));
+    expect(vendorResult.handled).toBe(true);
+    expect(vendorResult.response?.status).toBe(200);
+    expect(await vendorResult.response?.text()).toBe("vendor-live");
+
+    const r2Result = await harness.dispatchFetch(new FakeRequest(r2Url, { mode: "cors" }));
+    expect(r2Result.handled).toBe(true);
+    expect(r2Result.response?.status).toBe(200);
+    expect(await r2Result.response?.text()).toBe("r2-live");
+  });
+
+  it("excludes unversioned /vendor/manifest.json from same-origin vendor caching", async () => {
+    const harness = createServiceWorkerHarness(async () => new FakeResponse({ body: "{}" }));
+
+    const manifestResult = await harness.dispatchFetch(new FakeRequest(`${ORIGIN}/vendor/manifest.json`));
+    expect(manifestResult.handled).toBe(false);
+    expect(harness.fetchSpy).not.toHaveBeenCalled();
+
+    const versionedResult = await harness.dispatchFetch(new FakeRequest(`${ORIGIN}/vendor/libraw/1.6.0/libraw.wasm`));
+    expect(versionedResult.handled).toBe(true);
   });
 });

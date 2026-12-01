@@ -1,3 +1,4 @@
+import { parseXmlDocument } from "@anyfile/runtime-assets/xml";
 import { ViewerError } from "@anyfile/viewer-protocol";
 import type { PublicationSource } from "@anyfile/rendering-publication";
 import { decodeFb2, FB2_NAMESPACE } from "./encoding";
@@ -7,6 +8,8 @@ export interface Fb2Book extends PublicationSource {
   sections: Map<string, Element[]>;
   anchors: Map<string, string>;
   binaries: Map<string, Element>;
+  /** `<description>` (title-info, publish-info, document-info), when present. */
+  description?: Element;
 }
 export function children(node: Element, name: string) {
   return Array.from(node.children).filter((child) => child.localName === name && child.namespaceURI === FB2_NAMESPACE);
@@ -16,7 +19,7 @@ export function parseFictionBook(bytes: Uint8Array, signal: AbortSignal): Fb2Boo
   if (bytes.length > FB2_LIMITS.file) throw new ViewerError("resource-limit", "FB2 file limit exceeded.");
   const source = decodeFb2(bytes);
   if (/<!DOCTYPE|<!ENTITY/i.test(source)) throw new ViewerError("invalid-file", "FB2 DTD and entities are disabled.");
-  const doc = new DOMParser().parseFromString(source, "application/xml");
+  const doc = parseXmlDocument(source, "application/xml");
   const root = doc.documentElement;
   if (doc.querySelector("parsererror") || root.localName !== "FictionBook" || root.namespaceURI !== FB2_NAMESPACE)
     throw new ViewerError("invalid-file", "Invalid FictionBook XML.");
@@ -49,7 +52,7 @@ export function parseFictionBook(bytes: Uint8Array, signal: AbortSignal): Fb2Boo
   const text = (name: string) => info ? children(info, name)[0]?.textContent?.trim() ?? "" : "";
   const book: Fb2Book = {
     title: text("book-title"), author: info ? children(info, "author").map((author) => Array.from(author.children).filter((node) => ["first-name", "middle-name", "last-name", "nickname"].includes(node.localName)).map((node) => node.textContent).join(" ")).join(", ") : "",
-    spine: [], toc: [], sections: new Map(), anchors: new Map(), binaries: new Map(),
+    spine: [], toc: [], sections: new Map(), anchors: new Map(), binaries: new Map(), description,
     loadSection: (path, sectionSignal) => prepareFb2Section(book, path, sectionSignal),
   };
   for (const binary of children(root, "binary")) {

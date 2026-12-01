@@ -6,11 +6,12 @@
 
 ## 1. 范围与职责
 
-文件只在浏览器本地读取和查看，不上传、不编辑、不转换或导出。优先扩大有实际查看价值的格式覆盖，同时保持轻量和有界资源使用。
+Web 宿主只在浏览器本地读取和查看文件，不上传、不编辑、不转换或导出；Agent 宿主（`@anyfile/agent`）在同一多格式引擎之上提供本地只读的结构化文本提取、只读 SQL 查询与有界 PNG 出图，文件内容同样不离开本机。优先扩大有实际价值的格式覆盖，同时保持轻量和有界资源使用。
 
-- **宿主**：取得本地文件与目录权限，或通过[公开 URL 入口](public-file-embedding.md)无凭据读取用户指定的公开 HTTPS 单文件，维护文件选择与工作区，筛选和排序插件，加载选中的实现，提供容器、打开遮罩和生命周期管理。
-- **插件**：校验和解析文件，在容器内建立 UI，管理格式交互、后台任务和资源释放。
-- **共享包**：复用已稳定的 UI、解析或运行时能力，不改变宿主协议，也不作为候选插件注册。
+- **Web 宿主**：取得本地文件与目录权限，或通过[公开 URL 入口](public-file-embedding.md)无凭据读取用户指定的公开 HTTPS 单文件，维护文件选择与工作区，筛选和排序插件，加载选中的实现，提供容器、打开遮罩和生命周期管理。
+- **Agent 宿主**：在受控 `worker_threads` 与离线本地渲染宿主中运行插件 `./probe`、`./extract` 与可选 `captureImage()`，对外提供 Skill + CLI 与 MCP 两种只读接入。
+- **插件**：校验和解析文件，在 Web 侧建立 UI 并管理交互与资源释放，在 Agent 侧按需通过 `./extract` 提供结构化提取或纯像素解码。
+- **共享包**：复用已稳定的 UI、解析、路由注册或运行时能力，不改变宿主协议，也不作为候选插件注册。
 
 协议不依赖 React 或其他 UI 框架，不规定统一工具栏、渲染器、Worker 实现、插件间通信或状态持久化。
 
@@ -62,9 +63,18 @@ interface FileViewerPlugin {
 }
 ```
 
-宿主静态导入 `/manifest`，注册项在 `probe()` 中动态导入 `/probe`，在 `load()` 中动态导入完整插件。没有 probe 时不加载探测代码。加载后校验插件 Manifest，且 `id`、`protocolVersion` 必须与注册项一致。
+路由顺序、`manifest` 与 `probe()` 登记在双宿主共享的 `@anyfile/viewer-registry`（`viewer/registry/src/groups/*`）；Web 宿主在 `src/lib/viewer-registrations.ts` 中按 manifest `id` 绑定 `load()`，Agent 宿主通过构建脚本自动扫描各插件 `package.json` 的 `./extract` 与渲染器入口。注册项在 `probe()` 中动态导入 `/probe`，在 `load()` 中动态导入完整插件；没有 probe 时不加载探测代码。`/probe` 不得访问浏览器专属全局（由 `check:repo` 检查）；需要按浏览器能力让路的插件另导出 `/browser-probe`，登记为 `browserProbe`，只由 Web 宿主使用。加载后校验插件 Manifest，且 `id`、`protocolVersion` 必须与注册项一致。
 
-完整插件只有 `open()` 入口；解析与渲染可以在内部拆分，不另建公共 `process()` / `render()` 协议。
+每个插件遵循四层入口边界：
+
+| 入口 | 运行环境 | 职责与红线 |
+|---|---|---|
+| `./manifest` | Web / Node 共用 | 纯静态元数据声明，零运行时依赖 |
+| `./probe`（及可选 `./browser-probe`） | Web / Node 共用（`browser-probe` 仅 Web） | 有界读头识别支持等级；`./probe` 严禁访问浏览器专属全局或初始化重型引擎 |
+| `./extract`（可选） | Node（`worker_threads`） | 结构化提取、只读 SQL 或纯像素解码；严禁 DOM / Web Worker |
+| `.`（默认入口） | 浏览器 | DOM/Canvas/WebGL 交互查看与 `open()`（可选实现 `captureImage()`），严禁导入 Node API |
+
+浏览器完整插件只有 `open()` 入口；解析与渲染可以在内部拆分，不另建公共 `process()` / `render()` 协议。
 
 ## 4. 路由
 
@@ -74,7 +84,7 @@ interface FileViewerPlugin {
 4. 移除等级 0，按等级降序、显式注册顺序升序稳定排列。
 5. 加载选中的插件。初始选择取排序首项，其他候选可由用户手动切换。
 
-Probe 完成顺序不能影响排序。打开失败由宿主展示错误，不自动尝试下一个插件。没有匹配声明的专用插件不参与探测；无扩展名或错误扩展名的全局内容识别不属于当前协议。
+Probe 完成顺序不能影响排序。打开失败由宿主展示错误，不自动尝试下一个插件。Web 宿主不主动对未匹配扩展名的专用插件执行探测；Agent 宿主在 `resolveViewerRegistrations()` 中开启 `magicFallback: true`，当文件名仅命中兜底查看器（如 hex）时，对其余带 `probe` 的插件执行一轮有界探测，仅采纳实际读取了字节且返回等级 > 0 的结果，排在前面并标记 `matchedBy: "magic"`。
 
 排序不因用户选择而改变。宿主当前会在同一挂载会话内沿用仍在候选中的手动选择；这不是跨会话持久化协议。
 
@@ -129,10 +139,19 @@ interface ViewerOpenProgress {
   readonly total?: number;
 }
 
+interface CaptureImageOptions {
+  readonly target?: string;
+  readonly maxDimension: number;
+  readonly signal?: AbortSignal;
+}
+
 interface ViewerController {
   dispose(): void | Promise<void>;
+  captureImage?(options: CaptureImageOptions): Promise<Blob>;
 }
 ```
+
+- `captureImage` 为可选方法，供 Agent 视觉渲染宿主在 `reportPreview({ outcome: "success" })` 之后输出不含外围工具栏/侧边栏的纯净内容 PNG，并支持按 `target` 切页或切换视图（如 3D 模型的 `top`/`front`/`right`/`iso`）。未实现时由渲染宿主回退至容器节点截图。
 
 - `file` 是标准浏览器 `File`；本地与公开 URL 输入复用同一接口，公开单文件不提供远程工作区。优先使用 `slice()`、`stream()` 或 Object URL；整体 `arrayBuffer()` / `text()` 必须有明确输入上限。
 - 文件输入预算约定：常规格式主文件输入上限默认 128 MiB，已有更高上限保持不变。这是产品输入额度，不是实际内存占用保证；关联资源、解压、像素、几何、解析结构及内部缓冲区预算独立管理。
@@ -156,6 +175,7 @@ type ViewerPreviewResult =
 - 静态/动画信号在内容解码并挂载后报告；`video_frame` 表示已显示首帧，不能代表开始播放；`video_playback` 在实际播放启动后报告。
 - active 整体失败可报告稳定错误码，不传消息、文件名、路径、内容或堆栈。初始化 reject 由宿主统一记录失败。
 - 这是可选的测量能力，未提供回调不影响查看；未实现结果信号的插件只计初始化，不推断成功。宿主负责去重，取消后忽略旧实例信号。
+- **约束**：插件一旦读取 `reportPreview`，成功路径必须在内容就绪后恰好报告一次 `success`；同一实例的成功信号只报告一次，`video_playback` 只能在 `success` 的 `video_frame`/`static` 之后追加，不能替代首个成功信号。未实现内容结果的插件不读取该回调（`OpenViewerContext.reportPreview` 可选），宿主视为“只计初始化”。
 - Hex 初始化完成单列兜底，不计目标预览成功；样例来源由宿主显式指定，不能通过文件名判断。
 - 当前覆盖与统计口径见[产品测量](product-measurement.md)。
 
@@ -208,7 +228,8 @@ interface WorkspaceEntry {
 |---|---|
 | `invalid-file` | 内容损坏或不是所声明的格式 |
 | `missing-related-file` | 缺少必要关联资源 |
-| `unsupported-environment` | 浏览器缺少必要能力 |
+| `unsupported-environment` | 浏览器缺少必要能力（如无 Canvas、无 `DecompressionStream`） |
+| `runtime-unavailable` | 运行时资产（Worker / WASM / 在线脚本）拉取或初始化失败，与浏览器能力无关 |
 | `resource-limit` | 超出可安全处理的资源上限 |
 | `open-failed` | 其他初始化失败；未知错误归入此类 |
 
@@ -220,13 +241,49 @@ interface WorkspaceEntry {
 - 关联内容只读取 `file` 和工作区允许的资源；主动内容处理见[渲染规范](viewer-rendering-guidelines.md)。
 - 公共脚本、WASM、字体等可以按[加载部署约定](viewer-loading-and-deployment.md)从锁定的受控来源加载；这些请求不得依赖用户文件内容。
 - `@anyfile/viewer-protocol` 只维护协议、校验、错误及 i18n 辅助导出，不引入 UI 或 renderer 依赖。
+- 共享 IO/取消辅助也在 `@anyfile/viewer-protocol`：`abortError()` 生成标准 `AbortError`，`readBlob(blob, signal)` 流式拼合并响应取消，供 probe 与插件读取有界输入（头、小文件）复用；调用方负责输入预算。插件不要再各自实现这两者。
 - 当前只维护 v2，不预建多版本兼容层。接口改变时同步修改宿主、所有调用方和测试；不兼容版本必须拒绝加载。
 
-## 10. 验证入口
+## 10. Agent 提取契约（`./extract`）
+
+具备结构化文本、表格、树形数据、只读 SQL 或纯像素解码能力的插件可在 `package.json` 的 `exports["./extract"]` 暴露 `StructuredExtractor`，在 Node `worker_threads` 中由 `@anyfile/agent` 执行：
+
+```ts
+interface BinarySource {
+  readonly name: string;
+  readonly size: number;
+  read(offset: number, length: number, signal?: AbortSignal): Promise<Uint8Array>;
+  readSync(offset: number, target: Uint8Array): number;
+  mountEmscripten?(FS: EmscriptenFS, mountDir: string): { readonly filePath: string; unmount(): void };
+}
+
+interface ExtractContext {
+  readonly source: BinarySource;
+  readonly file: File;
+  readonly vendor: VendorAssets;
+  readonly workspace?: WorkspaceReader;
+  readonly relativePath?: string;
+  readonly signal: AbortSignal;
+}
+
+interface StructuredExtractor {
+  inspect(context: ExtractContext): Promise<InspectPayload>;
+  read(context: ExtractContext, params: ReadParams): Promise<ReadResult>;
+  query?(context: ExtractContext, params: QueryParams): Promise<ReadResult>;
+  renderImage?(context: ExtractContext, params: { target?: string; maxDimension: number }): Promise<RgbaImage>;
+}
+```
+
+- **统一 I/O 与 XML**：纯 JS 解析模块直接消费 `BinarySource.read()`，C/WASM 引擎消费 `BinarySource.readSync()` 或 `mountEmscripten()`；XML 解析统一通过 `@anyfile/runtime-assets` 提供的 `"browser"` / `"node"` 条件导出只读 DOM 接口，不直接访问全局 `DOMParser`。
+- **目标与游标**：`inspect()` 返回元数据与 `targets` 索引；`target` 与 `cursor` 均为插件定义的不透明键。分页与裁剪复用 `@anyfile/viewer-protocol` 中的 `renderMarkdownTablePage`、`paginateLines`、`paginateText`、`readPagedTextDocument`、`parsePageTarget`、`markdownDocumentHeader` 与 `downscaleRgba`。
+- **预算与只读安全**：`inspect` ≤ 8 KiB；`read` / `query` 默认 48 KiB，硬上限 256 KiB；`render` 最大边长默认 `1600px`，硬上限 `4096px`。原始二进制字段折叠为 `<binary N bytes>`；`query` 必须强制只读（SQLite `readOnly: true`、DuckDB `READ_ONLY` 并禁用外部文件与网络）。
+- **错误码**：使用 `AgentError(code, message)`，标准 `AgentErrorCode` 包括 `invalid-argument`、`invalid-file`、`encrypted-file`、`missing-related-file`、`target-not-found`、`unsupported-capability`、`runtime-unavailable`、`resource-limit`、`timeout`、`access-denied`；诊断信息为稳定英文，不泄露文件内容或堆栈。
+
+## 11. 验证入口
 
 - [协议契约测试](../src/lib/viewer-protocol.test.ts)：Manifest、注册唯一性、匹配、probe 等级、稳定排序和取消；`src/lib/viewer-routing/` 按领域覆盖生产路由与 `./probe` 接线；[i18n 测试](../src/i18n/i18n.test.ts)检查已注册名称与文案边界。
 - [工作区测试](../src/lib/workspace-reader.test.ts)：路径限制、目录与多文件读取。
-- [共享测试工具](../viewer/testing/src/index.ts)：容器、进度、延迟及跟踪读取辅助；具体成功、失败、取消和资源释放由各插件测试覆盖。
-- 新增或修改插件需验证成功打开、损坏与超限输入、opening/active 取消、重复销毁及销毁后无副作用。真实渲染和布局验收见[渲染规范](viewer-rendering-guidelines.md)。
+- [共享测试工具](../viewer/testing/src/index.ts)：容器、进度、延迟、跟踪读取辅助以及 `assertExtractorCompliance()`（校验 `./extract` 的 `inspect`/`read`/`query`/`renderImage`、分页终止、字节上限、取消、错误码与零网络请求）。
+- 新增或修改插件需验证成功打开、损坏与超限输入、opening/active 取消、重复销毁及销毁后无副作用；导出 `./extract` 的插件还须提供 `// @vitest-environment node` 合规测试。真实渲染和布局验收见[渲染规范](viewer-rendering-guidelines.md)。
 
 测试工具不是自动合规认证；mock renderer 的测试不能替代真实格式和浏览器验证。
