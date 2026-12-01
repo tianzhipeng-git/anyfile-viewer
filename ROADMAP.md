@@ -19,7 +19,7 @@
 - [x] 中 | 修复中等大小 IFC 文件在 `anyfile inspect` 时触发 Worker 内存溢出（OOM） | 现行全量解码与逐实体参数解析在 512 MiB Worker 堆限制下易崩溃，需改为流式/低内存扫描 <2026-12-01 7a9fd8e>
 - [ ] 低 | 修复 `ofd` 与 `pdf` 在 512 MiB 超大文件合规守卫中的回退与挂起问题，并移除其 `oversizedGuardSkipReason` | `ofd` 中 `@zip.js/zip.js` `BlobReader` 缺失 EOCD 时回退全量 `file.arrayBuffer()`；`pdf` 中 `SourceRangeTransport` 范围读抛错后 `task.destroy()` 挂起
 - [x] 中 | 修复 8 个插件的 Web `probe()` 超额切片读取并接入 `assertProbeBoundedReads` | `dev-source-map` 扫描整文件至 128 MiB（应 `<= 256 KiB`）；`archive` 共享 `readBookZipCatalog` 目录上限 4 MiB 且 `locateEocd` 逐字节 `slice()`（影响 `comic-book`/`epub`/`fictionbook`/`iwork`/`ofd`/`xps`）；`pixelmator-pxd` 目录上限 2 MiB（均应 `<= 1 MiB`） <2026-12-02 ba4c5e1>
-- [ ] 中 | 修复 `svg`、`design-source`、`font` 的无界解压与解压炸弹风险 | `svg` `.svgz` 与 `font` `inflateBytes` 在字节限制前无界 `new Response(stream)` 解压（`font` 还全量 `readBlob` 64 MiB，应改为按范围读表，避免靠砍小上限拒绝 CJK 大字库）；`design-source` Figma `inflateSync` 先解压后校验，需改有界流式解压
+- [x] 中 | 修复 `svg`、`design-source`、`font` 的无界解压与解压炸弹风险 | `svg` `.svgz` 与 `font` `inflateBytes` 在字节限制前无界 `new Response(stream)` 解压（`font` 还全量 `readBlob` 64 MiB，应改为按范围读表，避免靠砍小上限拒绝 CJK 大字库）；`design-source` Figma `inflateSync` 先解压后校验，需改有界流式解压 <2026-12-02 be1a39a>
 - [x] 高 | 收紧小体积 JS 文本/DOM/对象树解析器上限并迁移 `cad-2d` 解码至 Worker | `plist`（64→16 MiB）、`calendar-contacts`/`torrent`（32→16 MiB）、`fictionbook`（128→16 MiB，含 `.fb2.zip`）已收紧至 16 MiB；`cad-2d` DXF 解码迁入 Worker 零拷贝转移；其余大文件高频格式保留原上限并拆为下方独立流式/Worker 重构项 <2026-12-02 d625ff3>
 - [ ] 中 | 重构 `ace-code-text` 大文件打开路径为分块流式/虚拟窗口预览（不砍 256 MiB 上限） | 当前 Ace 需全量 `setValue()` 导致大文本/日志内存放大 5–10×；重构为超大文本按块流式读取与虚拟滚动（或与流式日志查看器共用内核），避免靠收紧文件上限规避 OOM
 - [ ] 高 | 重构 `mesh-3d`（`.obj` / `.off` / `.gltf` / `.dae` / `.ply`）为 Worker 流式分块几何解析 | 当前文本/JSON/XML 网格在主线程整文件解码与构建（`.obj` 256 MiB / 其余 128 MiB）；迁入 Worker 并改分块流式扫描写入 TypedArray，保持大文件可用且不阻塞主线程
@@ -67,3 +67,4 @@
 在每日开发 Agent的执行过程中发现的问题, 更新在这个下方, 每周会经过评估和确认后加入需求池.
 
 - [ ] 中 | 让 Agent 宿主的 DuckDB 侧也支持 Parquet / JSON | Web 侧联网从 R2/同源 `custom_extension_repository` 动态 `LOAD parquet`，但 Agent 必须离线，而 `public/vendor/duckdb/1.32.0/extensions/` 不存在，`tryLoadVendorExtension`（`viewer/plugins/duckdb/src/extract-engine.ts`）静默失败 → `read_parquet` 报扩展缺失，提取返回 `runtime-unavailable`。建议在 `prepare-duckdb-assets.mjs` 构建时下载 `v1.4.3 wasm_eh` 的 `parquet.duckdb_extension.wasm`（约 2.9 MiB，单文件超 2 MiB 入库上限，只能下载式准备并写 `vendor/manifest.json` 的 sha256/bytes 校验）及可选 `json.duckdb_extension.wasm`（约 0.78 MiB），并在 `viewer/plugins/duckdb/policy.json` 的 runtimeSet 纳入 extensions pattern；现有加载通路可复用。
+- [ ] 低 | 修复 `pst` 4K 压缩数据块的无界 `new Response(stream).arrayBuffer()` 解压 | `viewer/plugins/pst/src/ndb.ts` 中 `inflate(bytes, expected)` 先全量 `new Response(stream).arrayBuffer()` 解压再校验 `out.length !== expected`，存在解压炸弹风险；可直接改用 `@anyfile/viewer-protocol` 的 `readStreamBounded(stream, expected)` 并在超限时立即中止。

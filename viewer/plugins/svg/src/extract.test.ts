@@ -5,6 +5,7 @@ import { gzipSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import { DEFAULT_READ_MAX_BYTES, type ExtractContext } from "@anyfile/viewer-protocol";
 import { assertExtractorCompliance, createBufferBinarySource } from "@anyfile/viewer-test";
+import { readSvgBytes } from "./read";
 import extractor from "./extract";
 
 const EXAMPLES = resolve(process.cwd(), "examples");
@@ -63,5 +64,22 @@ describe("svg ./extract", () => {
     const context = contextFor(bytes, "pipeline-labels.svgz");
     expect((await extractor.inspect(context)).metadata.format).toBe("SVGZ");
     expect((await extractor.read(context, { maxBytes: DEFAULT_READ_MAX_BYTES })).content).toContain("Deploy");
+  });
+
+  it("aborts SVGZ decompression bombs before buffering unbounded output", async () => {
+    const bomb = new Uint8Array(gzipSync(new Uint8Array(4 * 1024 * 1024)));
+    expect(bomb.byteLength).toBeLessThan(16 * 1024);
+    const file = new File([bomb], "bomb.svgz");
+    await expect(readSvgBytes(file, new AbortController().signal, 64 * 1024)).rejects.toBeInstanceOf(RangeError);
+
+    const overLimitBomb = new Uint8Array(gzipSync(new Uint8Array(129 * 1024 * 1024)));
+    await expect(extractor.inspect(contextFor(overLimitBomb, "huge-bomb.svgz"))).rejects.toMatchObject({
+      code: "resource-limit",
+    });
+
+    const corruptGzip = new Uint8Array([0x1f, 0x8b, 0x08, 0x00, 0xff, 0xff, 0xff, 0xff]);
+    await expect(extractor.inspect(contextFor(corruptGzip, "corrupt.svgz"))).rejects.toMatchObject({
+      code: "invalid-file",
+    });
   });
 });

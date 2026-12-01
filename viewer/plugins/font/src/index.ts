@@ -62,7 +62,7 @@ async function openFont(context: OpenViewerContext): Promise<ViewerController> {
     if (signal.aborted) throw abortError();
     reportProgress({ stage: "rendering", message: copy.rendering });
 
-    const font = await readFont(new Uint8Array(buffer), file.size);
+    const font = await readFont(new Uint8Array(buffer), file.size, signal);
     if (signal.aborted) throw abortError();
     face = new FontFace(`anyfile-font-${++sequence}`, buffer);
     await face.load();
@@ -83,6 +83,7 @@ async function openFont(context: OpenViewerContext): Promise<ViewerController> {
   } catch (error) {
     dispose();
     if (error instanceof ViewerError || isAbortError(error)) throw error;
+    if (error instanceof RangeError) throw new ViewerError("resource-limit", copy.tooLarge, { cause: error });
     throw new ViewerError("invalid-file", copy.invalid, { cause: error });
   }
 }

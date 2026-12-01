@@ -1,3 +1,4 @@
+import { isViewerAbortError, readStreamBounded } from "@anyfile/viewer-protocol";
 import { parseFontDirectory, type FontDirectory, type FontTable } from "./directory";
 
 export interface FontInfo {
@@ -16,9 +17,11 @@ export interface FontMetadata {
   readonly italic?: boolean;
 }
 
-/** Decompressing a table only pays off for the handful of tables shown in the UI. */
-const METADATA_TABLES = ["name", "head", "maxp", "OS/2"];
-const MAX_TABLE_BYTES = 1024 * 1024;
+export type FontRangeReader = (offset: number, length: number) => Promise<Uint8Array>;
+
+/** The table directory lives in the first kilobytes; 64 KiB covers up to MAX_TABLES for SFNT/WOFF/WOFF2. */
+export const FONT_HEADER_BYTES = 64 * 1024;
+export const MAX_TABLE_BYTES = 1024 * 1024;
 const MAX_NAME_CHARS = 200;
 
 const utf16 = new TextDecoder("utf-16be");
@@ -26,21 +29,28 @@ const macRoman = new TextDecoder("macintosh");
 
 const clean = (value: string) => value.replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, MAX_NAME_CHARS);
 
-async function inflate(bytes: Uint8Array) {
-  const stream = new Blob([new Uint8Array(bytes)]).stream().pipeThrough(new DecompressionStream("deflate"));
-  return new Uint8Array(await new Response(stream).arrayBuffer());
-}
-
-async function tableBytes(bytes: Uint8Array, directory: FontDirectory, tag: string) {
-  const table = directory.tables.find(item => item.tag === tag);
+export async function readFontTable(
+  readRange: FontRangeReader,
+  directory: FontDirectory,
+  tag: string,
+  signal?: AbortSignal,
+): Promise<Uint8Array | null> {
+  const table = directory.tables.find((item) => item.tag === tag);
   // WOFF2 tables are Brotli-compressed with per-table transforms; the table directory is all we report.
   if (!table || directory.container === "woff2" || table.origLength > MAX_TABLE_BYTES) return null;
-  const stored = bytes.subarray(table.offset, table.offset + table.length);
+  if (table.length === 0) return new Uint8Array(0);
+  const stored = await readRange(table.offset, table.length);
+  if (stored.byteLength !== table.length) return null;
   if (table.length === table.origLength) return stored;
+  if (typeof DecompressionStream === "undefined") return null;
   try {
-    const data = await inflate(stored);
+    const stream = new Blob([new Uint8Array(stored)]).stream().pipeThrough(new DecompressionStream("deflate"));
+    const data = await readStreamBounded(stream, table.origLength, signal);
     return data.byteLength === table.origLength ? data : null;
-  } catch { return null; }
+  } catch (error) {
+    if (error instanceof RangeError || isViewerAbortError(error)) throw error;
+    return null;
+  }
 }
 
 function readNames(bytes: Uint8Array) {
@@ -88,17 +98,18 @@ function readOs2(bytes: Uint8Array) {
   return { weight: weight >= 1 && weight <= 1000 ? weight : undefined, italic: (view.getUint16(62) & 1) === 1 };
 }
 
-/**
- * Read the display metadata of a font that already passed `parseFontDirectory`.
- * Missing or unreadable tables degrade to partial metadata instead of failing the open.
- */
-export async function readFont(bytes: Uint8Array, fileSize: number): Promise<FontInfo> {
-  const directory = parseFontDirectory(bytes, fileSize);
-  if (!directory) throw new Error("Invalid font directory");
-  const [name, head, maxp, os2] = await Promise.all(METADATA_TABLES.map(tag => tableBytes(bytes, directory, tag)));
-  const names = name ? readNames(name) : new Map<number, string>();
-  const headInfo = head ? readHead(head) : undefined;
-  const os2Info = os2 ? readOs2(os2) : undefined;
+export function parseFontMetadataFromTables(
+  directory: FontDirectory,
+  tables: {
+    readonly name: Uint8Array | null;
+    readonly head: Uint8Array | null;
+    readonly maxp: Uint8Array | null;
+    readonly os2: Uint8Array | null;
+  },
+): FontInfo {
+  const names = tables.name ? readNames(tables.name) : new Map<number, string>();
+  const headInfo = tables.head ? readHead(tables.head) : undefined;
+  const os2Info = tables.os2 ? readOs2(tables.os2) : undefined;
   return {
     tables: directory.tables,
     metadata: {
@@ -107,11 +118,28 @@ export async function readFont(bytes: Uint8Array, fileSize: number): Promise<Fon
       fullName: names.get(4),
       version: names.get(5),
       unitsPerEm: headInfo?.unitsPerEm,
-      glyphs: maxp ? readMaxp(maxp) : undefined,
+      glyphs: tables.maxp ? readMaxp(tables.maxp) : undefined,
       weight: os2Info?.weight,
       italic: os2Info?.italic ?? headInfo?.italic,
     },
   };
+}
+
+/**
+ * Read the display metadata of a font that already passed `parseFontDirectory`.
+ * Missing or unreadable tables degrade to partial metadata instead of failing the open.
+ */
+export async function readFont(bytes: Uint8Array, fileSize: number, signal?: AbortSignal): Promise<FontInfo> {
+  const directory = parseFontDirectory(bytes, fileSize);
+  if (!directory) throw new Error("Invalid font directory");
+  const readRange: FontRangeReader = async (offset, length) => bytes.subarray(offset, offset + length);
+  const [name, head, maxp, os2] = await Promise.all([
+    readFontTable(readRange, directory, "name", signal),
+    readFontTable(readRange, directory, "head", signal),
+    readFontTable(readRange, directory, "maxp", signal),
+    readFontTable(readRange, directory, "OS/2", signal),
+  ]);
+  return parseFontMetadataFromTables(directory, { name, head, maxp, os2 });
 }
 
 export { parseFontDirectory };
