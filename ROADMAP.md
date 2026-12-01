@@ -15,7 +15,7 @@
 - [x] 低 | 修复 `anyfile mcp --allow-dir` 沙箱白名单失效问题 | 显式传入 `--allow-dir` 时不再隐式包含 `process.cwd()`，仅在未传 `--allow-dir` 时回退到 cwd <2026-12-01 bb0802c>
 - [x] 低 | 修复 `.txt` 文件被 `excel-workbook` 误匹配 | 从 `excel-workbook` 扩展名表移除 `.txt`，纯文本交由 `ace-code-text` 统一处理；并补回归测试防止再次误匹配 <2026-12-01 69c2139>
 - [x] 中 | 为 Word（`.docx`）与 PowerPoint（`.pptx`）补齐 Agent `./extract` 结构化读取 | Agent 最高频办公文档当前 `capabilities` 为空，无法直接 `read` 正文、大纲、表格、批注或幻灯片与演讲者备注，只能低效走浏览器截图 <2026-12-01 e2a6f91>
-- [ ] 低 | 为 `legacy-office`（`.doc` / `.ppt` / `.rtf`）补齐 Agent `./extract` 结构化读取 | 已有纯 JS 解析器，补齐 `./extract` 后 Agent 可直接读取旧版 Office 文档文本与表格，投入产出比高
+- [x] 低 | 为 `legacy-office`（`.doc` / `.ppt` / `.rtf`）补齐 Agent `./extract` 结构化读取 | 已有纯 JS 解析器，补齐 `./extract` 后 Agent 可直接读取旧版 Office 文档文本与表格，投入产出比高 <2026-12-02 51ac06b>
 - [x] 中 | 修复中等大小 IFC 文件在 `anyfile inspect` 时触发 Worker 内存溢出（OOM） | 现行全量解码与逐实体参数解析在 512 MiB Worker 堆限制下易崩溃，需改为流式/低内存扫描 <2026-12-01 7a9fd8e>
 - [ ] 低 | 修复 `ofd` 与 `pdf` 在 512 MiB 超大文件合规守卫中的回退与挂起问题，并移除其 `oversizedGuardSkipReason` | `ofd` 中 `@zip.js/zip.js` `BlobReader` 缺失 EOCD 时回退全量 `file.arrayBuffer()`；`pdf` 中 `SourceRangeTransport` 范围读抛错后 `task.destroy()` 挂起
 - [x] 中 | 修复 8 个插件的 Web `probe()` 超额切片读取并接入 `assertProbeBoundedReads` | `dev-source-map` 扫描整文件至 128 MiB（应 `<= 256 KiB`）；`archive` 共享 `readBookZipCatalog` 目录上限 4 MiB 且 `locateEocd` 逐字节 `slice()`（影响 `comic-book`/`epub`/`fictionbook`/`iwork`/`ofd`/`xps`）；`pixelmator-pxd` 目录上限 2 MiB（均应 `<= 1 MiB`） <2026-12-02 ba4c5e1>
