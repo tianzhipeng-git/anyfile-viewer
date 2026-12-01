@@ -1,6 +1,7 @@
-import { inflateSync, unzipSync, unzlibSync } from "fflate";
-import { decompress as zstdDecompress } from "fzstd";
+import { Inflate, Unzlib } from "fflate";
+import { Decompress as ZstdDecompress } from "fzstd";
 import { ViewerError } from "@anyfile/viewer-protocol";
+import { decompressStreamBounded, unzipBounded } from "./bounded-decompress";
 import { decodeBinarySchema, decodeKiwiMessage } from "./kiwi";
 import type {
   DesignBounds,
@@ -78,28 +79,17 @@ function ascii(bytes: Uint8Array, offset: number, length: number): string {
   return out;
 }
 
-function decompressFigChunk(chunk: Uint8Array): Uint8Array {
+export function decompressFigChunk(chunk: Uint8Array, maxBytes = MAX_UNCOMPRESSED_BYTES): Uint8Array {
+  const limitMessage = "Decompressed Figma chunk exceeds limit";
   if (chunk.length >= 4 && uint32LE(chunk, 0) === ZSTD_MAGIC) {
-    const out = zstdDecompress(chunk);
-    if (out.byteLength > MAX_UNCOMPRESSED_BYTES) {
-      throw new ViewerError("resource-limit", "Decompressed Figma chunk exceeds limit");
-    }
-    return out;
+    return decompressStreamBounded((ondata) => new ZstdDecompress(ondata), chunk, maxBytes, limitMessage);
   }
   // Try raw deflate first (standard for fig-kiwi), then zlib fallback
   try {
-    const out = inflateSync(chunk);
-    if (out.byteLength > MAX_UNCOMPRESSED_BYTES) {
-      throw new ViewerError("resource-limit", "Decompressed Figma chunk exceeds limit");
-    }
-    return out;
+    return decompressStreamBounded((ondata) => new Inflate(ondata), chunk, maxBytes, limitMessage);
   } catch (error) {
     if (error instanceof ViewerError) throw error;
-    const out = unzlibSync(chunk);
-    if (out.byteLength > MAX_UNCOMPRESSED_BYTES) {
-      throw new ViewerError("resource-limit", "Decompressed Figma chunk exceeds limit");
-    }
-    return out;
+    return decompressStreamBounded((ondata) => new Unzlib(ondata), chunk, maxBytes, limitMessage);
   }
 }
 
@@ -261,26 +251,15 @@ function extractRawCanvas(bytes: Uint8Array): {
     throw new ViewerError("invalid-file", "Not a valid Figma archive or fig-kiwi stream");
   }
 
-  let totalUncompressed = 0;
-  let totalImageBytes = 0;
-  const entries = unzipSync(bytes, {
-    filter(file) {
-      totalUncompressed += file.originalSize;
-      if (totalUncompressed > MAX_UNCOMPRESSED_BYTES) {
-        throw new ViewerError("resource-limit", "Figma archive exceeds uncompressed limit");
-      }
-      const name = file.name.replace(/^\/+/, "");
-      if (name === "canvas.fig" || name === "meta.json" || name === "thumbnail.png") {
-        return true;
-      }
-      if (name.startsWith("images/") && file.originalSize > 0) {
-        if (images.size >= MAX_IMAGES || totalImageBytes + file.originalSize > MAX_TOTAL_IMAGE_BYTES) {
-          return false;
-        }
-        totalImageBytes += file.originalSize;
-        return true;
-      }
-      return false;
+  const entries = unzipBounded(bytes, {
+    maxUncompressedBytes: MAX_UNCOMPRESSED_BYTES,
+    maxImages: MAX_IMAGES,
+    maxTotalImageBytes: MAX_TOTAL_IMAGE_BYTES,
+    limitMessage: "Figma archive exceeds uncompressed limit",
+    classify(name) {
+      if (name === "canvas.fig" || name === "meta.json" || name === "thumbnail.png") return "required";
+      if (name.startsWith("images/")) return "image";
+      return "skip";
     },
   });
 
@@ -288,8 +267,7 @@ function extractRawCanvas(bytes: Uint8Array): {
   let meta: Record<string, unknown> | undefined;
   let thumbnail: Uint8Array | undefined;
 
-  for (const [rawName, data] of Object.entries(entries)) {
-    const name = rawName.replace(/^\/+/, "");
+  for (const [name, data] of entries) {
     if (name === "canvas.fig") {
       canvasBytes = data;
     } else if (name === "meta.json") {
