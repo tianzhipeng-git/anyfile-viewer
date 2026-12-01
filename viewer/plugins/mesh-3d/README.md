@@ -30,7 +30,7 @@
 
 ## 已知限制
 
-- 输入预算：文本/JSON/XML 主文件（OBJ、OFF、glTF、DAE，及 ASCII STL/PLY/FBX）最大 16 MiB；主线程二进制网格（GLB、二进制 PLY）最大 32 MiB；Worker 隔离二进制场景（二进制 STL/FBX、SKP）最大 128 MiB；共享场景上限 600 万顶点、256 MiB 缓冲、4096 次绘制；glTF/SKP/FBX/DAE 总解码纹理 64 Mi 像素。
+- 输入预算：OBJ 最大 256 MiB，其他格式主文件最大 128 MiB；共享场景上限 600 万顶点、256 MiB 缓冲、4096 次绘制；glTF/SKP/FBX/DAE 总解码纹理 64 Mi 像素。
 - SKP 单条目展开上限 512 MiB、总展开 768 MiB、解析超时 60 s；FBX/DAE 限制 1,200 万标量、10 万节点与 120 s 超时。
 - 没有工作区时无法补全缺失的关联文件；未配置 Draco/Meshopt/KTX2 压缩、独立 SKP 边线/动态组件、高级着色器与物理/运动学，OFF 多边形假定为凸多边形；不提供编辑、修复或转换。
 

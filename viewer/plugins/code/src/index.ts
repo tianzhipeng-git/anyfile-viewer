@@ -11,7 +11,7 @@ import {
 import { codeManifest } from "./manifest";
 import { modeForFileName, type AceMode } from "./modes";
 
-const MAX_FILE_BYTES = 16 * 1024 * 1024;
+const MAX_FILE_BYTES = 256 * 1024 * 1024;
 const aceModeModules: Partial<Record<AceMode, () => Promise<unknown>>> = {};
 
 function modeModule(mode: AceMode) {
@@ -68,10 +68,10 @@ function installStyles() {
 async function openCode(context: OpenViewerContext): Promise<ViewerController> {
   const { container, file, locale, reportProgress, signal } = context;
   const copy = selectMessages(locale, { "zh-CN": {
-    tooLarge: "文件超过 16 MiB，浏览器无法安全预览。", reading: "正在读取文本…",
+    tooLarge: "文件超过 256 MiB，浏览器无法安全预览。", reading: "正在读取文本…",
     loading: (mode: string) => `正在加载 ${mode}…`, ready: "代码文件已打开", failed: "无法打开代码或文本文件。",
   }, en: {
-    tooLarge: "Files larger than 16 MiB cannot be previewed safely in the browser.", reading: "Reading text…",
+    tooLarge: "Files larger than 256 MiB cannot be previewed safely in the browser.", reading: "Reading text…",
     loading: (mode: string) => `Loading ${mode}…`, ready: "Code file opened", failed: "Unable to open this code or text file.",
   } });
   if (signal.aborted) throw abortError();

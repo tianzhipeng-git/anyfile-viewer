@@ -2,7 +2,7 @@ import { ViewerError, selectMessages, type Locale, type ViewerOpenProgress, abor
 
 import type { HarDocument, HarEntry, HarNameValue, HarPostData } from "./types";
 
-export const MAX_HAR_BYTES = 16 * 1024 * 1024;
+export const MAX_HAR_BYTES = 128 * 1024 * 1024;
 
 function record(value: unknown): Record<string, unknown> | undefined {
   return typeof value === "object" && value !== null && !Array.isArray(value)
@@ -107,8 +107,8 @@ export async function readHar(
   locale: Locale = "en",
 ): Promise<HarDocument> {
   const limitMessage = selectMessages(locale, {
-    en: { limit: "The HAR file exceeds the 16 MiB safe parsing limit." },
-    "zh-CN": { limit: "HAR 文件超过 16 MiB，无法安全解析。" },
+    en: { limit: "The HAR file exceeds the 128 MiB safe parsing limit." },
+    "zh-CN": { limit: "HAR 文件超过 128 MiB，无法安全解析。" },
   }).limit;
   if (file.size > MAX_HAR_BYTES) {
     throw new ViewerError("resource-limit", limitMessage, { cause: file.size });

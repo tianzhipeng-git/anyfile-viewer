@@ -20,8 +20,8 @@ function context(name: string, size: number, source = "v 0 0 0\nv 1 0 0\nv 0 1 0
   } satisfies OpenViewerContext;
 }
 
-// Declared sizes test the input gate without allocating tens of MiB.
-it.each([1024, 16 * 1024 * 1024])("opens OBJ with declared input size %i", async size => {
+// Declared sizes test the input gate without allocating hundreds of MiB.
+it.each([64 * 1024 * 1024 + 1, 256 * 1024 * 1024])("opens OBJ with declared input size %i", async size => {
   const ctx = context("model.OBJ", size);
   const viewer = await mesh3dViewer.open(ctx);
   expect(ctx.file.arrayBuffer).toHaveBeenCalledOnce();
@@ -30,12 +30,12 @@ it.each([1024, 16 * 1024 * 1024])("opens OBJ with declared input size %i", async
 });
 
 it.each([
-  ["model.obj", 16],
-  ["model.off", 16],
-  ["model.gltf", 16],
-  ["model.dae", 16],
-  ["model.glb", 32],
-  ["model.ply", 32],
+  ["model.obj", 256],
+  ["model.off", 128],
+  ["model.gltf", 128],
+  ["model.dae", 128],
+  ["model.glb", 128],
+  ["model.ply", 128],
   ["model.stl", 128],
 ])("rejects oversized %s before reading", async (name, limit) => {
   const ctx = context(name as string, (limit as number) * 1024 * 1024 + 1);
@@ -45,8 +45,8 @@ it.each([
 });
 
 it("localizes oversized input error in zh-CN", async () => {
-  const ctx = { ...context("model.obj", 16 * 1024 * 1024 + 1), locale: "zh-CN" as const };
-  await expect(mesh3dViewer.open(ctx)).rejects.toMatchObject({ code: "resource-limit", message: "模型文件超过 16 MiB 输入上限。" });
+  const ctx = { ...context("model.obj", 256 * 1024 * 1024 + 1), locale: "zh-CN" as const };
+  await expect(mesh3dViewer.open(ctx)).rejects.toMatchObject({ code: "resource-limit", message: "模型文件超过 256 MiB 输入上限。" });
   expect(ctx.file.arrayBuffer).not.toHaveBeenCalled();
 });
 

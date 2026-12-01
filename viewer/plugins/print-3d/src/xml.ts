@@ -1,6 +1,6 @@
 import { parseXmlDocument } from "@anyfile/runtime-assets/xml";
 
-export const MAX_XML_LENGTH = 16 * 1024 * 1024;
+export const MAX_XML_LENGTH = 128 * 1024 * 1024;
 
 export function parseXml(source: string) {
   if (source.length > MAX_XML_LENGTH) throw new RangeError();

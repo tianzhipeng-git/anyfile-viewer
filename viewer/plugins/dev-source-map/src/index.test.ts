@@ -62,20 +62,20 @@ describe("dev source map viewer", () => {
       { offset: { line: 1, column: 0 }, map: { version: 3, sources: [], names: [], mappings: "" } },
       { offset: { line: 0, column: 0 }, map: { version: 3, sources: [], names: [], mappings: "" } },
     ] }).context)).rejects.toMatchObject({ code: "invalid-file" });
-    expect(MAX_SOURCE_MAP_BYTES).toBe(16 * 1024 * 1024);
+    expect(MAX_SOURCE_MAP_BYTES).toBe(128 * 1024 * 1024);
     const slice = vi.fn();
     const tooLarge = { name: "huge.map", size: MAX_SOURCE_MAP_BYTES + 1, slice } as unknown as File;
     const zh = createViewerTestContext(tooLarge);
     contexts.push(zh);
     await expect(devSourceMapViewer.open({ ...zh.context, locale: "zh-CN" })).rejects.toMatchObject({
       code: "resource-limit",
-      message: expect.stringContaining("16 MiB"),
+      message: expect.stringContaining("128 MiB"),
     });
     const en = createViewerTestContext(tooLarge);
     contexts.push(en);
     await expect(devSourceMapViewer.open({ ...en.context, locale: "en" })).rejects.toMatchObject({
       code: "resource-limit",
-      message: expect.stringContaining("16 MiB"),
+      message: expect.stringContaining("128 MiB"),
     });
     expect(slice).not.toHaveBeenCalled();
   });

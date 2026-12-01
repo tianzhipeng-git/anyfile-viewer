@@ -8,7 +8,6 @@ export function parseStl(bytes: ArrayBuffer) {
     positions = new Float64Array(count * 9);
     for (let face = 0; face < count; face++) for (let i = 0; i < 9; i++) positions[face * 9 + i] = view.getFloat32(84 + face * 50 + 12 + i * 4, true);
   } else {
-    if (bytes.byteLength > 16 * 1024 * 1024) throw new RangeError("ASCII STL input limit");
     const source = new TextDecoder().decode(bytes);
     if (!/^\s*solid\b/.test(source) || !/endsolid[^\r\n]*\s*$/.test(source)) throw new Error("Invalid STL");
     const values: number[] = [];

@@ -20,7 +20,13 @@
 - [ ] 低 | 修复 `ofd` 与 `pdf` 在 512 MiB 超大文件合规守卫中的回退与挂起问题，并移除其 `oversizedGuardSkipReason` | `ofd` 中 `@zip.js/zip.js` `BlobReader` 缺失 EOCD 时回退全量 `file.arrayBuffer()`；`pdf` 中 `SourceRangeTransport` 范围读抛错后 `task.destroy()` 挂起
 - [ ] 中 | 修复 8 个插件的 Web `probe()` 超额切片读取并接入 `assertProbeBoundedReads` | `dev-source-map` 扫描整文件至 128 MiB（应 `<= 256 KiB`）；`archive` 共享 `readBookZipCatalog` 目录上限 4 MiB 且 `locateEocd` 逐字节 `slice()`（影响 `comic-book`/`epub`/`fictionbook`/`iwork`/`ofd`/`xps`）；`pixelmator-pxd` 目录上限 2 MiB（均应 `<= 1 MiB`）
 - [ ] 中 | 修复 `svg`、`design-source`、`font` 的无界解压与解压炸弹风险 | `svg` `.svgz` 与 `font` `inflateBytes` 在字节限制前无界 `new Response(stream)` 解压（`font` 还全量 `readBlob` 64 MiB，应按范围读表或收紧至 `<= 16 MiB`）；`design-source` Figma `inflateSync` 先解压后校验且上限 128 MiB，需改有界流式解压
-- [x] 高 | 收紧或流式化高风险 JS 文本/DOM/JSON 解析器（Web 与 Agent） | 覆盖 `ace-code-text`（256 MiB）、`mesh-3d`（`.obj` 256 / `.off`/`.gltf` 128 MiB）、`cad-2d`（主线程 128 MiB 解码+结构化克隆）、`har`/`dev-source-map`/`fictionbook`/`print-3d`（128 MiB）、`plist`（64 MiB）、`calendar-contacts`/`torrent`（32 MiB），统一收紧至 `<= 16–32 MiB` 或迁入 Worker 流式解析 <2026-12-02 d625ff3>
+- [x] 高 | 收紧小体积 JS 文本/DOM/对象树解析器上限并迁移 `cad-2d` 解码至 Worker | `plist`（64→16 MiB）、`calendar-contacts`/`torrent`（32→16 MiB）、`fictionbook`（128→16 MiB，含 `.fb2.zip`）已收紧至 16 MiB；`cad-2d` DXF 解码迁入 Worker 零拷贝转移；其余大文件高频格式保留原上限并拆为下方独立流式/Worker 重构项 <2026-12-02 d625ff3>
+- [ ] 中 | 重构 `ace-code-text` 大文件打开路径为分块流式/虚拟窗口预览（不砍 256 MiB 上限） | 当前 Ace 需全量 `setValue()` 导致大文本/日志内存放大 5–10×；重构为超大文本按块流式读取与虚拟滚动（或与流式日志查看器共用内核），避免靠收紧文件上限规避 OOM
+- [ ] 高 | 重构 `mesh-3d`（`.obj` / `.off` / `.gltf` / `.dae` / `.ply`）为 Worker 流式分块几何解析 | 当前文本/JSON/XML 网格在主线程整文件解码与构建（`.obj` 256 MiB / 其余 128 MiB）；迁入 Worker 并改分块流式扫描写入 TypedArray，保持大文件可用且不阻塞主线程
+- [ ] 中 | 重构 `cad-2d`（`.dxf`）Worker 内解析为分块流式实体扫描 | DXF 字节解码已迁入 Worker，但仍整文件解码为大字符串后交 `dxf-parser` 全量建树（128 MiB）；改为 Worker 内按块流式扫描 DXF 组码与图元，降低峰值内存
+- [ ] 中 | 重构 `print-3d`（`.amf` / `.3mf`）XML 解析为 Worker 流式解析 | 当前 `.amf` 与 `.3mf` 内 XML 条目在主线程全量 `DOMParser` 建树（128 MiB）；迁入 Worker 并改为流式 SAX/分块解析顶点与三角形，降低内存放大
+- [ ] 中 | 重构 `har`（Web 与 Agent）为流式/分块条目索引与按需正文读取 | 当前整文件读取后全量 `JSON.parse`（128 MiB），大抓包在 Web 与 Agent 512 MiB Worker 易 OOM；改为流式扫描 `log.entries` 建轻量偏移索引，按需分片读取单条请求/响应正文
+- [ ] 中 | 重构 `dev-source-map`（Web 与 Agent）为流式/分块索引与按需 `sourcesContent`/VLQ 解码 | 当前整文件 `JSON.parse` 并一次性解码全部 VLQ 映射（128 MiB）；改为流式提取 `sources`/`names` 与按需解码目标行段/源文件内容，避免 512 MiB Worker OOM
 - [ ] 高 | 优化高风险二进制/图像/漫画 `./extract` 的 128–256 MiB 全量读取 | 覆盖 `photoshop`（256 MiB + 重复 `buffer.slice`）、`camera-raw`/`hdr-image`/`general-raster`（TGA/Netpbm 256 MiB）、`modern-raster`（HEIC 128 / JXL 256 MiB）、`comic-book`（CBR/CB7 128 MiB 且 `inspect` 解压全图）；改为范围读元数据并收紧全量解码上限至 `<= 32 MiB`
 - [ ] 高 | 收紧或范围读取 Office 与 WASM 数据类插件（Web 与 Agent） | 覆盖 `excel`（128 MiB 全量 `xlsx.read`）、`duckdb`（128 MiB 内存注册+建表）、`djvu`/`mpp`/`visio`（128 MiB WASM 全量缓冲）及 Web 侧 `word`/`powerpoint`/`legacy-office`（128 MiB 主线程全量读），收紧至 `<= 16–32 MiB` 或改范围读/Worker
 - [ ] 中 | 收紧中低风险容器类插件子项上限与前置校验 | `ml-weights`（Safetensors 100 / GGUF 200 MiB 头 -> `<= 16/32 MiB`）、`iwork`（128 MiB 单项/256 MiB 展开且无流式解压上限）、`ofd`/`xps`（64 MiB XML part -> `<= 16 MiB`）、`scientific-data`（MAT v4/v5 64 MiB -> `<= 32 MiB` 或范围读头）、`mind-map`（`.mm` 前置 16 MiB 校验）、`sqlite`（无 `filePath` 回退 64 -> `32 MiB`）
@@ -43,7 +49,7 @@
 - [ ] 低 | 精简 Agent 侧 DuckDB 运行时资产清单 | Node 侧仅使用 `duckdb-eh.wasm`，移除冗余 WASM 与浏览器 worker 清单可节省约 40 MiB 缓存下载体积
 - [ ] 高 | 实现归档与邮件内嵌文件的按需预览与 Agent 递归直读 | Web 端支持点击未加密归档内文档/图片/表格复用对应查看器；Agent/MCP 端无需 shell 解压即可直接 `inspect`/`read` 归档与邮件附件内嵌文件
 - [ ] 高 | 新增通用 3D 场景与高斯泼溅查看器（`.usdz` / `.usd` / `.usdc` / `.splat` / `.spz`） | Windows/Android 原生打不开 Apple AR `.usdz`（当前仅 `archive` 列 ZIP 目录），3D Gaussian Splatting 正成空间计算与 3D 扫描主流；需支持 3D 场景交互渲染与高斯泼溅实时浏览
-- [ ] 高 | 新增 GB 级超大日志与结构化文本流式查看器 | 排查故障时打开数 GB `.log`/`.jsonl`/`.csv` 极易卡死浏览器与普通编辑器，且日志含敏感业务数据不能上传；需秒开、虚拟滚动、流式正则搜索过滤与日志级别高亮
+- [ ] 高 | 新增 GB 级超大日志与结构化文本流式查看器 | 排查故障时打开数 GB `.log`/`.jsonl`/`.csv` 极易卡死浏览器与普通编辑器，且日志含敏感业务数据不能上传；需秒开、虚拟滚动、流式正则搜索过滤与日志级别高亮; 但是有个问题：插件探测能否自动把超大文件路由到这个插件;
 - [ ] 高 | 新增 CorelDRAW 矢量文件查看器（`.cdr`） | 印刷/设计行业搜 `open cdr without coreldraw` 痛点极强（软件昂贵且偏 Windows，设计稿涉密）；需渲染矢量页
 - [ ] 高 | 新增 GPU 纹理查看器（`.dds` / `.ktx` / `.ktx2`） | `docs/domains/images.md` 未实施项；游戏与 3D 资产开发高频痛点，需支持 mipmap、cubemap 与通道检查
 - [ ] 高 | 新增医学/科学体数据查看器（`.nii` / `.nii.gz` / `.nrrd`） | `docs/domains/images.md` 未实施项；科研/医疗影像高度敏感不愿上传，需三视图切片与窗宽窗位，替代 3D Slicer 等大型桌面软件

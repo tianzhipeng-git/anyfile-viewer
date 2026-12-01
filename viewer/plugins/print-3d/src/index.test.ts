@@ -22,8 +22,8 @@ function context(name: string, size: number, locale: OpenViewerContext["locale"]
   } satisfies OpenViewerContext;
 }
 
-it("opens AMF at the 16 MiB limit", async () => {
-  const ctx = context("part.amf", 16 * 1024 * 1024);
+it("opens AMF at the 128 MiB limit", async () => {
+  const ctx = context("part.amf", 128 * 1024 * 1024);
   const viewer = await print3dViewer.open(ctx);
   expect(ctx.file.arrayBuffer).toHaveBeenCalledOnce();
   await viewer.dispose();
@@ -31,8 +31,8 @@ it("opens AMF at the 16 MiB limit", async () => {
 });
 
 it.each([
-  ["part.amf", 16],
-  ["part.3mf", 32],
+  ["part.amf", 128],
+  ["part.3mf", 128],
 ])("rejects oversized %s before reading", async (name, limit) => {
   const ctx = context(name, limit * 1024 * 1024 + 1, "en");
   await expect(print3dViewer.open(ctx)).rejects.toMatchObject({
@@ -45,8 +45,8 @@ it.each([
 });
 
 it.each([
-  ["part.amf", 16],
-  ["part.3mf", 32],
+  ["part.amf", 128],
+  ["part.3mf", 128],
 ])("localizes oversized %s error in zh-CN", async (name, limit) => {
   const ctx = context(name, limit * 1024 * 1024 + 1, "zh-CN");
   await expect(print3dViewer.open(ctx)).rejects.toMatchObject({

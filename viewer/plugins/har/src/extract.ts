@@ -28,14 +28,14 @@ const ENTRY_COLUMNS = ["#", "Started", "Method", "Status", "URL", "MIME", "Size"
 async function load(context: ExtractContext): Promise<HarDocument> {
   if (context.signal.aborted) throw abortError();
   if (context.source.size > MAX_HAR_BYTES || context.file.size > MAX_HAR_BYTES) {
-    throw new AgentError("resource-limit", "The HAR file exceeds the 16 MiB limit.", { pluginId: PLUGIN_ID });
+    throw new AgentError("resource-limit", "The HAR file exceeds the 128 MiB limit.", { pluginId: PLUGIN_ID });
   }
   try {
     return await readHar(context.file, context.signal, () => undefined);
   } catch (error) {
     if (isViewerAbortError(error)) throw error;
     if (error instanceof ViewerError && error.code === "resource-limit") {
-      throw new AgentError("resource-limit", "The HAR file exceeds the 16 MiB limit.", { pluginId: PLUGIN_ID, cause: error });
+      throw new AgentError("resource-limit", "The HAR file exceeds the 128 MiB limit.", { pluginId: PLUGIN_ID, cause: error });
     }
     throw new AgentError("invalid-file", "The file is damaged or is not a valid HAR file.", { pluginId: PLUGIN_ID, cause: error });
   }

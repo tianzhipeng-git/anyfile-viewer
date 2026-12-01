@@ -94,7 +94,7 @@ describe("HAR viewer", () => {
   });
 
   it("rejects invalid and oversized HAR files", async () => {
-    expect(MAX_HAR_BYTES).toBe(16 * 1024 * 1024);
+    expect(MAX_HAR_BYTES).toBe(128 * 1024 * 1024);
     await expect(harViewer.open(contextFor("{\"log\":{}}").context)).rejects.toMatchObject({ code: "invalid-file" });
     const slice = vi.fn();
     const oversized = { name: "large.har", size: MAX_HAR_BYTES + 1, slice } as unknown as File;
@@ -102,13 +102,13 @@ describe("HAR viewer", () => {
     contexts.push(zh);
     await expect(harViewer.open({ ...zh.context, locale: "zh-CN" })).rejects.toMatchObject({
       code: "resource-limit",
-      message: expect.stringContaining("16 MiB"),
+      message: expect.stringContaining("128 MiB"),
     });
     const en = createViewerTestContext(oversized);
     contexts.push(en);
     await expect(harViewer.open({ ...en.context, locale: "en" })).rejects.toMatchObject({
       code: "resource-limit",
-      message: expect.stringContaining("16 MiB"),
+      message: expect.stringContaining("128 MiB"),
     });
     expect(slice).not.toHaveBeenCalled();
   });

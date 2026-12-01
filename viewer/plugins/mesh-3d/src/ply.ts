@@ -3,7 +3,6 @@ import { DoubleSide, Group, Mesh, MeshStandardMaterial, Points, PointsMaterial }
 export function loadPly(bytes: ArrayBuffer) {
   const header = new TextDecoder().decode(bytes.slice(0, 64 * 1024));
   const end = header.indexOf("end_header"); if (end < 0) throw new Error("Missing PLY header");
-  if (/format\s+ascii\b/i.test(header.slice(0, end)) && bytes.byteLength > 16 * 1024 * 1024) throw new RangeError("ASCII PLY input limit");
   let vertices = 0, faces = 0;
   for (const match of header.slice(0, end).matchAll(/element\s+(\w+)\s+(\d+)/g)) {
     const count = Number(match[2]); if (count > 2_000_000) throw new RangeError();
