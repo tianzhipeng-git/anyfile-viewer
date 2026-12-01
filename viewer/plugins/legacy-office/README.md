@@ -22,6 +22,15 @@
 4. **安全渲染**（[src/renderer.ts](src/renderer.ts)、[src/styles.ts](src/styles.ts)）
    - 全部使用 `textContent` 与 DOM API 构建节点，禁用 `innerHTML`；超链接仅放行 `http:`、`https:`、`mailto:`、`tel:` 并附加 `rel="noreferrer noopener"`；图片通过 `Blob` Object URL 挂载并在 `dispose()` 时全部撤销。
 
+## Agent 结构化读取（`./extract`）
+
+复用同一套纯 JS 解析器，为 Agent 宿主提供只读结构化提取（[src/extract.ts](src/extract.ts)，解析分发在 [src/parse.ts](src/parse.ts)）：
+
+- **有界读取**：先按 `file.size` 校验 128 MiB 上限，再一次性读入内存交解析器（解析器要求整块缓冲，与 Web 打开路径一致）。
+- **DOC / RTF 文档**：目标 `document`（全文 Markdown）、`outline`（标题大纲）、`section:<n>`、`table:<n>`、`footnotes`；元数据含标题/作者/主题/公司/关键字/时间、`headingCount`、`paragraphCount`、`tableCount`、`imageCount`。
+- **PPT 演示文稿**：目标 `document`（逐页正文 + 备注）、`outline`、`slide:<n>`；元数据含 `slideCount`。
+- **错误映射**：加密文件映射为 `invalid-file`，超限为 `resource-limit`，未知目标为 `target-not-found`。
+
 ## 已知限制
 
 - 不支持密码保护或加密的 `.doc` / `.ppt` 文件（打开时显式拒绝）
