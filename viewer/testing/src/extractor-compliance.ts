@@ -402,9 +402,10 @@ export async function assertExtractorCompliance(
         );
       }
 
-      // 10. Oversized-file (512 MiB) guard: must never attempt a single read > 32 MiB
-      // or an unguarded full-file read. May reject cleanly with resource-limit/invalid-file
-      // OR succeed/fail while keeping every single read <= 32 MiB and total inspect reads <= 64 MiB.
+      // 10. Oversized-file (512 MiB) guard: prevents unguarded full-file reads of huge files.
+      // Does NOT require shrinking a format's normal input limit (e.g. 128-256 MiB): extractors
+      // pass either by checking size > MAX before reading, or by streaming/range-reading with
+      // each single read <= 32 MiB and total inspect reads <= 64 MiB.
       if (!fixture.oversizedGuardSkipReason?.trim()) {
         const { source: oversizedSource, file: oversizedFile, tracker: oversizedTracker } =
           createOversizedVirtualInputs(fixture.name, {

@@ -160,8 +160,8 @@ export interface VendorAssets {
 
 export interface ExtractContext {
   /**
-   * Random-access binary source backed by the local file in Node. Use for Agent-specific
-   * range reads, chunked streaming (`> 16 MiB` sequential text/record formats), `filePath`
+   * Random-access binary source backed by the local file in Node. Prefer for Agent-specific
+   * range reads, chunked streaming of large sequential text/record formats, `filePath`
    * native engines (e.g. `node:sqlite`), or `readSync` / `mountEmscripten` for WASM.
    */
   readonly source: BinarySource;
@@ -169,8 +169,7 @@ export interface ExtractContext {
   /**
    * Standard `File` handle backed by Node `openAsBlob` (lazy on disk). Explicitly allowed
    * when reusing an existing Web parser that lazily reads via `file.slice()`, or for
-   * bounded full-reads within the `<= 16 MiB` JS/TS (`<= 32 MiB` raw binary/WASM) redline
-   * after checking `file.size`.
+   * bounded full-reads after checking `file.size` against the format's input limit.
    */
   readonly file: File;
   readonly workspace?: WorkspaceReader;
