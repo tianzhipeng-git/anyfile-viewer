@@ -65,3 +65,5 @@
 
 ## 待处理建议
 在每日开发 Agent的执行过程中发现的问题, 更新在这个下方, 每周会经过评估和确认后加入需求池.
+
+- [ ] 中 | 让 Agent 宿主的 DuckDB 侧也支持 Parquet / JSON | Web 侧联网从 R2/同源 `custom_extension_repository` 动态 `LOAD parquet`，但 Agent 必须离线，而 `public/vendor/duckdb/1.32.0/extensions/` 不存在，`tryLoadVendorExtension`（`viewer/plugins/duckdb/src/extract-engine.ts`）静默失败 → `read_parquet` 报扩展缺失，提取返回 `runtime-unavailable`。建议在 `prepare-duckdb-assets.mjs` 构建时下载 `v1.4.3 wasm_eh` 的 `parquet.duckdb_extension.wasm`（约 2.9 MiB，单文件超 2 MiB 入库上限，只能下载式准备并写 `vendor/manifest.json` 的 sha256/bytes 校验）及可选 `json.duckdb_extension.wasm`（约 0.78 MiB），并在 `viewer/plugins/duckdb/policy.json` 的 runtimeSet 纳入 extensions pattern；现有加载通路可复用。
