@@ -44,13 +44,14 @@ viewer/plugins/<dir>/
 
 ## 4. I/O 与内存策略
 
-不强制统一使用 `File` 或 `BinarySource`，按输入大小与读取模式选择对应层级（详见[插件协议第 11 节](viewer-plugin-protocol.md)）：
+核心原则：**不要通过把大文件格式硬砍到 16 MiB 并报错拒读来规避内存问题**（详见[插件协议第 11 节](viewer-plugin-protocol.md)）：
 
-| 层级 | 输入红线 | 推荐方式与约束 |
+| 情况 / 层级 | 适用范围 | 推荐方式与约束 |
 |---|---|---|
-| **缓冲全读** | JS/TS 文本/DOM/对象解析 **`<= 16 MiB`**；原始二进制/WASM 解码器在有明确内存预算时最高 **`32 MiB`** | 读取前必须检查 `size > MAX` 并抛 `resource-limit`；`readBlob()` 峰值约 2× 内存，仅用于有界输入 |
-| **随机分片读** | 超过缓冲红线的索引型、容器型或二进制格式 | 惰性 `file.slice()` 或 `source.read(offset, length)` / `readSync()` / `filePath`。Agent `./extract` 允许复用基于 `file.slice()` 的 Web 解析器（Node `openAsBlob` 惰性读盘）；Agent 专用读取用 `context.source`，原生引擎用 `filePath`，WASM 用 `readSync()` / `mountEmscripten()` |
-| **分块流式读** | 超过 `16 MiB` 的顺序文本/行/记录格式（IFC/STEP、日志、CSV、大文本） | `context.source.read()` 按 `256–512 KiB` 分块 + `TextDecoder({ stream: true })`；禁止整文件解码或逐字符拼接，单条记录与输出集合必须有界 |
+| **天然小体积格式（缓冲全读）** | 现实中极少超过十几 MiB 的格式（配置、种子、日历/联系人等） | 设置合理小上限（如 `<= 16–32 MiB`），读取前检查 `size > MAX` 并抛 `resource-limit` |
+| **大文件格式——优先随机分片读** | 索引型、容器型或二进制格式（ZIP/Office/PDF/SQLite/PST/WASM 等） | 惰性 `file.slice()` 或 `source.read(offset, length)` / `readSync()` / `filePath`。Agent `./extract` 允许复用基于 `file.slice()` 的 Web 解析器（Node `openAsBlob` 惰性读盘）；原生引擎用 `filePath`，WASM 用 `readSync()` / `mountEmscripten()` |
+| **大文件格式——优先分块流式读** | 顺序文本/行/记录或大 JSON/XML/网格格式（IFC/STEP、日志、CSV、HAR、DXF、OBJ 等） | `context.source.read()` 或 `file.stream()` 按 `256–512 KiB` 分块 + `TextDecoder({ stream: true })`，必要时迁入 Worker；单条记录与输出集合有界 |
+| **暂无法流式化的大文件格式（受限全读）** | 现实中常超过 16–32 MiB、但当前第三方解析器不支持流式的格式 | **保留合理的大文件上限（如 128–256 MiB）**，必要时加大内存预算，不靠砍小上限降级能力；读取前仍须校验 `size > MAX` 避免无界盲读，并将流式/Worker 重构记入 `ROADMAP.md` |
 
 - **Web `probe()` 分片规则**：`probe()` 仅读取有界文件头或文件尾分片（`<= 1 MiB`），严禁整文件读取。
 

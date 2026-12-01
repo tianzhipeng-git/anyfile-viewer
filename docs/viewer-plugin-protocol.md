@@ -282,15 +282,18 @@ interface StructuredExtractor {
 
 ## 11. I/O 与内存分级策略
 
-不强制所有场景统一使用 `File` 或 `BinarySource`，而是按输入大小与 I/O 行为分三级约束：
+核心原则：**不通过把大文件格式硬砍到 16 MiB 并报错拒读来规避内存问题**（这会直接降低产品能力）。按格式天然体积与解析方式分情况处理：
 
-| 层级 | 适用范围与红线 | 允许的 I/O 方式与内存约束 |
+| 情况 / 层级 | 适用范围 | 策略与约束 |
 |---|---|---|
-| **缓冲全读** | JS/TS 解析文本、DOM、对象树格式硬红线 **`<= 16 MiB`**（UTF-8 解码 + AST/对象分配在 512 MiB Agent Worker 堆下会产生 5–10× 放大）；原始二进制或 WASM 解码器在具备明确内存预算时最高 **`32 MiB`** | 读取前必须检查 `size > MAX` 并抛出 `resource-limit`（Web 抛 `ViewerError`，Agent 抛 `AgentError`）。`readBlob()` 会缓存分块并拷贝为连续 `Uint8Array`（峰值约 2× 内存），仅用于有界输入 |
-| **随机分片读** | 超过缓冲全读红线的索引型、容器型或二进制格式 | 使用惰性 `file.slice()` 或 `source.read(offset, length)` / `readSync()` / `filePath`。Agent `./extract` 中允许复用通过 `file.slice()` 惰性读取的现有 Web 解析器（Node `openAsBlob` 在磁盘上惰性读取）；Agent 专用读取器使用 `context.source`，原生引擎（如 `node:sqlite`）使用 `filePath`，WASM / Emscripten 使用 `readSync()` 或 `mountEmscripten()` |
-| **分块流式读** | 超过 `16 MiB` 的顺序文本、行式或记录型格式（如 IFC/STEP、日志、CSV、大文本） | 通过 `context.source.read()` 按 `256–512 KiB` 分块读取，配合 `TextDecoder({ stream: true })` 增量解码；禁止整文件解码或逐字符字符串拼接，且必须对单条记录与输出集合设上限 |
+| **天然小体积格式（缓冲全读）** | 现实中极少超过十几 MiB 的格式（如配置、种子、日历/联系人、小型元数据） | 可直接设置合理的小上限（如 `<= 16–32 MiB`）做缓冲全读；读取前必须检查 `size > MAX` 并抛 `resource-limit`（Web 抛 `ViewerError`，Agent 抛 `AgentError`） |
+| **大文件格式——优先随机分片读** | 索引型、容器型或二进制格式（ZIP/Office/PDF/SQLite/PST/图像元数据/WASM 引擎等） | 使用惰性 `file.slice()` 或 `source.read(offset, length)` / `readSync()` / `filePath`。Agent `./extract` 允许复用基于 `file.slice()` 的现有 Web 解析器（Node `openAsBlob` 惰性读盘）；Agent 专用读取用 `context.source`，原生引擎（如 `node:sqlite`）用 `filePath`，WASM / Emscripten 用 `readSync()` 或 `mountEmscripten()` |
+| **大文件格式——优先分块流式读** | 顺序文本、行式、记录型或大 JSON/XML/网格格式（IFC/STEP、日志、CSV、HAR、DXF、OBJ 等） | 通过 `context.source.read()` 或 `file.stream()` 按 `256–512 KiB` 分块读取，配合 `TextDecoder({ stream: true })` 增量解码；复杂解析迁入 Worker，并对单条记录与输出集合设上限 |
+| **暂无法流式化的大文件格式（受限全读）** | 现实中常超过 16–32 MiB、但当前受限于第三方全量解析器或格式结构暂无法流式化的格式 | **保留合理的大文件输入上限（如 128–256 MiB），不要为迎合 16 MiB 红线而砍小能力**；读取前仍须检查 `size > MAX` 防止无界读取（避免 512 MiB+ 盲读崩溃），必要时可在宿主/Worker 侧适当加大内存预算（如调整 `maxOldGenerationSizeMb`），并将流式化/Worker 重构列入 `ROADMAP.md` |
 
+- `readBlob()` 会缓存分块并拷贝为连续 `Uint8Array`（峰值约 2× 内存），调用前必须先校验 `blob.size` 并抛出 `resource-limit`。
 - **Web `probe()` 分片规则**：`probe()` 仅允许读取有界文件头或文件尾分片（`<= 1 MiB`），严禁整文件读取。
+- **合规守卫（512 MiB）**：`assertExtractorCompliance()` 中的 512 MiB 超大文件守卫只防止“无大小校验的盲目整文件读取”，**不要求把插件上限砍到 16/32 MiB**——只要在读前校验上限（如 128/256 MiB）或通过分片/流式读取保持单次读取有界即可通过。
 
 ## 12. 验证入口
 
