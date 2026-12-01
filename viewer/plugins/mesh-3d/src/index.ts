@@ -2,18 +2,7 @@ import { create3dViewer, disposeObject, type Rendering3dDocument } from "@anyfil
 import { ViewerError, selectMessages, type FileViewerPlugin } from "@anyfile/viewer-protocol";
 import { mesh3dManifest } from "./manifest";
 function inputLimitMiBFor(ext: string | undefined): number {
-  switch (ext) {
-    case "obj":
-    case "off":
-    case "gltf":
-    case "dae":
-      return 16;
-    case "glb":
-    case "ply":
-      return 32;
-    default:
-      return 128;
-  }
+  return ext === "obj" ? 256 : 128;
 }
 
 export const mesh3dViewer: FileViewerPlugin = {

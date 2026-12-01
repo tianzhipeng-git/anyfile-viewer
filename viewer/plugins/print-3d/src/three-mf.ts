@@ -56,7 +56,7 @@ export async function load3mf(file: File, signal: AbortSignal) {
       if (signal.aborted) throw new DOMException("Aborted", "AbortError");
       if (entry.directory) continue;
       total += entry.uncompressedSize;
-      if (entries.length >= 2048 || total > 32 * 1024 * 1024 || entry.uncompressedSize > 16 * 1024 * 1024 || entry.uncompressedSize > Math.max(1024, entry.compressedSize) * 200) throw new RangeError();
+      if (entries.length >= 2048 || total > 64 * 1024 * 1024 || entry.uncompressedSize > 32 * 1024 * 1024 || entry.uncompressedSize > Math.max(1024, entry.compressedSize) * 200) throw new RangeError();
       if (entry.encrypted || /(^\/|\\|(^|\/)\.\.($|\/))/.test(entry.filename)) throw new Error("Unsafe ZIP entry");
       entries.push(entry);
     }
@@ -64,7 +64,7 @@ export async function load3mf(file: File, signal: AbortSignal) {
       if (!entry.getData) throw new Error("Not a file");
       let bytes = 0; let text = ""; const decoder = new TextDecoder("utf-8", { fatal: true });
       const output = new WritableStream<Uint8Array>({ write(chunk) {
-        bytes += chunk.length; if (bytes > entry.uncompressedSize || bytes > 16 * 1024 * 1024) throw new RangeError();
+        bytes += chunk.length; if (bytes > entry.uncompressedSize || bytes > 32 * 1024 * 1024) throw new RangeError();
         text += decoder.decode(chunk, { stream: true });
       } });
       await entry.getData(output, { signal, checkSignature: true }); text += decoder.decode(); return text;

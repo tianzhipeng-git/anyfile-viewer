@@ -51,7 +51,7 @@ describe("dev-source-map ./extract compliance", () => {
     expect(src1.content).toContain("export const add");
   });
 
-  it("rejects source maps larger than 16 MiB before reading", async () => {
+  it("rejects source maps larger than 128 MiB before reading", async () => {
     const oversized: ExtractContext = {
       source: {
         name: "huge.js.map",
@@ -65,7 +65,7 @@ describe("dev-source-map ./extract compliance", () => {
     };
     await expect(extractor.inspect(oversized)).rejects.toMatchObject({
       code: "resource-limit",
-      message: expect.stringContaining("16 MiB"),
+      message: expect.stringContaining("128 MiB"),
     });
     await expect(extractor.read(oversized, { maxBytes: DEFAULT_READ_MAX_BYTES })).rejects.toMatchObject({
       code: "resource-limit",

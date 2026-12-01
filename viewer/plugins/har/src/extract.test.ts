@@ -83,7 +83,7 @@ describe("har ./extract", () => {
     expect(inspected.targetsTruncated).toBe(true);
   });
 
-  it("rejects HAR files larger than 16 MiB before reading", async () => {
+  it("rejects HAR files larger than 128 MiB before reading", async () => {
     const oversizedContext: ExtractContext = {
       source: {
         name: "huge.har",
@@ -97,7 +97,7 @@ describe("har ./extract", () => {
     };
     await expect(extractor.inspect(oversizedContext)).rejects.toMatchObject({
       code: "resource-limit",
-      message: expect.stringContaining("16 MiB"),
+      message: expect.stringContaining("128 MiB"),
     });
     await expect(extractor.read(oversizedContext, { maxBytes: HARD_READ_MAX_BYTES })).rejects.toMatchObject({
       code: "resource-limit",

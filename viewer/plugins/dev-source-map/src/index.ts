@@ -8,10 +8,10 @@ async function openSourceMap(context: OpenViewerContext) {
   const { container, file, reportProgress, signal } = context;
   const copy = selectMessages(context.locale, { "zh-CN": {
     parsing: "正在解析 source map…", ready: "Source map 已打开", invalid: "文件不是有效的 ECMA-426 source map。",
-    fileTooLarge: "Source map 文件超过 16 MiB 安全上限。", limit: "Source map 超出安全解析上限。",
+    fileTooLarge: "Source map 文件超过 128 MiB 安全上限。", limit: "Source map 超出安全解析上限。",
   }, en: {
     parsing: "Parsing source map…", ready: "Source map opened", invalid: "The file is not a valid ECMA-426 source map.",
-    fileTooLarge: "The source map file exceeds the 16 MiB safe limit.", limit: "The source map exceeds safe parsing limits.",
+    fileTooLarge: "The source map file exceeds the 128 MiB safe limit.", limit: "The source map exceeds safe parsing limits.",
   } });
   let view: { root: HTMLElement; dispose(): void } | undefined;
   let disposed = false;

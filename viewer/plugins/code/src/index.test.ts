@@ -6,7 +6,7 @@ import { codeViewer } from "./index";
 import { codeManifest } from "./manifest";
 import { modeForFileName } from "./modes";
 
-const MAX_CODE_BYTES = 16 * 1024 * 1024;
+const MAX_CODE_BYTES = 256 * 1024 * 1024;
 
 describe("Code viewer", () => {
   it("publishes a valid manifest with code and text formats", () => {
@@ -25,10 +25,10 @@ describe("Code viewer", () => {
     expect(modeForFileName("unknown.data")).toBe("plain_text");
   });
 
-  it("rejects files over 16 MiB with localized resource-limit errors before reading", async () => {
+  it("rejects files over 256 MiB with localized resource-limit errors before reading", async () => {
     for (const [locale, expectedText] of [
-      ["zh-CN", "16 MiB"],
-      ["en", "16 MiB"],
+      ["zh-CN", "256 MiB"],
+      ["en", "256 MiB"],
     ] as const) {
       const { file, tracker } = createOversizedVirtualInputs("large.ts", {
         virtualSize: MAX_CODE_BYTES + 1,

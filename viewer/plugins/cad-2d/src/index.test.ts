@@ -35,17 +35,17 @@ describe("DXF protocol", () => {
     const invalid = contextFor(new File(["plain text"], "bad.dxf"));
     await expect(cad2dViewer.open(invalid.context)).rejects.toMatchObject({ code: "invalid-file" });
     const file = new File(["0\nEOF\n"], "large.dxf");
-    Object.defineProperty(file, "size", { value: 16 * 1024 * 1024 + 1 });
+    Object.defineProperty(file, "size", { value: 128 * 1024 * 1024 + 1 });
     const arrayBufferSpy = vi.spyOn(file, "arrayBuffer");
     await expect(cad2dViewer.open({ ...contextFor(file).context, locale: "en" })).rejects.toMatchObject({
       code: "resource-limit",
-      message: "DXF input must not exceed 16 MiB.",
+      message: "DXF input must not exceed 128 MiB.",
     });
     expect(arrayBufferSpy).not.toHaveBeenCalled();
     const zhCtx = contextFor(file);
     await expect(cad2dViewer.open({ ...zhCtx.context, locale: "zh-CN" })).rejects.toMatchObject({
       code: "resource-limit",
-      message: "DXF 文件大小不能超过 16 MiB。",
+      message: "DXF 文件大小不能超过 128 MiB。",
     });
     expect(arrayBufferSpy).not.toHaveBeenCalled();
   });
