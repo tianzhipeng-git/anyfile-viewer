@@ -1,17 +1,24 @@
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { createViewerTestContext } from "@anyfile/viewer-test";
+import { createTestPng, createTestZip, createViewerTestContext } from "@anyfile/viewer-test";
 import { openBookZip } from "@anyfile/archive-metadata-viewer/zip-source";
 import { parseComic, comicSpreads, naturalPathCompare } from "./model";
 import { comicBookViewer } from "./index";
 import { probeComicBook } from "./probe";
 const signal = () => new AbortController().signal;
+const PNG = createTestPng(8, 8);
+const COMIC_PAGES = [10, 3, 1, 2, 4].map((n) => ({ name: `volume1/${n}.png`, data: PNG }));
+const MANGA_INFO = '<ComicInfo><Manga>YesAndRightToLeft</Manga><Pages><Page Image="0" Type="FrontCover"/><Page Image="3" DoublePage="true"/></Pages></ComicInfo>';
+
 function file(name: string) {
-  return new File(
-    [readFileSync(resolve(process.cwd(), "../../../docs/ebooks/fixtures", name))],
-    name,
-  );
+  const bytes =
+    name === "pages.cbz" ? createTestZip(COMIC_PAGES)
+    : name === "zip64.cbz" ? createTestZip(COMIC_PAGES, { zip64: true })
+    : name === "manga.cbz" ? createTestZip([...COMIC_PAGES, { name: "ComicInfo.xml", data: MANGA_INFO }])
+    : name === "empty.cbz" ? createTestZip([{ name: "notes.txt", data: "No pages" }])
+    : name === "hundreds.cbz" ? createTestZip(Array.from({ length: 300 }, (_, i) => ({ name: `${i + 1}.png`, data: PNG, store: true })))
+    : name === "encrypted.cbz" ? createTestZip(COMIC_PAGES, { encrypted: true })
+    : (() => { throw new Error(`Unknown fixture: ${name}`); })();
+  return new File([bytes], name);
 }
 describe("CBZ reader", () => {
   it("sorts numeric path components consistently", () => {

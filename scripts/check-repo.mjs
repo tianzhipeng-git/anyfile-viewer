@@ -8,12 +8,10 @@ const MAX_LINES = 1000;
 const MAX_FILE_BYTES = 2 * 1024 * 1024;
 const LINE_CHECKED = /\.(ts|tsx|mts|mjs|cjs|js|css|md|py|sh|c|cc|cpp|h|go)$/;
 const UNCHECKED_PATHS = /^(third_party|licenses|\.agents|public)\/|\/(examples|fixtures|validation)\//;
-// Large tracked files that predate this check. Do not add to this list; keep samples small.
-const LARGE_FILE_ALLOWLIST = new Set(["docs/ebooks/fixtures/huge-binary.fb2"]);
 // Plugins that predate the real-sample rule. Remove an entry once the plugin gains examples/.
 const PLUGINS_WITHOUT_SAMPLES = new Set([
   "cad-dwg", "cad-exchange", "code", "dji-osmo", "ffmpeg-video",
-  "gopro-max", "hex", "insta360", "mobi", "pixelmator-pxd",
+  "gopro-max", "hex", "insta360", "pixelmator-pxd",
 ]);
 // Registered plugins without a site page in src/content/manifests.ts.
 // The FFmpeg viewers are fallbacks behind an unpublished extension set.
@@ -43,7 +41,7 @@ const tracked = execFileSync("git", ["ls-files", "-z", "--cached", "--others", "
 for (const path of tracked) {
   if (path.startsWith("third_party/") || path.startsWith(".agents/")) continue;
   const { size } = statSync(path);
-  if (size > MAX_FILE_BYTES && !LARGE_FILE_ALLOWLIST.has(path)) {
+  if (size > MAX_FILE_BYTES) {
     fail(`${path} is ${(size / 1048576).toFixed(1)} MiB; tracked files must stay under 2 MiB (use a smaller sample or third_party/)`);
   }
   if (LINE_CHECKED.test(path) && !UNCHECKED_PATHS.test(path)) {

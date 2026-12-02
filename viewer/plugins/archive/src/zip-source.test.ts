@@ -1,15 +1,30 @@
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
 import { describe, it, expect, vi } from "vitest";
 import { strToU8, zipSync } from "fflate";
+import { createTestPng, createTestZip } from "@anyfile/viewer-test";
 import { openBookZip, ProtectedBookError } from "./zip-source";
 import { readBookZipCatalog } from "./zip-catalog";
 const signal = () => new AbortController().signal;
+const PNG = createTestPng(8, 8);
+const PAGES = [1, 2].map((n) => ({ name: `volume1/${n}.png`, data: PNG }));
+
 function fixture(name: string) {
-  return new File(
-    [readFileSync(resolve(process.cwd(), "../../../docs/ebooks/fixtures", name))],
-    name,
-  );
+  const bytes =
+    name === "epub3.epub" ? createTestZip([
+      { name: "mimetype", data: "application/epub+zip", store: true },
+      { name: "OPS/chapter1.xhtml", data: "<html><body><h1>Chapter 1</h1></body></html>" },
+    ])
+    : name === "legacy-names.cbz" ? createTestZip([
+      { name: Uint8Array.from([0x82, 0x2e, 0x70, 0x6e, 0x67]), data: PNG },
+      { name: Uint8Array.from([0x83, 0x2e, 0x70, 0x6e, 0x67]), data: PNG },
+    ])
+    : name === "zip64.cbz" ? createTestZip(PAGES, { zip64: true })
+    : name === "duplicate.cbz" ? createTestZip([{ name: "1.png", data: PNG }, { name: "1.png", data: PNG }])
+    : name === "traversal.cbz" ? createTestZip([{ name: "../1.png", data: PNG }])
+    : name === "bomb.cbz" ? createTestZip([{ name: "1.png", data: new Uint8Array(33 * 1024 * 1024).fill(0x78) }])
+    : name === "many-entries.cbz" ? createTestZip(Array.from({ length: 10_001 }, (_, i) => ({ name: `${i}.png`, data: "x", store: true })))
+    : name === "encrypted.cbz" ? createTestZip(PAGES, { encrypted: true })
+    : (() => { throw new Error(`Unknown fixture: ${name}`); })();
+  return new File([bytes], name);
 }
 describe("bounded publication ZIP source", () => {
   it("reads a selected deflated entry with CRC validation, without whole-file reads", async () => {
