@@ -365,7 +365,11 @@ export function ViewerHost({
             <Alert>
               <AlertTriangleIcon />
               <AlertTitle>{dictionary.fallbackTitle}</AlertTitle>
-              <AlertDescription>{dictionary.fallbackDescription}</AlertDescription>
+              <AlertDescription>
+                <span>{dictionary.fallbackDescription}</span>
+                <span className="mt-1 block">{dictionary.fallbackInvite}</span>
+                <span className="mt-2 block"><FeedbackTrigger /></span>
+              </AlertDescription>
             </Alert>
           </div>
         )}
@@ -403,7 +407,12 @@ export function ViewerHost({
                   {visibleMessage || (file ? interpolate(dictionary.noPlugin, { extension: file.name.split(".").pop()?.toLowerCase() || "unknown" }) : dictionary.selectDescription)}
                 </EmptyDescription>
               </EmptyHeader>
-              {file && visibleStatus === "error" && <FeedbackTrigger />}
+              {file && visibleStatus === "error" && (
+                <div className="flex flex-col items-center gap-3 px-6 text-center">
+                  <p className="max-w-prose text-sm text-muted-foreground">{dictionary.failureInvite}</p>
+                  <FeedbackTrigger />
+                </div>
+              )}
             </Empty>}
           </div>
         )}
