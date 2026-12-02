@@ -2,7 +2,7 @@ import { abortError } from "@anyfile/viewer-protocol";
 const EOCD_SIGNATURE = 0x06054b50;
 const CENTRAL_FILE_SIGNATURE = 0x02014b50;
 const MAX_COMMENT_LENGTH = 0xffff;
-const MAX_DIRECTORY_BYTES = 1024 * 1024;
+const DEFAULT_MAX_DIRECTORY_BYTES = 1024 * 1024;
 const MAX_ENTRIES = 10_000;
 
 const previewNames = new Set([
@@ -18,7 +18,12 @@ export type PxdInspection = {
   readonly hasMetadata: boolean;
   readonly previewName?: string;
   readonly zip64: boolean;
+  readonly limitExceeded?: boolean;
 };
+
+export interface InspectPxdOptions {
+  readonly maxDirectoryBytes?: number;
+}
 
 async function read(file: File, start: number, end: number, signal: AbortSignal) {
   if (signal.aborted) throw abortError();
@@ -43,7 +48,12 @@ function findEocd(bytes: Uint8Array) {
   return -1;
 }
 
-export async function inspectPxd(file: File, signal: AbortSignal): Promise<PxdInspection | undefined> {
+export async function inspectPxd(
+  file: File,
+  signal: AbortSignal,
+  options?: InspectPxdOptions,
+): Promise<PxdInspection | undefined> {
+  const maxDirectoryBytes = options?.maxDirectoryBytes ?? DEFAULT_MAX_DIRECTORY_BYTES;
   if (file.size < 22) return undefined;
   const tailStart = Math.max(0, file.size - 22 - MAX_COMMENT_LENGTH);
   const tail = await read(file, tailStart, file.size, signal);
@@ -56,9 +66,11 @@ export async function inspectPxd(file: File, signal: AbortSignal): Promise<PxdIn
   const directoryOffset = eocd.getUint32(16, true);
   const zip64 = entryCount === 0xffff || directorySize === 0xffffffff || directoryOffset === 0xffffffff;
   if (zip64) return { hasMetadata: false, zip64: true };
-  if (entryCount > MAX_ENTRIES || directorySize > MAX_DIRECTORY_BYTES) return undefined;
   if (!Number.isSafeInteger(directoryOffset + directorySize) || directoryOffset + directorySize > file.size) {
     return undefined;
+  }
+  if (entryCount > MAX_ENTRIES || directorySize > maxDirectoryBytes) {
+    return { hasMetadata: false, zip64: false, limitExceeded: true };
   }
 
   const directory = await read(file, directoryOffset, directoryOffset + directorySize, signal);

@@ -1,4 +1,5 @@
 import { readFile } from "node:fs/promises";
+import { deflateSync } from "node:zlib";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createViewerTestContext } from "@anyfile/viewer-test";
@@ -69,6 +70,40 @@ describe("font viewer", () => {
     Object.defineProperty(file, "size", { value: 64 * 1024 * 1024 });
     const test = createViewerTestContext(file);
     await expect(fontViewer.open(test.context)).rejects.toMatchObject({ code: "resource-limit" });
+    expect(test.container.childElementCount).toBe(0);
+    test.cleanup();
+  });
+
+  it("rejects WOFF deflate bombs with a dedicated decompression limit message", async () => {
+    const compressed = new Uint8Array(deflateSync(new Uint8Array(4 * 1024 * 1024)));
+    const directoryEnd = 44 + 4 * 20;
+    const totalSize = directoryEnd + compressed.byteLength;
+    const bytes = new Uint8Array(totalSize);
+    const view = new DataView(bytes.buffer);
+    view.setUint32(0, 0x774f4646); // wOFF
+    view.setUint32(4, 0x00010000);
+    view.setUint32(8, totalSize);
+    view.setUint16(12, 4);
+    ["cmap", "head", "maxp", "name"].forEach((tag, index) => {
+      const rec = 44 + index * 20;
+      for (let i = 0; i < 4; i += 1) bytes[rec + i] = tag.charCodeAt(i);
+      if (tag === "name") {
+        view.setUint32(rec + 4, directoryEnd);
+        view.setUint32(rec + 8, compressed.byteLength);
+        view.setUint32(rec + 12, compressed.byteLength + 64);
+      }
+    });
+    bytes.set(compressed, directoryEnd);
+
+    const test = createViewerTestContext(new File([bytes], "bomb.woff"));
+    await expect(fontViewer.open(test.context)).rejects.toMatchObject({
+      code: "resource-limit",
+      message: expect.stringContaining("解压"),
+    });
+    await expect(fontViewer.open({ ...test.context, locale: "en" })).rejects.toMatchObject({
+      code: "resource-limit",
+      message: expect.stringMatching(/decompression/i),
+    });
     expect(test.container.childElementCount).toBe(0);
     test.cleanup();
   });

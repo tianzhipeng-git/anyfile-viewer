@@ -89,7 +89,6 @@ const OVERSIZED_SEED_MAX_BYTES = 64 * 1024;
 async function createContextFromFixture(
   fixture: { readonly name: string; readonly filePath?: string; readonly bytes?: Uint8Array },
   signal: AbortSignal,
-  ioBudget?: IoBudget,
 ): Promise<{
   readonly context: ExtractContext;
   readonly seedBytes: Uint8Array;
@@ -107,7 +106,7 @@ async function createContextFromFixture(
   } else {
     throw new Error(`Compliance fixture "${fixture.name}" must provide either filePath or bytes.`);
   }
-  const tracker = createIoTracker(ioBudget);
+  const tracker = createIoTracker();
   const source = instrumentBinarySource(createBufferBinarySource(bytes, fixture.name, filePath), tracker);
   const file = instrumentFile(new File([new Uint8Array(bytes)], fixture.name), tracker);
   const { createNodeVendorAssets } = await import("@anyfile/runtime-assets/node");

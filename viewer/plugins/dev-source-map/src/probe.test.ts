@@ -24,8 +24,25 @@ describe("dev source map probe", () => {
     await expect(probeDevSourceMap(context(content))).resolves.toBe(3);
   });
 
+  it("recognizes large maps where mappings sits in the middle outside both 128 KiB windows", async () => {
+    const content = JSON.stringify({
+      version: 3,
+      file: "bundle.js",
+      sources: ["src/app.ts"],
+      sourcesContent: ["x".repeat(160 * 1024)],
+      names: ["render"],
+      mappings: "AAAA;".repeat(40 * 1024),
+    });
+    await expect(probeDevSourceMap(context(content))).resolves.toBe(3);
+  });
+
   it("rejects disguised JSON and invalid UTF-8", async () => {
     await expect(probeDevSourceMap(context('{"hello":"world"}'))).resolves.toBe(0);
+    await expect(probeDevSourceMap(context('{"version":3,"sources":["a.ts"]}'))).resolves.toBe(0);
+    await expect(probeDevSourceMap(context(JSON.stringify({
+      sources: ["a.ts"],
+      payload: "x".repeat(300 * 1024),
+    })))).resolves.toBe(0);
     await expect(probeDevSourceMap({ file: new File([Uint8Array.of(0xff, 0xfe)], "fake.map"), signal: new AbortController().signal })).resolves.toBe(0);
   });
 
