@@ -13,7 +13,12 @@ vi.mock("@anyfile/rendering-3d", async (original) => {
     return { root, dispose() { actual.disposeObject(document.root); root.remove(); } };
   } };
 });
-vi.mock("./parse", async () => ({ readCadScene: (source: string) => import("./scene").then(module => module.parseCadScene(source)) }));
+vi.mock("./parse", async () => ({
+  readCadScene: async (bytes: ArrayBuffer) => {
+    const [{ decodeDxfBytes }, { parseCadScene }] = await Promise.all([import("./read"), import("./scene")]);
+    return parseCadScene(decodeDxfBytes(new Uint8Array(bytes)));
+  },
+}));
 const contexts: ViewerTestContext[] = [];
 function contextFor(file: File) { const context = createViewerTestContext(file); contexts.push(context); return context; }
 afterEach(() => { for (const context of contexts.splice(0)) context.cleanup(); });
@@ -29,8 +34,20 @@ describe("DXF protocol", () => {
   it("rejects invalid and oversized input", async () => {
     const invalid = contextFor(new File(["plain text"], "bad.dxf"));
     await expect(cad2dViewer.open(invalid.context)).rejects.toMatchObject({ code: "invalid-file" });
-    const file = new File(["0\nEOF\n"], "large.dxf"); Object.defineProperty(file, "size", { value: 128 * 1024 * 1024 + 1 });
-    await expect(cad2dViewer.open(contextFor(file).context)).rejects.toMatchObject({ code: "resource-limit" });
+    const file = new File(["0\nEOF\n"], "large.dxf");
+    Object.defineProperty(file, "size", { value: 128 * 1024 * 1024 + 1 });
+    const arrayBufferSpy = vi.spyOn(file, "arrayBuffer");
+    await expect(cad2dViewer.open({ ...contextFor(file).context, locale: "en" })).rejects.toMatchObject({
+      code: "resource-limit",
+      message: "DXF input must not exceed 128 MiB.",
+    });
+    expect(arrayBufferSpy).not.toHaveBeenCalled();
+    const zhCtx = contextFor(file);
+    await expect(cad2dViewer.open({ ...zhCtx.context, locale: "zh-CN" })).rejects.toMatchObject({
+      code: "resource-limit",
+      message: "DXF 文件大小不能超过 128 MiB。",
+    });
+    expect(arrayBufferSpy).not.toHaveBeenCalled();
   });
 
   it("captures pure CAD PNGs respecting maxDimension, aspect ratio, layer targets, and AbortSignal", async () => {

@@ -37,7 +37,7 @@ async function openHar(context: OpenViewerContext): Promise<ViewerController> {
       loaded: 0,
       total: file.size,
     });
-    const document = await readHar(file, signal, reportProgress);
+    const document = await readHar(file, signal, reportProgress, locale);
     if (signal.aborted) throw abortError();
     reportProgress({ stage: "rendering", message: copy.rendering });
     view = createHarView(file.name, document, locale);

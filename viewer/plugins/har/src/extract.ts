@@ -15,7 +15,7 @@ import {
   type TargetEntry,
 } from "@anyfile/viewer-protocol";
 
-import { readHar } from "./parse";
+import { MAX_HAR_BYTES, readHar } from "./parse";
 import type { HarDocument, HarEntry, HarNameValue } from "./types";
 
 const PLUGIN_ID = "http-archive";
@@ -27,12 +27,15 @@ const ENTRY_COLUMNS = ["#", "Started", "Method", "Status", "URL", "MIME", "Size"
 
 async function load(context: ExtractContext): Promise<HarDocument> {
   if (context.signal.aborted) throw abortError();
+  if (context.source.size > MAX_HAR_BYTES || context.file.size > MAX_HAR_BYTES) {
+    throw new AgentError("resource-limit", "The HAR file exceeds the 128 MiB limit.", { pluginId: PLUGIN_ID });
+  }
   try {
     return await readHar(context.file, context.signal, () => undefined);
   } catch (error) {
     if (isViewerAbortError(error)) throw error;
     if (error instanceof ViewerError && error.code === "resource-limit") {
-      throw new AgentError("resource-limit", "The HAR file is larger than 128 MiB.", { pluginId: PLUGIN_ID, cause: error });
+      throw new AgentError("resource-limit", "The HAR file exceeds the 128 MiB limit.", { pluginId: PLUGIN_ID, cause: error });
     }
     throw new AgentError("invalid-file", "The file is damaged or is not a valid HAR file.", { pluginId: PLUGIN_ID, cause: error });
   }

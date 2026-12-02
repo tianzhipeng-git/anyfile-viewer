@@ -1,12 +1,13 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createViewerTestContext, type ViewerTestContext } from "@anyfile/viewer-test";
 import { validateManifest } from "@anyfile/viewer-protocol";
 
 import { devSourceMapViewer } from "./index";
 import { devSourceMapManifest } from "./manifest";
+import { MAX_SOURCE_MAP_BYTES } from "./parser";
 
 const contexts: ViewerTestContext[] = [];
 afterEach(() => { for (const context of contexts.splice(0)) context.cleanup(); });
@@ -61,10 +62,22 @@ describe("dev source map viewer", () => {
       { offset: { line: 1, column: 0 }, map: { version: 3, sources: [], names: [], mappings: "" } },
       { offset: { line: 0, column: 0 }, map: { version: 3, sources: [], names: [], mappings: "" } },
     ] }).context)).rejects.toMatchObject({ code: "invalid-file" });
-    const tooLarge = { name: "huge.map", size: 128 * 1024 * 1024 + 1 } as File;
-    const test = createViewerTestContext(tooLarge);
-    contexts.push(test);
-    await expect(devSourceMapViewer.open(test.context)).rejects.toMatchObject({ code: "resource-limit" });
+    expect(MAX_SOURCE_MAP_BYTES).toBe(128 * 1024 * 1024);
+    const slice = vi.fn();
+    const tooLarge = { name: "huge.map", size: MAX_SOURCE_MAP_BYTES + 1, slice } as unknown as File;
+    const zh = createViewerTestContext(tooLarge);
+    contexts.push(zh);
+    await expect(devSourceMapViewer.open({ ...zh.context, locale: "zh-CN" })).rejects.toMatchObject({
+      code: "resource-limit",
+      message: expect.stringContaining("128 MiB"),
+    });
+    const en = createViewerTestContext(tooLarge);
+    contexts.push(en);
+    await expect(devSourceMapViewer.open({ ...en.context, locale: "en" })).rejects.toMatchObject({
+      code: "resource-limit",
+      message: expect.stringContaining("128 MiB"),
+    });
+    expect(slice).not.toHaveBeenCalled();
   });
 
   it("opens the committed sample and cleans active content on cancellation", async () => {

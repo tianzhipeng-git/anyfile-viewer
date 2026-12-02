@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { assertProbeBoundedReads } from "@anyfile/viewer-test";
 
 import { probeCode } from "./probe";
 
@@ -29,5 +30,14 @@ describe("code probe", () => {
     controller.abort();
     await expect(probeCode(context("const value = 1;", "source.ts", controller.signal)))
       .rejects.toMatchObject({ name: "AbortError" });
+  });
+
+  it("reads only a bounded header slice on oversized files", async () => {
+    const { stats } = await assertProbeBoundedReads(probeCode, "large.ts", {
+      seedBytes: new TextEncoder().encode("export const answer = 42;\n"),
+      maxSliceBytes: 64 * 1024,
+      maxTotalBytesRead: 64 * 1024,
+    });
+    expect(stats.maxSingleReadBytes).toBeLessThanOrEqual(64 * 1024);
   });
 });

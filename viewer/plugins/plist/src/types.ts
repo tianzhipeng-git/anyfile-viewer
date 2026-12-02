@@ -23,5 +23,5 @@ export class PlistError extends Error {
 export const PLIST_LIMITS = {
   maxNodes: 500_000,
   maxDepth: 2048,
-  maxDataBytes: 64 * 1024 * 1024,
+  maxDataBytes: 16 * 1024 * 1024,
 } as const;

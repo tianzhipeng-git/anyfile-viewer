@@ -180,6 +180,21 @@ export {
   createBufferBinarySource,
   type ExtractorComplianceFixture,
 } from "./extractor-compliance";
+export {
+  assertProbeBoundedReads,
+  createIoTracker,
+  createOversizedVirtualInputs,
+  DEFAULT_EXTRACTOR_MAX_SINGLE_READ_BYTES,
+  DEFAULT_PROBE_MAX_SLICE_BYTES,
+  instrumentBinarySource,
+  instrumentFile,
+  IoComplianceError,
+  OVERSIZED_VIRTUAL_FILE_BYTES,
+  type IoBudget,
+  type IoInstrumentationOptions,
+  type IoStats,
+  type IoTracker,
+} from "./io-compliance";
 
 export type ViewerPreviewSuccessKind =
   | "static"

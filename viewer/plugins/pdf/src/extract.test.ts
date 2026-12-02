@@ -38,7 +38,10 @@ describe("pdf ./extract", () => {
         filter: "column",
         invalidBytes: new TextEncoder().encode("%PDF-1.7\nnot really a pdf"),
       },
-      { name: "demo.pdf", filePath: resolve(EXAMPLES, "demo.pdf") },
+      {
+        name: "demo.pdf",
+        filePath: resolve(EXAMPLES, "demo.pdf"),
+      },
     ]);
   }, 30_000);
 

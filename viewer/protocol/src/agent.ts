@@ -16,8 +16,10 @@ export interface EmscriptenFS {
 }
 
 /**
- * Dual-runtime random-access binary source shared between Web (Browser/Worker)
- * and Agent (Node worker_threads).
+ * Random-access binary source currently provided by the Agent host (Node `worker_threads`),
+ * not the Web host. Use for Agent-specific range reads (`read`), chunked streaming
+ * (256–512 KiB chunks), WASM/Emscripten sync reads (`readSync` / `mountEmscripten`), or
+ * zero-copy native engines (`filePath`).
  */
 export interface BinarySource {
   readonly name: string;
@@ -157,8 +159,18 @@ export interface VendorAssets {
 }
 
 export interface ExtractContext {
+  /**
+   * Random-access binary source backed by the local file in Node. Prefer for Agent-specific
+   * range reads, chunked streaming of large sequential text/record formats, `filePath`
+   * native engines (e.g. `node:sqlite`), or `readSync` / `mountEmscripten` for WASM.
+   */
   readonly source: BinarySource;
   readonly vendor: VendorAssets;
+  /**
+   * Standard `File` handle backed by Node `openAsBlob` (lazy on disk). Explicitly allowed
+   * when reusing an existing Web parser that lazily reads via `file.slice()`, or for
+   * bounded full-reads after checking `file.size` against the format's input limit.
+   */
   readonly file: File;
   readonly workspace?: WorkspaceReader;
   readonly relativePath?: string;

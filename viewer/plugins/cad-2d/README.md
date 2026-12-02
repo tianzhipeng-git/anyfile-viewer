@@ -12,7 +12,7 @@
 ## 实现原理
 
 1. [src/probe.ts](src/probe.ts) 最多读取 64 KiB，识别 ASCII DXF。
-2. 完整输入送入可终止 Worker，由 dxf-parser 解析并展开实体；场景保留单位，GPU 坐标转 Float32 前重定位原点。
+2. 主线程校验输入上限后读取原始字节并通过 `ArrayBuffer` 零拷贝转移至可终止 Worker，在 Worker 内完成文本解码、由 dxf-parser 解析并展开实体；场景保留单位，GPU 坐标转 Float32 前重定位原点。
 3. 共享三维视口提供正交/透视与顶/前/右/等轴视图；图层初始显隐遵守 off/frozen，支持全部显示和单层显示。
 
 ## 依赖

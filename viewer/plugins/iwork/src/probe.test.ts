@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { assertReadsWithin, createTrackedFile } from "@anyfile/viewer-test";
+import { assertProbeBoundedReads, assertReadsWithin, createTrackedFile } from "@anyfile/viewer-test";
 import { zipSync } from "fflate";
 
 import { probeIwork } from "./probe";
@@ -39,5 +39,13 @@ describe("iWork probe", () => {
     await expect(probeIwork({ file: zip, signal })).resolves.toBe(0);
     const nested = zipFile({ "a/b/Index/Document.iwa": new Uint8Array(4) }, "nested.pages");
     await expect(probeIwork({ file: nested, signal })).resolves.toBe(0);
+  });
+
+  it("reads only bounded slices on oversized ZIP-like files", async () => {
+    const { supportLevel, stats } = await assertProbeBoundedReads(probeIwork, "oversized.key", {
+      seedBytes: Uint8Array.of(0x50, 0x4b, 0x03, 0x04),
+    });
+    expect(supportLevel).toBe(0);
+    expect(stats.maxSingleReadBytes).toBeLessThanOrEqual(1024 * 1024);
   });
 });

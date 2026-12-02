@@ -1,5 +1,5 @@
-import { unzipSync } from "fflate";
 import { ViewerError } from "@anyfile/viewer-protocol";
+import { unzipBounded } from "./bounded-decompress";
 import type {
   DesignBounds,
   DesignColor,
@@ -211,43 +211,28 @@ export function parseSketchDocument(bytes: Uint8Array, fileName: string): Design
     throw new ViewerError("invalid-file", "Not a valid Sketch ZIP archive");
   }
 
-  let totalUncompressed = 0;
-  let totalImageBytes = 0;
-  const imageCountRef = { count: 0 };
-
-  const entries = unzipSync(bytes, {
-    filter(file) {
-      totalUncompressed += file.originalSize;
-      if (totalUncompressed > MAX_UNCOMPRESSED_BYTES) {
-        throw new ViewerError("resource-limit", "Sketch archive exceeds uncompressed limit");
-      }
-      const name = file.name.replace(/^\/+/, "");
+  const entries = unzipBounded(bytes, {
+    maxUncompressedBytes: MAX_UNCOMPRESSED_BYTES,
+    maxImages: MAX_IMAGES,
+    maxTotalImageBytes: MAX_TOTAL_IMAGE_BYTES,
+    limitMessage: "Sketch archive exceeds uncompressed limit",
+    classify(name) {
       if (
         name === "document.json" ||
         name === "meta.json" ||
         name === "previews/preview.png" ||
         /^pages\/[^/]+\.json$/i.test(name)
       ) {
-        return true;
+        return "required";
       }
-      if (name.startsWith("images/") && file.originalSize > 0) {
-        if (
-          imageCountRef.count >= MAX_IMAGES ||
-          totalImageBytes + file.originalSize > MAX_TOTAL_IMAGE_BYTES
-        ) {
-          return false;
-        }
-        imageCountRef.count += 1;
-        totalImageBytes += file.originalSize;
-        return true;
-      }
-      return false;
+      if (name.startsWith("images/")) return "image";
+      return "skip";
     },
   });
 
   const decoder = new TextDecoder();
   const readJson = (path: string): Record<string, unknown> | undefined => {
-    const data = entries[path];
+    const data = entries.get(path);
     if (!data) return undefined;
     try {
       return JSON.parse(decoder.decode(data)) as Record<string, unknown>;
@@ -262,10 +247,9 @@ export function parseSketchDocument(bytes: Uint8Array, fileName: string): Design
     throw new ViewerError("invalid-file", "Sketch archive missing document.json and meta.json");
   }
 
-  const thumbnail = entries["previews/preview.png"];
+  const thumbnail = entries.get("previews/preview.png");
   const images = new Map<string, Uint8Array>();
-  for (const [rawName, data] of Object.entries(entries)) {
-    const name = rawName.replace(/^\/+/, "");
+  for (const [name, data] of entries) {
     if (name.startsWith("images/") && data.byteLength > 0) {
       images.set(name, data);
     }
@@ -279,11 +263,11 @@ export function parseSketchDocument(bytes: Uint8Array, fileName: string): Design
     const refStr = (ref as Record<string, unknown>)._ref;
     if (typeof refStr === "string") {
       const fullPath = refStr.endsWith(".json") ? refStr : `${refStr}.json`;
-      if (entries[fullPath]) pagePaths.push(fullPath);
+      if (entries.has(fullPath)) pagePaths.push(fullPath);
     }
   }
   if (pagePaths.length === 0) {
-    for (const key of Object.keys(entries).sort()) {
+    for (const key of Array.from(entries.keys()).sort()) {
       if (/^pages\/[^/]+\.json$/i.test(key)) {
         pagePaths.push(key);
       }

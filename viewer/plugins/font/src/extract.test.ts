@@ -1,8 +1,9 @@
 // @vitest-environment node
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { deflateSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
-import { DEFAULT_READ_MAX_BYTES, type VendorAssets } from "@anyfile/viewer-protocol";
+import { DEFAULT_READ_MAX_BYTES, type BinarySource, type VendorAssets } from "@anyfile/viewer-protocol";
 import { assertExtractorCompliance, createBufferBinarySource } from "@anyfile/viewer-test";
 import extractor from "./extract";
 
@@ -66,5 +67,76 @@ describe("font ./extract compliance", () => {
 
     const headTable = await extractor.read(context, { target: "table:head", maxBytes: DEFAULT_READ_MAX_BYTES });
     expect(headTable.content).toContain("Units Per Em");
+  });
+
+  it("reads >64 MiB CJK-sized fonts via bounded range reads without loading the whole file", async () => {
+    const base = new Uint8Array(readFileSync(resolve(EXAMPLES, "Abel-Regular.ttf")));
+    const virtualSize = 100 * 1024 * 1024;
+    let totalBytesRead = 0;
+    let maxSingleRead = 0;
+    const source: BinarySource = {
+      name: "LargeCJK.ttf",
+      size: virtualSize,
+      async read(offset, length) {
+        totalBytesRead += length;
+        maxSingleRead = Math.max(maxSingleRead, length);
+        const out = new Uint8Array(length);
+        if (offset < base.byteLength) {
+          out.set(base.subarray(offset, Math.min(base.byteLength, offset + length)));
+        }
+        return out;
+      },
+      readSync(offset, target) {
+        if (offset >= base.byteLength) return 0;
+        const slice = base.subarray(offset, Math.min(base.byteLength, offset + target.byteLength));
+        target.set(slice);
+        return slice.byteLength;
+      },
+    };
+    const file = new File([base], "LargeCJK.ttf");
+    Object.defineProperty(file, "size", { value: virtualSize });
+
+    const inspected = await extractor.inspect({
+      source,
+      file,
+      vendor: NOOP_VENDOR,
+      signal: new AbortController().signal,
+    });
+    expect(inspected.metadata.family).toBe("Abel");
+    expect(inspected.metadata.glyphs).toBe(259);
+    expect(inspected.metadata.sizeBytes).toBe(virtualSize);
+    expect(maxSingleRead).toBeLessThanOrEqual(64 * 1024);
+    expect(totalBytesRead).toBeLessThanOrEqual(128 * 1024);
+  });
+
+  it("rejects WOFF deflate bombs with resource-limit", async () => {
+    const compressed = new Uint8Array(deflateSync(new Uint8Array(4 * 1024 * 1024)));
+    const directoryEnd = 44 + 4 * 20;
+    const totalSize = directoryEnd + compressed.byteLength;
+    const bytes = new Uint8Array(totalSize);
+    const view = new DataView(bytes.buffer);
+    view.setUint32(0, 0x774f4646);
+    view.setUint32(4, 0x00010000);
+    view.setUint32(8, totalSize);
+    view.setUint16(12, 4);
+    ["cmap", "head", "maxp", "name"].forEach((tag, index) => {
+      const rec = 44 + index * 20;
+      for (let i = 0; i < 4; i += 1) bytes[rec + i] = tag.charCodeAt(i);
+      if (tag === "name") {
+        view.setUint32(rec + 4, directoryEnd);
+        view.setUint32(rec + 8, compressed.byteLength);
+        view.setUint32(rec + 12, compressed.byteLength + 64);
+      }
+    });
+    bytes.set(compressed, directoryEnd);
+
+    await expect(
+      extractor.inspect({
+        source: createBufferBinarySource(bytes, "bomb.woff"),
+        file: new File([bytes], "bomb.woff"),
+        vendor: NOOP_VENDOR,
+        signal: new AbortController().signal,
+      }),
+    ).rejects.toMatchObject({ code: "resource-limit" });
   });
 });

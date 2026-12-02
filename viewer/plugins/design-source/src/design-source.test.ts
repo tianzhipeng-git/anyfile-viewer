@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { deflateRawSync, deflateSync, zstdCompressSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import { ViewerError } from "@anyfile/viewer-protocol";
 import {
@@ -10,6 +11,8 @@ import {
   truncated,
 } from "@anyfile/viewer-test";
 import { zipSync } from "fflate";
+import { unzipBounded } from "./bounded-decompress";
+import { decompressFigChunk } from "./figma-parser";
 import { designSourceManifest, designSourceViewer, parseFigmaDocument, parseSketchDocument } from "./index";
 import { probeDesignSource } from "./probe";
 
@@ -190,5 +193,64 @@ describe("design-source-viewer", () => {
     activeTest.abortController.abort();
     expect(activeTest.container.children.length).toBe(0);
     await controller.dispose();
+  });
+
+  it("aborts Figma raw-deflate, zlib, zstd, and spoofed-ZIP decompression bombs with resource-limit", () => {
+    const payload = new Uint8Array(10 * 1024 * 1024);
+    const rawDeflateBomb = new Uint8Array(deflateRawSync(payload));
+    const zlibBomb = new Uint8Array(deflateSync(payload));
+
+    for (const chunk of [rawDeflateBomb, zlibBomb]) {
+      expect(() => decompressFigChunk(chunk, 64 * 1024)).toThrow(ViewerError);
+      try {
+        decompressFigChunk(chunk, 64 * 1024);
+      } catch (error) {
+        expect(error).toBeInstanceOf(ViewerError);
+        expect((error as ViewerError).code).toBe("resource-limit");
+      }
+    }
+
+    if (typeof zstdCompressSync === "function") {
+      const zstdBomb = new Uint8Array(zstdCompressSync(payload));
+      expect(() => decompressFigChunk(zstdBomb, 64 * 1024)).toThrow(ViewerError);
+      try {
+        decompressFigChunk(zstdBomb, 64 * 1024);
+      } catch (error) {
+        expect(error).toBeInstanceOf(ViewerError);
+        expect((error as ViewerError).code).toBe("resource-limit");
+      }
+    }
+
+    // Full raw fig-kiwi stream with a >64 MiB raw-deflate schema bomb
+    const hugeBomb = new Uint8Array(deflateRawSync(new Uint8Array(65 * 1024 * 1024)));
+    const dummyChunk = new Uint8Array(deflateRawSync(new Uint8Array([1, 2, 3])));
+    const rawFig = new Uint8Array(12 + 4 + hugeBomb.byteLength + 4 + dummyChunk.byteLength);
+    rawFig.set(new TextEncoder().encode("fig-kiwi"), 0);
+    const view = new DataView(rawFig.buffer);
+    view.setUint32(8, 100, true);
+    view.setUint32(12, hugeBomb.byteLength, true);
+    rawFig.set(hugeBomb, 16);
+    view.setUint32(16 + hugeBomb.byteLength, dummyChunk.byteLength, true);
+    rawFig.set(dummyChunk, 20 + hugeBomb.byteLength);
+    expect(() => parseFigmaDocument(rawFig, "bomb.fig")).toThrow(ViewerError);
+    try {
+      parseFigmaDocument(rawFig, "bomb.fig");
+    } catch (error) {
+      expect((error as ViewerError).code).toBe("resource-limit");
+    }
+
+    // ZIP bomb with spoofed local-header originalSize = 10 bytes
+    const zipped = new Uint8Array(zipSync({ "canvas.fig": payload }));
+    const zipView = new DataView(zipped.buffer);
+    zipView.setUint32(22, 10, true); // spoof local header uncompressed size
+    expect(() =>
+      unzipBounded(zipped, {
+        maxUncompressedBytes: 64 * 1024,
+        maxImages: 16,
+        maxTotalImageBytes: 64 * 1024,
+        limitMessage: "Archive exceeds uncompressed limit",
+        classify: () => "required",
+      }),
+    ).toThrow(ViewerError);
   });
 });

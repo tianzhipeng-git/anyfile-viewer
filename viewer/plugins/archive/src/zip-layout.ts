@@ -27,26 +27,33 @@ export type ZipDirectory = {
 async function locateEocd(reader: RangeReader): Promise<Region> {
   if (reader.size < 22) throw new ViewerError("invalid-file", "ZIP EOCD 已截断。");
   const directOffset = reader.size - 22;
-  const directSignature = await reader.read(directOffset, 4, "trailer");
-  if (view(directSignature).getUint32(0, true) === EOCD_SIGNATURE) {
-    const bytes = await reader.read(directOffset, 22, "trailer");
-    if (view(bytes).getUint16(20, true) === 0) return { start: directOffset, bytes };
+  const directBytes = await reader.read(directOffset, 22, "trailer");
+  const directView = view(directBytes);
+  if (directView.getUint32(0, true) === EOCD_SIGNATURE && directView.getUint16(20, true) === 0) {
+    return { start: directOffset, bytes: directBytes };
   }
 
-  const minimum = Math.max(0, reader.size - 22 - MAX_COMMENT_LENGTH);
-  for (let offset = reader.size - 23; offset >= minimum; offset -= 1) {
-    reader.throwIfAborted();
-    const signature = await reader.read(offset, 4, "trailer");
-    if (view(signature).getUint32(0, true) !== EOCD_SIGNATURE) continue;
-    const fixed = await reader.read(offset, 22, "trailer");
-    const length = view(fixed).getUint16(20, true);
-    if (offset + 22 + length !== reader.size) continue;
-    return { start: offset, bytes: await reader.read(offset, 22 + length, "trailer") };
+  const tailStart = Math.max(0, reader.size - 22 - MAX_COMMENT_LENGTH);
+  const tail = await reader.read(tailStart, reader.size - tailStart, "trailer");
+  const tailView = view(tail);
+  for (let offset = tail.length - 23; offset >= 0; offset -= 1) {
+    if (tailView.getUint32(offset, true) !== EOCD_SIGNATURE) continue;
+    const length = tailView.getUint16(offset + 20, true);
+    if (offset + 22 + length !== tail.length) continue;
+    return { start: tailStart + offset, bytes: tail.subarray(offset) };
   }
   throw new ViewerError("invalid-file", "找不到 ZIP 中央目录尾记录。");
 }
 
-export async function readDirectoryLayout(reader: RangeReader): Promise<ZipDirectory> {
+export async function readDirectoryLayout(
+  reader: RangeReader,
+  options?: {
+    readonly maxDirectoryLength?: number;
+    readonly maxZip64RecordLength?: number;
+  },
+): Promise<ZipDirectory> {
+  const maxDirectoryLength = options?.maxDirectoryLength ?? 64 * 1024 * 1024;
+  const maxZip64RecordLength = options?.maxZip64RecordLength ?? 64 * 1024 * 1024;
   const eocd = await locateEocd(reader);
   const data = view(eocd.bytes);
   let directoryLength = data.getUint32(12, true);
@@ -77,7 +84,7 @@ export async function readDirectoryLayout(reader: RangeReader): Promise<ZipDirec
       throw new ViewerError("invalid-file", "ZIP64 EOCD 签名无效。");
     }
     const recordLength = readUint64(fixedView, 4) + 12;
-    if (recordLength < 56 || recordLength > 64 * 1024 * 1024) {
+    if (recordLength < 56 || recordLength > maxZip64RecordLength) {
       throw new ViewerError("resource-limit", "ZIP64 EOCD 超过安全上限。");
     }
     const record = recordLength === 56 ? fixed : await reader.read(zip64Offset, recordLength, "trailer");
@@ -91,7 +98,7 @@ export async function readDirectoryLayout(reader: RangeReader): Promise<ZipDirec
   }
 
   if (entryCount > MAX_RECORDS) throw new ViewerError("resource-limit", "ZIP 条目超过 10 万条上限。");
-  if (directoryLength > 64 * 1024 * 1024) throw new ViewerError("resource-limit", "ZIP 中央目录超过 64 MiB 上限。");
+  if (directoryLength > maxDirectoryLength) throw new ViewerError("resource-limit", "ZIP 中央目录超过安全上限。");
   if (!Number.isSafeInteger(directoryOffset + directoryLength) || directoryOffset + directoryLength > reader.size) {
     throw new ViewerError("invalid-file", "ZIP 中央目录偏移超出文件范围。");
   }

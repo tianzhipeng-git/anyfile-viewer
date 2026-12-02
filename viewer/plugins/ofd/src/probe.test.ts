@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { assertReadsWithin, createTrackedFile } from "@anyfile/viewer-test";
+import { assertProbeBoundedReads, assertReadsWithin, createTrackedFile } from "@anyfile/viewer-test";
 import { zipSync } from "fflate";
 
 import { probeOfd } from "./probe";
@@ -25,5 +25,13 @@ describe("OFD probe", () => {
     const aborted = new AbortController();
     aborted.abort();
     await expect(probeOfd({ file: buildOfd(), signal: aborted.signal })).rejects.toMatchObject({ name: "AbortError" });
+  });
+
+  it("reads only bounded slices on oversized ZIP-like files", async () => {
+    const { supportLevel, stats } = await assertProbeBoundedReads(probeOfd, "oversized.ofd", {
+      seedBytes: Uint8Array.of(0x50, 0x4b, 0x03, 0x04),
+    });
+    expect(supportLevel).toBe(0);
+    expect(stats.maxSingleReadBytes).toBeLessThanOrEqual(1024 * 1024);
   });
 });

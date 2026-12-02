@@ -93,7 +93,7 @@ Failures print one JSON object on stderr, `{"code": "...", "message": "..."}`, a
 | `target-not-found` | Re-run `inspect` and copy an `id` from `targets`. |
 | `unsupported-capability` | The format cannot do that operation. Try another one from `capabilities`, or `render`. |
 | `invalid-file` / `encrypted-file` | The file is corrupt, unrecognized, or password-protected. Tell the user. |
-| `runtime-unavailable` | No local browser or WebGL, or a decoder download failed. Set `ANYFILE_BROWSER_PATH` to a Chromium-based browser (add `ANYFILE_BROWSER_ARGS=--no-sandbox` in containers), or check network access. |
+| `runtime-unavailable` | No local browser or WebGL, or a decoder download failed. Set `ANYFILE_BROWSER_PATH` to a local Chromium-based browser, check network access, or report the error to the user if the environment blocks launching the browser. |
 | `timeout` / `resource-limit` | Narrow the scope: pick a smaller target, lower `--max-bytes` or `--max-dim`, or add `LIMIT`. |
 
 ## Offline use

@@ -12,6 +12,7 @@ import { pixelmatorPxdManifest } from "./manifest";
 import { createPxdViewerElements, PxdPreviewViewport } from "./ui";
 
 const MAX_ENTRIES = 10_000;
+const MAX_DIRECTORY_BYTES = 2 * 1024 * 1024;
 const MAX_METADATA_BYTES = 16 * 1024 * 1024;
 const MAX_PREVIEW_BYTES = 64 * 1024 * 1024;
 const SQLITE_HEADER = "SQLite format 3\0";
@@ -72,7 +73,8 @@ async function openPixelmatorPxd(context: OpenViewerContext): Promise<ViewerCont
   try {
     if (typeof createImageBitmap === "undefined") throw new ViewerError("unsupported-environment", copy.unsupported);
     reportProgress({ stage: "reading", message: copy.reading });
-    const inspection = await inspectPxd(file, signal);
+    const inspection = await inspectPxd(file, signal, { maxDirectoryBytes: MAX_DIRECTORY_BYTES });
+    if (inspection?.limitExceeded) throw new ViewerError("resource-limit", copy.limit);
     if (!inspection?.hasMetadata || !inspection.previewName) throw new ViewerError("invalid-file", copy.invalid);
     const zipReader = new ZipReader(new BlobReader(file), { useWebWorkers: false, useCompressionStream: false });
     let previewBlob: Blob;

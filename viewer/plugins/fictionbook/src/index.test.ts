@@ -61,10 +61,60 @@ it.each([["entity.fb2", "invalid-file"], ["invalid.fb2", "invalid-file"], ["deep
   await expect(fictionBookViewer.open(test.context)).rejects.toMatchObject({ code });
   expect(test.container.children).toHaveLength(0);
 });
-it("rejects invalid encoding and oversized input before DOM parsing", () => {
+it("rejects invalid encoding and oversized input before DOM parsing", async () => {
+  expect(FB2_LIMITS.file).toBe(16 * 1024 * 1024);
   expect(() => parseFictionBook(new Uint8Array([0xff, 0xff]), signal())).toThrow();
   expect(() => parseFictionBook(new Uint8Array(FB2_LIMITS.file + 1), signal())).toThrow(expect.objectContaining({ code: "resource-limit" }));
+
+  const arrayBuffer = vi.fn();
+  const oversized = { name: "huge.fb2", size: FB2_LIMITS.file + 1, arrayBuffer } as unknown as File;
+  const zh = createViewerTestContext(oversized); contexts.push(zh);
+  await expect(fictionBookViewer.open({ ...zh.context, locale: "zh-CN" })).rejects.toMatchObject({ code: "resource-limit" });
+  const en = createViewerTestContext(oversized); contexts.push(en);
+  await expect(fictionBookViewer.open({ ...en.context, locale: "en" })).rejects.toMatchObject({ code: "resource-limit" });
+  expect(arrayBuffer).not.toHaveBeenCalled();
+
+  const zipBytes = createOversizedFb2Zip(FB2_LIMITS.file + 1);
+  const oversizedZip = createViewerTestContext(new File([zipBytes], "huge.fb2.zip")); contexts.push(oversizedZip);
+  await expect(fictionBookViewer.open(oversizedZip.context)).rejects.toMatchObject({ code: "resource-limit" });
 });
+
+function createOversizedFb2Zip(uncompressedSize: number): Uint8Array<ArrayBuffer> {
+  const name = new TextEncoder().encode("book.fb2");
+  const compressedSize = 20_000;
+  const localSize = 30 + name.length + compressedSize;
+  const centralSize = 46 + name.length;
+  const total = localSize + centralSize + 22;
+  const buffer = new ArrayBuffer(total);
+  const out = new Uint8Array(buffer);
+  const dv = new DataView(buffer);
+  // Local file header (method 8 deflate, passes openBookZip ratio check <= 1000)
+  dv.setUint32(0, 0x04034b50, true);
+  dv.setUint16(4, 20, true);
+  dv.setUint16(8, 8, true);
+  dv.setUint32(18, compressedSize, true);
+  dv.setUint32(22, uncompressedSize, true);
+  dv.setUint16(26, name.length, true);
+  out.set(name, 30);
+  // Central directory header
+  const cd = localSize;
+  dv.setUint32(cd, 0x02014b50, true);
+  dv.setUint16(cd + 4, 20, true);
+  dv.setUint16(cd + 6, 20, true);
+  dv.setUint16(cd + 10, 8, true);
+  dv.setUint32(cd + 20, compressedSize, true);
+  dv.setUint32(cd + 24, uncompressedSize, true);
+  dv.setUint16(cd + 28, name.length, true);
+  out.set(name, cd + 46);
+  // End of central directory
+  const eocd = localSize + centralSize;
+  dv.setUint32(eocd, 0x06054b50, true);
+  dv.setUint16(eocd + 8, 1, true);
+  dv.setUint16(eocd + 10, 1, true);
+  dv.setUint32(eocd + 12, centralSize, true);
+  dv.setUint32(eocd + 16, localSize, true);
+  return out;
+}
 it("cancels opening, mapping and active resources without late progress", async () => {
   const test = createViewerTestContext(file("normal.fb2")); contexts.push(test);
   const controller = await fictionBookViewer.open(test.context);

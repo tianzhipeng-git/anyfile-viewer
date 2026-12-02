@@ -29,11 +29,25 @@ it.each([64 * 1024 * 1024 + 1, 256 * 1024 * 1024])("opens OBJ with declared inpu
   await viewer.dispose();
 });
 
-it.each([ ["model.obj", 256], ["model.ply", 128] ])("rejects oversized %s before reading", async (name, limit) => {
+it.each([
+  ["model.obj", 256],
+  ["model.off", 128],
+  ["model.gltf", 128],
+  ["model.dae", 128],
+  ["model.glb", 128],
+  ["model.ply", 128],
+  ["model.stl", 128],
+])("rejects oversized %s before reading", async (name, limit) => {
   const ctx = context(name as string, (limit as number) * 1024 * 1024 + 1);
   await expect(mesh3dViewer.open(ctx)).rejects.toMatchObject({ code: "resource-limit", message: `The model file exceeds the ${limit} MiB input limit.` });
   expect(ctx.file.arrayBuffer).not.toHaveBeenCalled();
   expect(ctx.reportPreview).not.toHaveBeenCalled();
+});
+
+it("localizes oversized input error in zh-CN", async () => {
+  const ctx = { ...context("model.obj", 256 * 1024 * 1024 + 1), locale: "zh-CN" as const };
+  await expect(mesh3dViewer.open(ctx)).rejects.toMatchObject({ code: "resource-limit", message: "模型文件超过 256 MiB 输入上限。" });
+  expect(ctx.file.arrayBuffer).not.toHaveBeenCalled();
 });
 
 it("does not label geometry exhaustion as an input size failure", async () => {

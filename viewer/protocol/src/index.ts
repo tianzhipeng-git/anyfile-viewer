@@ -426,34 +426,42 @@ export function abortError(): DOMException {
 }
 
 /**
- * Reads the whole `blob` into memory, streaming chunks and stopping as soon as
- * `signal` aborts. Use it for bounded inputs (headers/probes or files already
- * limited by the caller); callers that own an input budget enforce that budget.
+ * Reads a `ReadableStream<Uint8Array>` chunk by chunk into a contiguous `Uint8Array`,
+ * stopping immediately and cancelling the stream if output exceeds `maxBytes` (throws
+ * `RangeError`) or `signal` aborts (throws `AbortError`).
  */
-export async function readBlob(blob: Blob, signal: AbortSignal): Promise<Uint8Array<ArrayBuffer>> {
-  if (signal.aborted) throw abortError();
-  const reader = blob.stream().getReader();
+export async function readStreamBounded(
+  stream: ReadableStream<Uint8Array>,
+  maxBytes: number,
+  signal?: AbortSignal,
+): Promise<Uint8Array<ArrayBuffer>> {
+  if (signal?.aborted) throw abortError();
+  const reader = stream.getReader();
   const chunks: Uint8Array[] = [];
   let byteLength = 0;
   const cancel = () => void reader.cancel().catch(() => undefined);
-  signal.addEventListener("abort", cancel, { once: true });
+  signal?.addEventListener("abort", cancel, { once: true });
 
   try {
     while (true) {
       const { done, value } = await reader.read();
       if (done) break;
-      chunks.push(value);
       byteLength += value.byteLength;
+      if (byteLength > maxBytes) {
+        await reader.cancel().catch(() => undefined);
+        throw new RangeError(`Stream output exceeds the ${maxBytes} byte limit.`);
+      }
+      chunks.push(value);
     }
   } catch (error) {
-    if (signal.aborted) throw abortError();
+    if (signal?.aborted) throw abortError();
     throw error;
   } finally {
-    signal.removeEventListener("abort", cancel);
+    signal?.removeEventListener("abort", cancel);
     reader.releaseLock();
   }
 
-  if (signal.aborted) throw abortError();
+  if (signal?.aborted) throw abortError();
   const bytes = new Uint8Array(byteLength);
   let offset = 0;
   for (const chunk of chunks) {
@@ -461,6 +469,18 @@ export async function readBlob(blob: Blob, signal: AbortSignal): Promise<Uint8Ar
     offset += chunk.byteLength;
   }
   return bytes;
+}
+
+/**
+ * Reads the whole `blob` into memory, streaming chunks and copying them into a
+ * contiguous `Uint8Array` (~2x peak memory), stopping as soon as `signal` aborts.
+ * Use only for bounded inputs (probe slices `<= 1 MiB` or full-file reads already
+ * checked against the format's input limit). For large formats, prefer range/chunked
+ * streaming over shrinking supported file sizes. Callers must check `blob.size` and
+ * throw `resource-limit` before calling `readBlob()`.
+ */
+export async function readBlob(blob: Blob, signal: AbortSignal): Promise<Uint8Array<ArrayBuffer>> {
+  return readStreamBounded(blob.stream(), Number.POSITIVE_INFINITY, signal);
 }
 
 export function normalizeViewerError(error: unknown, message = "Unable to open this file."): ViewerError {

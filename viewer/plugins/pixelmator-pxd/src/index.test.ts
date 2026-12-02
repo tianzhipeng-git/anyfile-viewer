@@ -63,4 +63,37 @@ describe("Pixelmator PXD viewer protocol compliance", () => {
     test.abortController.abort();
     expect(test.container.childElementCount).toBe(0);
   });
+
+  it("opens a PXD whose central directory is between 1 MiB and 2 MiB", async () => {
+    const entries: Record<string, Uint8Array> = {
+      "metadata.info": new TextEncoder().encode("SQLite format 3\0metadata"),
+      "QuickLook/Thumbnail.webp": new Uint8Array([0x52, 0x49, 0x46, 0x46]),
+    };
+    const empty = new Uint8Array(0);
+    const pad = "a".repeat(760);
+    for (let i = 0; i < 1500; i += 1) {
+      entries[`layers/${pad}-${i}.dat`] = empty;
+    }
+    const bytes = zipSync(entries, { level: 0 });
+    const test = context(new File([bytes.buffer as ArrayBuffer], "large-dir.pxd"));
+    const controller = await pixelmatorPxdViewer.open(test.context);
+
+    expect(test.container.querySelector(".anyfile-pixelmator-pxd-viewer__canvas")).toBeInstanceOf(HTMLCanvasElement);
+    await controller.dispose();
+  });
+
+  it("rejects a PXD whose central directory exceeds 2 MiB with resource-limit", async () => {
+    const size = 2 * 1024 * 1024 + 1024;
+    const payload = new Uint8Array(size);
+    const eocd = new DataView(payload.buffer, size - 22, 22);
+    eocd.setUint32(0, 0x06054b50, true);
+    eocd.setUint16(8, 1, true);
+    eocd.setUint16(10, 1, true);
+    eocd.setUint32(12, 2 * 1024 * 1024 + 1, true);
+    eocd.setUint32(16, 30, true);
+
+    const test = context(new File([payload], "huge-dir.pxd"));
+    await expect(pixelmatorPxdViewer.open(test.context)).rejects.toMatchObject({ code: "resource-limit" });
+    expect(test.container.childElementCount).toBe(0);
+  });
 });

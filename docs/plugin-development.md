@@ -17,9 +17,9 @@ viewer/plugins/<dir>/
   README.md             # 当前能力、实现、依赖、限制、验证命令；不写日期和验证流水
   examples/             # 真实样例 + README.md（来源、许可证、每个文件的用途）
   src/manifest.ts       # 纯数据，只能导入 @anyfile/viewer-protocol 和本地纯数据
-  src/probe.ts          # 有界读取，不加载解析器/渲染器，严禁访问浏览器专属全局
+  src/probe.ts          # 有界读头/尾分片（<= 1 MiB，禁止整文件读取），不加载解析器/渲染器，严禁访问浏览器专属全局
   src/browser-probe.ts  # 可选：需检测浏览器能力（如 WebCodecs）时才建，仅 Web 宿主调用
-  src/extract.ts        # 可选：Node 结构化提取 / 只读 SQL / 纯像素解码（经 BinarySource、共享 XML 与 context.vendor）
+  src/extract.ts        # 可选：Node 结构化提取 / 只读 SQL / 纯像素解码（按 I/O 策略选用 context.source 或惰性 context.file，经共享 XML 与 context.vendor）
   src/index.ts          # 导出 FileViewerPlugin（open() 与可选 captureImage()）
   src/*.test.ts         # 浏览器测试；导出 ./extract 时须另含 // @vitest-environment node 合规测试
 ```
@@ -42,7 +42,20 @@ viewer/plugins/<dir>/
 
 > `@anyfile/agent` 的 `./extract`、`renderer-host` 与 vendor 插件映射由 `pnpm generate:agent` 自动扫描生成，无需手工维护中央总表。插件源码动态加载运行时资产统一使用 `@anyfile/runtime-assets` 的 `importRuntime(url)`，XML 解析统一使用 `@anyfile/runtime-assets` 的共享 XML 接口（不直接调用全局 `DOMParser`），严禁 `new URL("*.wasm", import.meta.url)`。
 
-## 4. 真实样例
+## 4. I/O 与内存策略
+
+核心原则：**不要通过把大文件格式硬砍到 16 MiB 并报错拒读来规避内存问题**（详见[插件协议第 11 节](viewer-plugin-protocol.md)）：
+
+| 情况 / 层级 | 适用范围 | 推荐方式与约束 |
+|---|---|---|
+| **天然小体积格式（缓冲全读）** | 现实中极少超过十几 MiB 的格式（配置、种子、日历/联系人等） | 设置合理小上限（如 `<= 16–32 MiB`），读取前检查 `size > MAX` 并抛 `resource-limit` |
+| **大文件格式——优先随机分片读** | 索引型、容器型或二进制格式（ZIP/Office/PDF/SQLite/PST/WASM 等） | 惰性 `file.slice()` 或 `source.read(offset, length)` / `readSync()` / `filePath`。Agent `./extract` 允许复用基于 `file.slice()` 的 Web 解析器（Node `openAsBlob` 惰性读盘）；原生引擎用 `filePath`，WASM 用 `readSync()` / `mountEmscripten()` |
+| **大文件格式——优先分块流式读** | 顺序文本/行/记录或大 JSON/XML/网格格式（IFC/STEP、日志、CSV、HAR、DXF、OBJ 等） | `context.source.read()` 或 `file.stream()` 按 `256–512 KiB` 分块 + `TextDecoder({ stream: true })`，必要时迁入 Worker；单条记录与输出集合有界 |
+| **暂无法流式化的大文件格式（受限全读）** | 现实中常超过 16–32 MiB、但当前第三方解析器不支持流式的格式 | **保留合理的大文件上限（如 128–256 MiB）**，必要时加大内存预算，不靠砍小上限降级能力；读取前仍须校验 `size > MAX` 避免无界盲读，并将流式/Worker 重构记入 `ROADMAP.md` |
+
+- **Web `probe()` 分片规则**：`probe()` 仅读取有界文件头或文件尾分片（`<= 1 MiB`），严禁整文件读取。
+
+## 5. 真实样例
 
 - 每个插件必须在 `examples/`（或 `fixtures/`）提供至少一个真实格式文件。优先使用上游测试集、可再分发公开样例或用真实软件/库生成的原创文件；手写字节只用于单元测试内的边界构造。
 - 单文件不超过 2 MiB（check:repo 强制），尽量小于 512 KiB。大文件、私有文件和公开下载集合通过环境变量启用的测试读取本地路径，例如 `IFC_TEST_FILE=/abs/model.ifc pnpm test viewer/plugins/ifc`；测试不联网。
@@ -50,7 +63,7 @@ viewer/plugins/<dir>/
 
 至少使用一个非程序生成的、搜索下载的真实文件进行验证, 存放在~/Desktop/anyfile-examples/ 不进入项目目录, 如果搜索不到要告知用户.
 
-## 5. 确定性测试
+## 6. 确定性测试
 
 用 `@anyfile/viewer-test` 的 `createViewerTestContext`、`createTrackedFile`、`truncated` 等工具。每个插件至少覆盖：
 
@@ -64,11 +77,11 @@ viewer/plugins/<dir>/
 
 不写快照测试、不测第三方库自身行为、不为一次性排查留下测试。
 
-## 6. 浏览器验收
+## 7. 浏览器验收
 
 Agent 环境的无头浏览器无法可靠使用文件选择器和 WebGL，不作为合规依据。涉及 Canvas/WebGL/媒体播放/滚动布局的改动，在提交说明中列出“需人工浏览器验收”的样例和检查点（打开、缩放/翻页、窄窗口、切换文件、错误状态），由每周 dev→main review 统一执行。
 
-## 7. 完成定义
+## 8. 完成定义
 
 - `pnpm check` 通过；改动涉及注册、依赖、Worker/WASM、资产或 `next.config.ts` 时 `pnpm build` 也通过。
 - 新增或更新 `r2` 运行时资产时，按[加载部署约定](viewer-loading-and-deployment.md#上传运行时资产到-r2)参考 `cloudflare` skill 使用 `wrangler` 上传至 `anyfile-bucket` 并验证线上返回 HTTP 200。

@@ -29,6 +29,7 @@ async function openFont(context: OpenViewerContext): Promise<ViewerController> {
       ready: "Font opened",
       invalid: "The file is damaged or is not a valid font.",
       tooLarge: "This font is larger than the 32 MiB preview limit.",
+      tableLimit: "A compressed font table exceeds the safety decompression limit.",
       unsupported: "This browser cannot render local font files.",
     },
     "zh-CN": {
@@ -37,6 +38,7 @@ async function openFont(context: OpenViewerContext): Promise<ViewerController> {
       ready: "字体已打开",
       invalid: "文件已损坏，或内容不是有效的字体。",
       tooLarge: "该字体超过 32 MiB 的预览上限。",
+      tableLimit: "字体中的压缩表超过了安全解压上限。",
       unsupported: "当前浏览器无法渲染本地字体文件。",
     },
   });
@@ -62,7 +64,7 @@ async function openFont(context: OpenViewerContext): Promise<ViewerController> {
     if (signal.aborted) throw abortError();
     reportProgress({ stage: "rendering", message: copy.rendering });
 
-    const font = await readFont(new Uint8Array(buffer), file.size);
+    const font = await readFont(new Uint8Array(buffer), file.size, signal);
     if (signal.aborted) throw abortError();
     face = new FontFace(`anyfile-font-${++sequence}`, buffer);
     await face.load();
@@ -83,6 +85,7 @@ async function openFont(context: OpenViewerContext): Promise<ViewerController> {
   } catch (error) {
     dispose();
     if (error instanceof ViewerError || isAbortError(error)) throw error;
+    if (error instanceof RangeError) throw new ViewerError("resource-limit", copy.tableLimit, { cause: error });
     throw new ViewerError("invalid-file", copy.invalid, { cause: error });
   }
 }

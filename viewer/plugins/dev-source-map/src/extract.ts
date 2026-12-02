@@ -15,7 +15,7 @@ import {
   type StructuredExtractor,
   type TargetEntry,
 } from "@anyfile/viewer-protocol";
-import { displaySourcePath, parseSourceMap, type SourceMapDocument } from "./parser";
+import { MAX_SOURCE_MAP_BYTES, displaySourcePath, parseSourceMap, type SourceMapDocument } from "./parser";
 
 const PLUGIN_ID = "dev-source-map-viewer";
 const MAX_SOURCE_TARGETS = 500;
@@ -37,6 +37,9 @@ function mapError(error: unknown): never {
 
 async function loadDocument(context: ExtractContext): Promise<SourceMapDocument> {
   if (context.signal.aborted) throw abortError();
+  if (context.source.size > MAX_SOURCE_MAP_BYTES || context.file.size > MAX_SOURCE_MAP_BYTES) {
+    throw new AgentError("resource-limit", "The source map file exceeds the 128 MiB limit.", { pluginId: PLUGIN_ID });
+  }
   try {
     return await parseSourceMap(context.file, context.signal);
   } catch (error) {

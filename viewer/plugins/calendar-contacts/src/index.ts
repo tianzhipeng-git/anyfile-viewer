@@ -27,7 +27,7 @@ async function openCalendarContacts(context: OpenViewerContext): Promise<ViewerC
       rendering: "Building the list…",
       ready: "File opened",
       invalid: "The file is damaged or is not an iCalendar or vCard file.",
-      tooLarge: "This file is larger than the 32 MiB limit.",
+      tooLarge: "This file is larger than the 16 MiB limit.",
     },
     "zh-CN": {
       reading: "正在读取文件…",
@@ -35,7 +35,7 @@ async function openCalendarContacts(context: OpenViewerContext): Promise<ViewerC
       rendering: "正在生成列表…",
       ready: "文件已打开",
       invalid: "文件已损坏，或不是 iCalendar / vCard 文件。",
-      tooLarge: "该文件超过 32 MiB 的查看上限。",
+      tooLarge: "该文件超过 16 MiB 的查看上限。",
     },
   });
   let view: { readonly root: HTMLElement; dispose(): void } | undefined;

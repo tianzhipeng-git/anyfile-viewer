@@ -30,9 +30,19 @@ describe("ofd ./extract", () => {
         invalidBytes: new TextEncoder().encode("not an ofd"),
         filter: "名称",
       },
-      { name: "embedded-font-outline.ofd", filePath: resolve(EXAMPLES, "embedded-font-outline.ofd"), targetId: "page:2" },
-      { name: "ses-v4-seal.ofd", filePath: resolve(EXAMPLES, "ses-v4-seal.ofd") },
-      { name: "composite-clip.ofd", filePath: resolve(EXAMPLES, "composite-clip.ofd") },
+      {
+        name: "embedded-font-outline.ofd",
+        filePath: resolve(EXAMPLES, "embedded-font-outline.ofd"),
+        targetId: "page:2",
+      },
+      {
+        name: "ses-v4-seal.ofd",
+        filePath: resolve(EXAMPLES, "ses-v4-seal.ofd"),
+      },
+      {
+        name: "composite-clip.ofd",
+        filePath: resolve(EXAMPLES, "composite-clip.ofd"),
+      },
     ]);
   });
 

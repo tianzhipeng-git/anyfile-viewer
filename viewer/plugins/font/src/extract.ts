@@ -6,7 +6,6 @@ import {
   markdownDocumentHeader,
   paginateLines,
   parsePositionCursor,
-  readBlob,
   renderMarkdownTablePage,
   type ExtractContext,
   type InspectPayload,
@@ -16,11 +15,15 @@ import {
   type TargetEntry,
 } from "@anyfile/viewer-protocol";
 import { parseFontDirectory, type FontDirectory, type FontTable } from "./directory";
-import { readFont, type FontInfo } from "./metadata";
+import {
+  FONT_HEADER_BYTES,
+  parseFontMetadataFromTables,
+  readFontTable,
+  type FontInfo,
+  type FontRangeReader,
+} from "./metadata";
 
 const PLUGIN_ID = "font-viewer";
-const MAX_FILE_BYTES = 64 * 1024 * 1024;
-const MAX_TABLE_BYTES = 1024 * 1024;
 
 interface ExtraFontMetrics {
   readonly ascender?: number;
@@ -71,24 +74,6 @@ const UNICODE_RANGE_BITS: readonly (readonly [number, string])[] = [
   [68, "Halfwidth and Fullwidth Forms (U+FF00–FFEF)"],
 ];
 
-async function inflateBytes(bytes: Uint8Array): Promise<Uint8Array> {
-  const stream = new Blob([new Uint8Array(bytes)]).stream().pipeThrough(new DecompressionStream("deflate"));
-  return new Uint8Array(await new Response(stream).arrayBuffer());
-}
-
-async function readTableBytes(bytes: Uint8Array, directory: FontDirectory, tag: string): Promise<Uint8Array | null> {
-  const table = directory.tables.find((item) => item.tag === tag);
-  if (!table || directory.container === "woff2" || table.origLength > MAX_TABLE_BYTES) return null;
-  const stored = bytes.subarray(table.offset, table.offset + table.length);
-  if (table.length === table.origLength) return stored;
-  try {
-    const data = await inflateBytes(stored);
-    return data.byteLength === table.origLength ? data : null;
-  } catch {
-    return null;
-  }
-}
-
 function decodeUnicodeRangeBits(view: DataView): string[] {
   if (view.byteLength < 58) return [];
   const words = [view.getUint32(42), view.getUint32(46), view.getUint32(50), view.getUint32(54)];
@@ -100,11 +85,7 @@ function decodeUnicodeRangeBits(view: DataView): string[] {
   return ranges;
 }
 
-async function readExtraMetrics(bytes: Uint8Array, directory: FontDirectory): Promise<ExtraFontMetrics> {
-  const [hhea, os2] = await Promise.all([
-    readTableBytes(bytes, directory, "hhea"),
-    readTableBytes(bytes, directory, "OS/2"),
-  ]);
+function parseExtraMetrics(hhea: Uint8Array | null, os2: Uint8Array | null): ExtraFontMetrics {
   let ascender: number | undefined;
   let descender: number | undefined;
   let lineGap: number | undefined;
@@ -161,24 +142,41 @@ interface ParsedFont {
 
 async function loadFont(context: ExtractContext): Promise<ParsedFont> {
   if (context.signal.aborted) throw abortError();
-  if (context.file.size > MAX_FILE_BYTES) {
-    throw new AgentError("resource-limit", "Font file exceeds the 64 MiB extraction limit.", { pluginId: PLUGIN_ID });
+  const fileSize = context.source.size;
+  if (fileSize < 12) {
+    throw new AgentError("invalid-file", "File is not a valid SFNT, WOFF, or WOFF2 font.", { pluginId: PLUGIN_ID });
   }
-  const bytes = await readBlob(context.file, context.signal);
+  const headerLength = Math.min(fileSize, FONT_HEADER_BYTES);
+  const header = await context.source.read(0, headerLength, context.signal);
   if (context.signal.aborted) throw abortError();
-  const directory = parseFontDirectory(bytes, context.file.size);
+  const directory = parseFontDirectory(header, fileSize);
   if (!directory) {
     throw new AgentError("invalid-file", "File is not a valid SFNT, WOFF, or WOFF2 font.", { pluginId: PLUGIN_ID });
   }
+  const readRange: FontRangeReader = async (offset, length) => {
+    if (offset + length <= header.byteLength) return header.subarray(offset, offset + length);
+    return context.source.read(offset, length, context.signal);
+  };
   try {
-    const [info, metrics] = await Promise.all([
-      readFont(bytes, context.file.size),
-      readExtraMetrics(bytes, directory),
+    const [name, head, maxp, os2, hhea] = await Promise.all([
+      readFontTable(readRange, directory, "name", context.signal),
+      readFontTable(readRange, directory, "head", context.signal),
+      readFontTable(readRange, directory, "maxp", context.signal),
+      readFontTable(readRange, directory, "OS/2", context.signal),
+      readFontTable(readRange, directory, "hhea", context.signal),
     ]);
     if (context.signal.aborted) throw abortError();
+    const info = parseFontMetadataFromTables(directory, { name, head, maxp, os2 });
+    const metrics = parseExtraMetrics(hhea, os2);
     return { directory, info, metrics };
   } catch (error) {
     if (error instanceof AgentError || isViewerAbortError(error)) throw error;
+    if (error instanceof RangeError) {
+      throw new AgentError("resource-limit", "Font table exceeds the decompression safety limit.", {
+        pluginId: PLUGIN_ID,
+        cause: error,
+      });
+    }
     throw new AgentError("invalid-file", error instanceof Error ? error.message : "Failed to parse font.", {
       pluginId: PLUGIN_ID,
       cause: error,

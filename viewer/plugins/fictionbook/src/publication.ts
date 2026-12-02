@@ -3,7 +3,7 @@ import { ViewerError } from "@anyfile/viewer-protocol";
 import type { PublicationSource } from "@anyfile/rendering-publication";
 import { decodeFb2, FB2_NAMESPACE } from "./encoding";
 import { prepareFb2Section } from "./safe-content";
-export const FB2_LIMITS = { file: 128 * 1024 * 1024, nodes: 100_000, depth: 64, chapters: 2000, chapter: 2 * 1024 * 1024, chapterNodes: 20_000, image: 8 * 1024 * 1024, resources: 32, resourceBytes: 16 * 1024 * 1024, pixels: 16_000_000 };
+export const FB2_LIMITS = { file: 16 * 1024 * 1024, nodes: 100_000, depth: 64, chapters: 2000, chapter: 2 * 1024 * 1024, chapterNodes: 20_000, image: 8 * 1024 * 1024, resources: 32, resourceBytes: 16 * 1024 * 1024, pixels: 16_000_000 };
 export interface Fb2Book extends PublicationSource {
   sections: Map<string, Element[]>;
   anchors: Map<string, string>;
@@ -16,7 +16,7 @@ export function children(node: Element, name: string) {
 }
 export function parseFictionBook(bytes: Uint8Array, signal: AbortSignal): Fb2Book {
   signal.throwIfAborted();
-  if (bytes.length > FB2_LIMITS.file) throw new ViewerError("resource-limit", "FB2 file limit exceeded.");
+  if (bytes.length > FB2_LIMITS.file) throw new ViewerError("resource-limit", "FB2 file exceeds the 16 MiB limit.");
   const source = decodeFb2(bytes);
   if (/<!DOCTYPE|<!ENTITY/i.test(source)) throw new ViewerError("invalid-file", "FB2 DTD and entities are disabled.");
   const doc = parseXmlDocument(source, "application/xml");
