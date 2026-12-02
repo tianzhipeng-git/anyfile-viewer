@@ -22,13 +22,7 @@
 - [x] 中 | 修复 `svg`、`design-source`、`font` 的无界解压与解压炸弹风险 | `svg` `.svgz` 与 `font` `inflateBytes` 在字节限制前无界 `new Response(stream)` 解压（`font` 还全量 `readBlob` 64 MiB，应改为按范围读表，避免靠砍小上限拒绝 CJK 大字库）；`design-source` Figma `inflateSync` 先解压后校验，需改有界流式解压 <2026-12-02 be1a39a>
 - [x] 高 | 收紧小体积 JS 文本/DOM/对象树解析器上限并迁移 `cad-2d` 解码至 Worker | `plist`（64→16 MiB）、`calendar-contacts`/`torrent`（32→16 MiB）、`fictionbook`（128→16 MiB，含 `.fb2.zip`）已收紧至 16 MiB；`cad-2d` DXF 解码迁入 Worker 零拷贝转移；其余大文件高频格式保留原上限并拆为下方独立流式/Worker 重构项 <2026-12-02 d625ff3>
 - [x] 中 | 重构 `ace-code-text` 大文件打开路径为分块流式/虚拟窗口预览（不砍 256 MiB 上限） | 当前 Ace 需全量 `setValue()` 导致大文本/日志内存放大 5–10×；重构为超大文本按块流式读取与虚拟滚动（或与流式日志查看器共用内核），避免靠收紧文件上限规避 OOM <2026-12-02 ab3926a>
-- [ ] 高 | 重构 `mesh-3d`（`.obj` / `.off` / `.gltf` / `.dae` / `.ply`）为 Worker 流式分块几何解析 | 当前文本/JSON/XML 网格在主线程整文件解码与构建（`.obj` 256 MiB / 其余 128 MiB）；迁入 Worker 并改分块流式扫描写入 TypedArray，保持大文件可用且不阻塞主线程
-- [ ] 中 | 重构 `cad-2d`（`.dxf`）Worker 内解析为分块流式实体扫描 | DXF 字节解码已迁入 Worker，但仍整文件解码为大字符串后交 `dxf-parser` 全量建树（128 MiB）；改为 Worker 内按块流式扫描 DXF 组码与图元，降低峰值内存
-- [ ] 中 | 重构 `print-3d`（`.amf` / `.3mf`）XML 解析为 Worker 流式解析 | 当前 `.amf` 与 `.3mf` 内 XML 条目在主线程全量 `DOMParser` 建树（128 MiB）；迁入 Worker 并改为流式 SAX/分块解析顶点与三角形，降低内存放大
-- [ ] 中 | 重构 `har`（Web 与 Agent）为流式/分块条目索引与按需正文读取 | 当前整文件读取后全量 `JSON.parse`（128 MiB），大抓包在 Web 与 Agent 512 MiB Worker 易 OOM；改为流式扫描 `log.entries` 建轻量偏移索引，按需分片读取单条请求/响应正文
-- [ ] 中 | 重构 `dev-source-map`（Web 与 Agent）为流式/分块索引与按需 `sourcesContent`/VLQ 解码 | 当前整文件 `JSON.parse` 并一次性解码全部 VLQ 映射（128 MiB）；改为流式提取 `sources`/`names` 与按需解码目标行段/源文件内容，避免 512 MiB Worker OOM
-- [ ] 高 | 重构二进制/图像/漫画 `./extract` 的 128–256 MiB 全量读取为范围读与按需解码 | 覆盖 `photoshop`（256 MiB + 重复 `buffer.slice`）、`camera-raw`/`hdr-image`/`general-raster`（TGA/Netpbm 256 MiB）、`modern-raster`（HEIC 128 / JXL 256 MiB）、`comic-book`（CBR/CB7 128 MiB 且 `inspect` 解压全图）；改为范围读元数据与按需解码/流式解压，不通过砍小文件上限来拒读大文件
-- [ ] 高 | 重构 Office 与 WASM 数据类插件（Web 与 Agent）为按需范围读/流式/Worker | 覆盖 `excel`（128 MiB 全量 `xlsx.read`）、`duckdb`（128 MiB 内存注册→优先 `filePath`）、`djvu`/`mpp`/`visio`（128 MiB WASM 全量缓冲→`readSync`/`mountEmscripten`）及 Web 侧 `word`/`powerpoint`/`legacy-office`（128 MiB 主线程全量读→按需读 part/Worker）；暂无法流式化的保留大上限并按需加大内存预算，禁止硬砍至 16–32 MiB
+- [ ] 低 | /Users/tianzhipeng/Desktop/anyfile-examples/tts_sample.mp3 无法打开, hex兜底了
 - [ ] 中 | 优化容器类插件子项流式解压与前置校验 | `ml-weights`（Safetensors/GGUF 改为流式/分片解析张量头而非整块读入）、`iwork`（补充流式解压上限防炸弹）、`ofd`/`xps`（XML part 按需/流式解析）、`scientific-data`（MAT v4/v5 改为范围读头）、`mind-map`（`.mm` 前置大小校验）、`sqlite`（无 `filePath` 回退路径补充流式/分片校验）；不通过简单砍小正常大文件上限降低能力
 - [ ] 中 | 补齐 Excel、Word、PowerPoint、Legacy Office 等插件按 `target` 渲染支持 | 当前 Excel 等插件 `render --target` 仅返回 `targetIgnored: true`，需让按 sheet/页/幻灯片渲染生效并在 `inspect` 明确可渲染目标
 - [ ] 中 | 新增邮件查看器（`.eml` / `.msg`） | 解析 RFC 5322 MIME 与 Outlook CFBF `.msg`，展示安全清理正文与附件清单；无 Outlook 打开 `.msg` 搜索痛点极强，邮件高度隐私敏感不愿上传
@@ -61,7 +55,13 @@
 - [ ] 低 | 为 `ffmpeg-video` / `ffmpeg-audio` 补齐站点插件页与格式页，并移出 `scripts/check-repo.mjs` 的 UNPUBLISHED_PLUGINS | 两个回退插件当前仅注册未发布站点页面，补齐后完善插件目录与格式覆盖统计
 - [ ] 中 | 抽取 dji-osmo / gopro-max / insta360 的双轨播放与全景渲染到共享包 | DJI 与 GoPro playback 约 375 行仅 64 行不同；需人工浏览器验收三种相机样例
 - [ ] 高 | 重新设计 samples 管理与展示 | 统一当前分散在格式页与 `/view` 左栏的示例文件管理与展示方式
-
+- [ ] 高 | 重构 `mesh-3d`（`.obj` / `.off` / `.gltf` / `.dae` / `.ply`）为 Worker 流式分块几何解析 | 当前文本/JSON/XML 网格在主线程整文件解码与构建（`.obj` 256 MiB / 其余 128 MiB）；迁入 Worker 并改分块流式扫描写入 TypedArray，保持大文件可用且不阻塞主线程
+- [ ] 中 | 重构 `cad-2d`（`.dxf`）Worker 内解析为分块流式实体扫描 | DXF 字节解码已迁入 Worker，但仍整文件解码为大字符串后交 `dxf-parser` 全量建树（128 MiB）；改为 Worker 内按块流式扫描 DXF 组码与图元，降低峰值内存
+- [ ] 中 | 重构 `print-3d`（`.amf` / `.3mf`）XML 解析为 Worker 流式解析 | 当前 `.amf` 与 `.3mf` 内 XML 条目在主线程全量 `DOMParser` 建树（128 MiB）；迁入 Worker 并改为流式 SAX/分块解析顶点与三角形，降低内存放大
+- [ ] 中 | 重构 `har`（Web 与 Agent）为流式/分块条目索引与按需正文读取 | 当前整文件读取后全量 `JSON.parse`（128 MiB），大抓包在 Web 与 Agent 512 MiB Worker 易 OOM；改为流式扫描 `log.entries` 建轻量偏移索引，按需分片读取单条请求/响应正文
+- [ ] 中 | 重构 `dev-source-map`（Web 与 Agent）为流式/分块索引与按需 `sourcesContent`/VLQ 解码 | 当前整文件 `JSON.parse` 并一次性解码全部 VLQ 映射（128 MiB）；改为流式提取 `sources`/`names` 与按需解码目标行段/源文件内容，避免 512 MiB Worker OOM
+- [ ] 高 | 重构二进制/图像/漫画 `./extract` 的 128–256 MiB 全量读取为范围读与按需解码 | 覆盖 `photoshop`（256 MiB + 重复 `buffer.slice`）、`camera-raw`/`hdr-image`/`general-raster`（TGA/Netpbm 256 MiB）、`modern-raster`（HEIC 128 / JXL 256 MiB）、`comic-book`（CBR/CB7 128 MiB 且 `inspect` 解压全图）；改为范围读元数据与按需解码/流式解压，不通过砍小文件上限来拒读大文件
+- [ ] 高 | 重构 Office 与 WASM 数据类插件（Web 与 Agent）为按需范围读/流式/Worker | 覆盖 `excel`（128 MiB 全量 `xlsx.read`）、`duckdb`（128 MiB 内存注册→优先 `filePath`）、`djvu`/`mpp`/`visio`（128 MiB WASM 全量缓冲→`readSync`/`mountEmscripten`）及 Web 侧 `word`/`powerpoint`/`legacy-office`（128 MiB 主线程全量读→按需读 part/Worker）；暂无法流式化的保留大上限并按需加大内存预算，禁止硬砍至 16–32 MiB
 
 ## 待处理建议
 在每日开发 Agent的执行过程中发现的问题, 更新在这个下方, 每周会经过评估和确认后加入需求池.
