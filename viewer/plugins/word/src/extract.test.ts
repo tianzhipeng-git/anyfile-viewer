@@ -200,4 +200,37 @@ describe("word ./extract", () => {
       code: "encrypted-file",
     });
   });
+
+  it("extracts a DOCX containing an unread >32 MiB embedded media entry", async () => {
+    const W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+    const R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+    const REL = "http://schemas.openxmlformats.org/package/2006/relationships";
+    const bytes = zipSync({
+      "[Content_Types].xml": [
+        strToU8(
+          `<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/></Types>`,
+        ),
+        { level: 0 },
+      ],
+      "_rels/.rels": [
+        strToU8(
+          `<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="${REL}"><Relationship Id="rId1" Type="${R}/officeDocument" Target="word/document.xml"/></Relationships>`,
+        ),
+        { level: 0 },
+      ],
+      "word/document.xml": [
+        strToU8(
+          `<?xml version="1.0" encoding="UTF-8"?><w:document xmlns:w="${W}"><w:body><w:p><w:r><w:t>Hello with large video</w:t></w:r></w:p></w:body></w:document>`,
+        ),
+        { level: 0 },
+      ],
+      "word/media/video1.mp4": [new Uint8Array(33 * 1024 * 1024), { level: 0 }],
+    });
+
+    const ctx = contextFromBytes(bytes, "with-video.docx");
+    const inspected = await extractor.inspect(ctx);
+    expect(inspected.metadata.paragraphCount).toBe(1);
+    const result = await extractor.read(ctx, { maxBytes: DEFAULT_READ_MAX_BYTES });
+    expect(result.content).toContain("Hello with large video");
+  });
 });

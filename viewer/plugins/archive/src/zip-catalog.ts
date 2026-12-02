@@ -6,10 +6,16 @@ import { readDirectoryLayout } from "./zip-layout";
 export const BOOK_ZIP_LIMITS = {
   entries: 10_000,
   directory: 1024 * 1024,
+  openDirectory: 4 * 1024 * 1024,
   entry: 32 * 1024 * 1024,
   expanded: 2 * 1024 ** 3,
   ratio: 1000,
 };
+
+export interface BookZipCatalogOptions {
+  readonly maxDirectoryBytes?: number;
+}
+
 export function safeBookPath(path: string): boolean {
   return (
     !!path &&
@@ -21,21 +27,26 @@ export function safeBookPath(path: string): boolean {
 }
 
 /** Index only: no ZIP decoder, DOM, image runtime or payload reads. */
-export async function readBookZipCatalog(file: File, signal: AbortSignal) {
-  const reader = new RangeReader(file, signal, BOOK_ZIP_LIMITS.directory + 128 * 1024);
+export async function readBookZipCatalog(
+  file: File,
+  signal: AbortSignal,
+  options?: BookZipCatalogOptions,
+) {
+  const maxDirectoryBytes = options?.maxDirectoryBytes ?? BOOK_ZIP_LIMITS.directory;
+  const reader = new RangeReader(file, signal, maxDirectoryBytes + 128 * 1024);
   if (file.size > 2 * 1024 ** 3)
     throw new ViewerError("resource-limit", "ZIP file limit exceeded.");
   const signature = await reader.read(0, 4, "header");
   if (view(signature).getUint32(0, true) !== 0x04034b50)
     throw new ViewerError("invalid-file", "Invalid ZIP signature.");
   const layout = await readDirectoryLayout(reader, {
-    maxDirectoryLength: BOOK_ZIP_LIMITS.directory,
+    maxDirectoryLength: maxDirectoryBytes,
     maxZip64RecordLength: 64 * 1024,
   });
   if (layout.split) throw new ViewerError("invalid-file", "Split ZIP is not supported.");
   if (
     layout.entryCount > BOOK_ZIP_LIMITS.entries ||
-    layout.directoryLength > BOOK_ZIP_LIMITS.directory
+    layout.directoryLength > maxDirectoryBytes
   ) {
     throw new ViewerError("resource-limit", "ZIP index limit exceeded.");
   }

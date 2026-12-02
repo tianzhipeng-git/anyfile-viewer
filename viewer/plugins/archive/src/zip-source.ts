@@ -21,8 +21,19 @@ class FileReader extends Reader<Blob> {
     return result;
   }
 }
-export async function openBookZip(file: File, signal: AbortSignal) {
-  await readBookZipCatalog(file, signal);
+export interface OpenBookZipOptions {
+  readonly maxDirectoryBytes?: number;
+  readonly maxEntryBytes?: number;
+}
+
+export async function openBookZip(
+  file: File,
+  signal: AbortSignal,
+  options?: OpenBookZipOptions,
+) {
+  const maxDirectoryBytes = options?.maxDirectoryBytes ?? BOOK_ZIP_LIMITS.openDirectory;
+  const maxEntryBytes = options?.maxEntryBytes ?? BOOK_ZIP_LIMITS.entry;
+  await readBookZipCatalog(file, signal, { maxDirectoryBytes });
   const zip = new ZipReader(new FileReader(file, signal), {
     useWebWorkers: false,
     useCompressionStream: true,
@@ -38,7 +49,7 @@ export async function openBookZip(file: File, signal: AbortSignal) {
       if (entry.encrypted) throw new ProtectedBookError("Encrypted ZIP");
       total += entry.uncompressedSize;
       if (
-        entry.uncompressedSize > BOOK_ZIP_LIMITS.entry ||
+        entry.uncompressedSize > maxEntryBytes ||
         total > BOOK_ZIP_LIMITS.expanded ||
         entry.uncompressedSize > Math.max(1, entry.compressedSize) * BOOK_ZIP_LIMITS.ratio
       )

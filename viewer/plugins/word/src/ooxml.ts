@@ -227,7 +227,7 @@ export async function openOoxmlPackage(
 
   let zip: BookZip;
   try {
-    zip = await openBookZip(context.file, context.signal);
+    zip = await openBookZip(context.file, context.signal, { maxEntryBytes: Infinity });
   } catch (error) {
     return mapOoxmlError(error, pluginId, label);
   }
