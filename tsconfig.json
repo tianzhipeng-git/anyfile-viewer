@@ -1,6 +1,6 @@
 {
   "compilerOptions": {
-    "target": "ES2017",
+    "target": "ES2022",
     "lib": ["dom", "dom.iterable", "dom.asynciterable", "esnext"],
     "allowJs": true,
     "skipLibCheck": true,

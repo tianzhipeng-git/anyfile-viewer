@@ -4,11 +4,12 @@
 
 ## 1. 准备环境
 
-1. **保护现场**：若当前不在 `dev` 分支或工作区有未提交变更，记录原分支名并执行 `git stash push -u -m "wip-before-weekly-demand"`，全部完成后切回原分支并 `git stash pop` 恢复。
-2. **同步最新 `dev`**：
-   ```bash
-   git fetch origin && git checkout dev && git pull --ff-only origin dev
-   ```
+在临时隔离 worktree 中基于最新 `origin/dev` 编辑 `ROADMAP.md`（不改动主工作区；本次仅改文档，无需执行 `pnpm install`）：
+
+```bash
+git fetch origin
+git worktree add --detach /tmp/anyfile-worktree-weekly-demand origin/dev
+```
 
 ## 2. 收集与分析需求来源
 
@@ -40,12 +41,12 @@
    - 排查高频办公、文档、数据、工程与归档格式中缺少 `./extract` 结构化读取或按 `target` 渲染的插件，以及 CLI/MCP 易用性缺口。
    - **排除项**：纯文本/代码、常见静态图片等 Agent 原生已可直接读取的格式，不要为了补齐而补齐。
 6. **新格式拓展调研**
-   - 遵循 `docs/tasks/选格式.md` 的三问筛选（有搜索需求、痛点强且依赖大型桌面软件或隐私敏感不愿上传、工程成本匹配回报），排除系统已支持与刻意不做深的格式。
+   - 按三问筛选（有搜索需求、痛点强且依赖大型桌面软件或隐私敏感不愿上传、工程成本匹配回报），排除系统已支持与刻意不做深的格式。
 
 ## 3. 更新 `ROADMAP.md` 规则
 
 - **条目格式**：严格沿用 `- [ ] 难度 | 需求 | 备注`（`低`/`中`/`高` 定义见 `ROADMAP.md` 顶部）。
-- **只写需求不写实现**：只描述要解决的问题与目标范围，不写具体实现细节。
+- **明确对象，不写实现**：只描述要解决的问题与目标范围，不写具体实现细节；每条需求须点明具体插件 ID、格式扩展名或文件路径，禁止使用“8 个插件”等模糊数量表述。
 - **不碰已完成与受阻项**：只新增、调整或重排 `[ ]` 条目并清理 `## 待处理建议`；保留 `[x]` 与 `[!]` 条目交由每周 review 处理。
 - **去重与已支持校验**：追加格式类需求前，必须先检查代码库尚未支持（`grep -rn '"\.<ext>"' viewer/plugins/*/src/`）且需求池无重复；备注必须写明需求证据（Feedback/GA4 数据、搜索量、论坛痛点、依赖大型桌面软件等）。
 - **排序原则**：越靠上优先级越高。总体按「线上真实故障与高频用户痛点 > 高投入产出比补齐 > 新格式拓展」排序；新格式遵循「格式多优先于支持深」，优先有明确证据且需依赖大型桌面软件或隐私敏感的格式。
@@ -60,13 +61,17 @@
   lark-cli im +messages-send --user-id ou_a943cca571fcd87db12f30a8289a3e6b --text "<简明说明需要确认的事项>" --as bot --json
   ```
 
-## 5. 校验与提交
+## 5. 校验、提交与清理
 
-1. 用 `git diff ROADMAP.md` 核对：格式统一、无重复条目、无实现细节堆砌、待办数量 ≥ 20 且难度均衡。
-2. 确认仅改动 `ROADMAP.md` 后直接提交并推送到 `dev`（提交说明简述各来源新增/清理/重排摘要）：
+1. 在 `/tmp/anyfile-worktree-weekly-demand` 中用 `git diff ROADMAP.md` 核对：格式统一、无重复条目、无实现细节堆砌、待办数量 ≥ 20 且难度均衡。
+2. 确认仅改动 `ROADMAP.md` 后直接提交并推送到 `origin/dev`（提交说明简述各来源新增/清理/重排摘要）：
    ```bash
+   cd /tmp/anyfile-worktree-weekly-demand
    git add ROADMAP.md
    git commit -m "chore(roadmap): weekly demand triage and replenishment"
-   git push origin dev
+   git push origin HEAD:dev
    ```
-3. 若第 1 步保存了现场，切回原分支并执行 `git stash pop` 恢复。
+3. 无论成功还是中途失败，退出前都从主仓库目录清理临时 worktree：
+   ```bash
+   git worktree remove --force /tmp/anyfile-worktree-weekly-demand
+   ```

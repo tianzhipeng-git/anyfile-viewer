@@ -33,7 +33,7 @@
 
 ## 3. 结果覆盖与 GA4 报表配置
 
-- **已覆盖结果信号**：`browser-image`（`static`/`animation`）、`photoshop-document`（`static`）、`mesh-3d`（首次有效 WebGL 绘制 `static`）、`insta360`/`gopro-max`/`dji-osmo`（`static`/`video_frame` + `video_playback`）、`hex-viewer`（固定计 `fallback`）。其余插件仅记录初始化和显式失败，初始化后离开计 `unmeasured`。
+- **结果信号覆盖**：各插件对 `reportPreview`（及 `hex-viewer` 固定计 `fallback`）的接入以插件源码与 `@anyfile/viewer-test` 的 `expectPreviewReported` 合规检查为准；未接入的插件仅记录初始化和显式失败，初始化后离开计 `unmeasured`。
 - **GA4 资源**：资源 `556331864` / 数据流 `15861388657`（关闭增强型衡量）。
   - 自定义维度：`task_entry`、`file_source`、`format`、`plugin`、`size_bucket`、`outcome`、`preview_kind`、`reason_code`（`animation_control` 的 `action` 维度如用于报表须在后台注册）。
   - 自定义指标：`duration_ms`（毫秒）。

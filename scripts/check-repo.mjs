@@ -25,10 +25,11 @@ const INLINE_WASM_URL = /new\s+URL\s*\([^)]*\.wasm["'`][^)]*import\.meta\.url/;
 const BUNDLER_IGNORE_COMMENT = /webpackIgnore|turbopackIgnore|@vite-ignore/;
 const RAW_DOM_PARSER = /\bnew\s+DOMParser\s*\(/;
 
-function stripComments(source) {
-  return source
-    .replace(/\/\*[\s\S]*?\*\//g, "")
-    .replace(/(^|[^:\\])\/\/[^\n]*/g, "$1");
+function stripCommentsAndStrings(source) {
+  return source.replace(
+    /\/\*[\s\S]*?\*\/|\/\/[^\n]*|"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'|`(?:\\[\s\S]|[^`\\$]|\$(?!\{))*`/g,
+    (match) => (match.startsWith("/") ? "" : '""'),
+  );
 }
 
 const errors = [];
@@ -143,7 +144,7 @@ for (const name of pluginDirectories) {
 
   const probePath = join(root, "src/probe.ts");
   if (existsSync(probePath)) {
-    const probeMatch = stripComments(read(probePath)).match(PROBE_BROWSER_GLOBALS);
+    const probeMatch = stripCommentsAndStrings(read(probePath)).match(PROBE_BROWSER_GLOBALS);
     if (probeMatch) {
       fail(`${probePath}: probes must not access browser-only global "${probeMatch[1]}"`);
     }
@@ -163,7 +164,7 @@ for (const name of pluginDirectories) {
     if (!isTest && INLINE_WASM_URL.test(source)) {
       fail(`${path}: do not inline .wasm via new URL(..., import.meta.url); load from /vendor/<pkg>/<version>/`);
     }
-    if (!isTest && RAW_DOM_PARSER.test(stripComments(source))) {
+    if (!isTest && RAW_DOM_PARSER.test(stripCommentsAndStrings(source))) {
       fail(`${path}: do not call new DOMParser() directly; use @anyfile/runtime-assets/xml`);
     }
   }
@@ -184,7 +185,7 @@ for (const entry of readdirSync("viewer", { withFileTypes: true })) {
     if (!isTest && INLINE_WASM_URL.test(source)) {
       fail(`${path}: do not inline .wasm via new URL(..., import.meta.url); load from /vendor/<pkg>/<version>/`);
     }
-    if (!isTest && RAW_DOM_PARSER.test(stripComments(source))) {
+    if (!isTest && RAW_DOM_PARSER.test(stripCommentsAndStrings(source))) {
       fail(`${path}: do not call new DOMParser() directly; use @anyfile/runtime-assets/xml`);
     }
   }

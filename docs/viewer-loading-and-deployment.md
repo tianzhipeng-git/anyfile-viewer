@@ -21,7 +21,7 @@
 - 页面字典按 locale 在服务端加载，插件文案随完整实现加载；Server → Client props 可序列化，本地 `File` / handle 保留在客户端。
 - SSG/SSR 只生成外壳，不读取用户文件，也不在服务端初始化浏览器运行时。
 
-新增插件须在共享注册表 `@anyfile/viewer-registry`（`viewer/registry/src/groups/<domain>.ts`）登记 Manifest 与 `./probe`，在 Web 注册表（`src/lib/registrations/<domain>.ts`，总入口 [viewer-registrations.ts](../src/lib/viewer-registrations.ts)）绑定 `load()`，并在插件目录提供 `policy.json`。没有独立运行时资产也要显式声明空 `runtimeSets`。全局体积预算维护在 [plugin-policies.json](../viewer/plugin-policies.json)。注册顺序仅用于同等级排序，不能替代内容 probe。
+新增插件须在共享注册表 `@anyfile/viewer-registry`（`viewer/registry/src/groups/<domain>.ts`）登记 Manifest 与 `./probe`，在 Web 注册表 [viewer-registrations.ts](../src/lib/viewer-registrations.ts) 绑定 `load()`，并在插件目录提供 `policy.json`。没有独立运行时资产也要显式声明空 `runtimeSets`。全局体积预算维护在 [plugin-policies.json](../viewer/plugin-policies.json)。注册顺序仅用于同等级排序，不能替代内容 probe。
 
 ## 2. 资产来源与准备
 

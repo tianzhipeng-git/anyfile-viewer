@@ -4,14 +4,14 @@
 
 ## 1. 准备环境与领取任务
 
-1. **保护现场**：若当前不在 `dev` 分支或工作区有未提交变更，记录原分支名并执行 `git stash push -u -m "wip-before-daily-dev"`，待全部工作结束后再切回原分支并 `git stash pop` 恢复。
-2. **基于最新 `dev` 创建任务分支**：
+1. **创建隔离 worktree（不改动主工作区）**：
    ```bash
-   git fetch origin && git checkout dev && git pull --ff-only origin dev
-   git checkout -b agent/<YYYY-MM-DD>-<topic>
+   git fetch origin
+   git worktree add -b agent/<YYYY-MM-DD>-<topic> /tmp/anyfile-worktree-<topic> origin/dev
+   cd /tmp/anyfile-worktree-<topic> && pnpm install --frozen-lockfile
    ```
-   每个任务独立分支，一个分支只做一件事。
-3. **领取任务**：用户直接指定的任务优先；否则从根目录 `ROADMAP.md` 的 `## 需求` 领取最靠上的 `[ ]` 条目。动手前按 `AGENTS.md` 文档路由阅读相关规范（如新增格式/插件必读 `docs/plugin-development.md`）。
+   每个任务独立分支与临时 worktree，`pnpm install --frozen-lockfile` 会直接复用本机 pnpm store，不干扰用户主工作区的分支与未提交改动。
+2. **领取任务**：用户直接指定的任务优先；否则从根目录 `ROADMAP.md` 的 `## 需求` 领取最靠上的 `[ ]` 条目。动手前按 `AGENTS.md` 文档路由阅读相关规范（如新增格式/插件必读 `docs/plugin-development.md`）。
 
 ## 2. 开发与协作规则
 
@@ -30,14 +30,18 @@
    - 改动 `viewer/agent` 或插件 `./extract` 打包边界时加跑：`pnpm --filter @anyfile/agent build`
    - 新增或更新 `r2` 运行时资产时，按 `docs/plugin-development.md`「完成定义」上传并验证。
 3. **提交说明**：写清三项——做了什么、验证了什么、哪些需要人工浏览器验收（标准见 `docs/plugin-development.md`「浏览器验收」）。
-4. **本地合并回 `dev` 并推送**（不提 PR）：
+4. **合并回 `dev`、推送并清理 worktree**（不提 PR，不触碰主工作区）：
    ```bash
-   git fetch origin && git checkout dev && git pull --ff-only origin dev
+   git fetch origin
+   git checkout --detach origin/dev
    git merge --no-ff agent/<YYYY-MM-DD>-<topic>
-   git push origin dev
-   git branch -d agent/<YYYY-MM-DD>-<topic>
+   git push origin HEAD:dev
    ```
-   全部完成后，若第 1 步保存了现场，切回原分支并执行 `git stash pop` 恢复。
+   无论成功、受阻还是中途失败，退出前都从主仓库目录清理临时 worktree 与分支：
+   ```bash
+   git worktree remove --force /tmp/anyfile-worktree-<topic>
+   git branch -D agent/<YYYY-MM-DD>-<topic>
+   ```
 
 ## 4. 自主决策与用户确认
 

@@ -51,7 +51,7 @@
 - [ ] 高 | 新增医学/科学体数据查看器（`.nii` / `.nii.gz` / `.nrrd`） | `docs/domains/images.md` 未实施项；科研/医疗影像高度敏感不愿上传，需三视图切片与窗宽窗位，替代 3D Slicer 等大型桌面软件
 - [ ] 高 | 实现本地分屏文件对比（Side-by-Side Diff） | 法务/财务/研发/设计师高频需免上传对比两份敏感文件（PDF/DOCX 文档、表格、图片/PSD 卷帘与像素差值、代码/JSON）；跨插件复用现有渲染器，打造强差异化平台能力
 - [ ] 低 | 在仓库与网站增加可检索的支持格式与能力清单 | 自动汇总全站支持的扩展名与 Web/Agent 能力矩阵，便于用户和 Agent 检索
-- [ ] 低 | 修复 `scripts/check-repo.mjs` 中 `PROBE_BROWSER_GLOBALS` 误匹配字符串字面量 | 检查 `probe.ts` 时忽略字符串字面量，避免检查 `"document.json"` 等条目名触发误报
+- [x] 低 | 修复 `scripts/check-repo.mjs` 中 `PROBE_BROWSER_GLOBALS` 误匹配字符串字面量 | 检查 `probe.ts` 时忽略字符串字面量，避免检查 `"document.json"` 等条目名触发误报
 - [ ] 低 | 校准开发者与数据类格式页的 `typicalLevel` 支持等级 | 核对并统一 `torrent`、`safetensors`、`gguf`、`wasm`、`map`、`npy`/`npz`、`duckdb`、`har` 等格式页的 `typicalLevel`，使其与实际 `probe()` 返回值及 `docs/domains/` 支持矩阵一致
 - [ ] 低 | 为缺少真实样例的插件补 `examples/`，逐个移出 check-repo 的 PLUGINS_WITHOUT_SAMPLES | 先做 code、sqlite、hex、dev-wasm 等易获得样例的
 - [ ] 低 | 为 `ffmpeg-video` / `ffmpeg-audio` 补齐站点插件页与格式页，并移出 `scripts/check-repo.mjs` 的 UNPUBLISHED_PLUGINS | 两个回退插件当前仅注册未发布站点页面，补齐后完善插件目录与格式覆盖统计
