@@ -9,6 +9,7 @@ import {
   decodeWindowRow,
   findRowIndexForByte,
   isByteCoveredByWindow,
+  nextByteAfterRow,
   parseTextWindow,
 } from "./text-window";
 
@@ -91,5 +92,27 @@ describe("text-window", () => {
     expect(findRowIndexForByte(win.rows, 0)).toBe(0);
     expect(findRowIndexForByte(win.rows, 4)).toBe(1);
     expect(findRowIndexForByte(win.rows, 999)).toBe(2);
+  });
+
+  it("computes exact nextByteAfterRow across CRLF, LF, CR, and wrapped continuation rows", () => {
+    const crlfBytes = encoder.encode("row1\r\nrow2\r\nrow3\r\n");
+    const crlfWin = parseTextWindow(crlfBytes, 0, crlfBytes.byteLength + 100);
+    expect(nextByteAfterRow(crlfWin, 0)).toBe(crlfWin.rows[1].byteOffset);
+    expect(nextByteAfterRow(crlfWin, 1)).toBe(crlfWin.rows[2].byteOffset);
+    // End of window with CRLF terminator must advance by +2, not +1
+    expect(nextByteAfterRow(crlfWin, 2)).toBe(crlfBytes.byteLength);
+
+    const crBytes = encoder.encode("a\rb\r");
+    const crWin = parseTextWindow(crBytes, 100, 100 + crBytes.byteLength + 50);
+    expect(nextByteAfterRow(crWin, 0)).toBe(crWin.rows[1].byteOffset);
+    expect(nextByteAfterRow(crWin, 1)).toBe(100 + crBytes.byteLength);
+
+    // Wrapped continuation rows have 0-byte separator between segments and at mid-line window end
+    const longLine = new Uint8Array(MAX_ROW_BYTES * 2 + 100).fill(0x61); // 'a'
+    const wrappedWin = parseTextWindow(longLine, 0, longLine.byteLength + 500);
+    expect(wrappedWin.rows.length).toBe(3);
+    expect(nextByteAfterRow(wrappedWin, 0)).toBe(MAX_ROW_BYTES);
+    expect(nextByteAfterRow(wrappedWin, 1)).toBe(MAX_ROW_BYTES * 2);
+    expect(nextByteAfterRow(wrappedWin, 2)).toBe(longLine.byteLength);
   });
 });

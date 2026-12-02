@@ -12,6 +12,7 @@ import {
   decodeWindowRow,
   findRowIndexForByte,
   isByteCoveredByWindow,
+  nextByteAfterRow,
   parseTextWindow,
   type TextWindow,
   type TextWindowRow,
@@ -157,18 +158,22 @@ export async function openLargeText(context: OpenViewerContext): Promise<ViewerC
   let avgBytesPerRow = 80;
   let renderAbort: AbortController | undefined;
   let resizeObserver: ResizeObserver | undefined;
+  let firstVisibleRowIdx = 0;
   let firstVisibleByte = 0;
   let nextPageByte = 0;
   let lastVisibleCount = 24;
   let lastProgrammaticScrollTop: number | undefined;
+  let wheelDeltaRemainder = 0;
 
   const getVirtualMetrics = () => {
     const viewportHeight = Math.max(viewport.clientHeight || DEFAULT_VIEWPORT_HEIGHT, ROW_HEIGHT);
     const visibleRows = Math.max(1, Math.ceil(viewportHeight / ROW_HEIGHT));
     const estimatedRows = Math.max(1, Math.ceil(file.size / avgBytesPerRow));
-    const virtualHeight = Math.min(Math.max(estimatedRows * ROW_HEIGHT, viewportHeight), MAX_VIRTUAL_HEIGHT);
+    const rawVirtualHeight = estimatedRows * ROW_HEIGHT;
+    const isHeightCapped = rawVirtualHeight > MAX_VIRTUAL_HEIGHT;
+    const virtualHeight = Math.min(Math.max(rawVirtualHeight, viewportHeight), MAX_VIRTUAL_HEIGHT);
     const maxScrollTop = Math.max(virtualHeight - viewportHeight, 0);
-    return { viewportHeight, visibleRows, virtualHeight, maxScrollTop };
+    return { viewportHeight, visibleRows, virtualHeight, maxScrollTop, isHeightCapped };
   };
 
   const syncScrollTopForByte = (byteOffset: number, alignEnd: boolean) => {
@@ -218,16 +223,18 @@ export async function openLargeText(context: OpenViewerContext): Promise<ViewerC
     const firstVisibleIdx = alignEnd
       ? Math.max(0, totalWinRows - visibleRows)
       : findRowIndexForByte(win.rows, anchorByte);
-    const renderStart = Math.max(0, firstVisibleIdx - OVERSCAN_ROWS);
+    const maxLeadingOverscan = Math.min(OVERSCAN_ROWS, Math.floor(viewport.scrollTop / ROW_HEIGHT));
+    const renderStart = Math.max(0, firstVisibleIdx - maxLeadingOverscan);
     const renderEnd = Math.min(totalWinRows, firstVisibleIdx + visibleRows + OVERSCAN_ROWS);
     const visibleEndIdx = Math.min(totalWinRows - 1, firstVisibleIdx + visibleRows - 1);
 
     const firstRow = win.rows[firstVisibleIdx];
     const lastRow = win.rows[visibleEndIdx];
+    firstVisibleRowIdx = firstVisibleIdx;
     firstVisibleByte = firstRow.byteOffset;
-    nextPageByte = Math.min(file.size, win.startByte + lastRow.sliceEnd + 1);
+    nextPageByte = nextByteAfterRow(win, visibleEndIdx);
 
-    const layerTop = Math.max(0, viewport.scrollTop - (firstVisibleIdx - renderStart) * ROW_HEIGHT);
+    const layerTop = viewport.scrollTop - (firstVisibleIdx - renderStart) * ROW_HEIGHT;
     const fragment = document.createDocumentFragment();
     for (let i = renderStart; i < renderEnd; i += 1) {
       const row = win.rows[i];
@@ -278,7 +285,9 @@ export async function openLargeText(context: OpenViewerContext): Promise<ViewerC
     renderAbort = currentAbort;
 
     try {
-      const win = await loadWindow(anchorByte, alignEnd, currentAbort.signal);
+      const win = cachedWindow && isByteCoveredByWindow(cachedWindow, anchorByte, alignEnd)
+        ? cachedWindow
+        : await loadWindow(anchorByte, alignEnd, currentAbort.signal);
       if (disposed || currentAbort.signal.aborted || signal.aborted) return;
       paintWindow(win, anchorByte, alignEnd);
     } catch (error) {
@@ -315,7 +324,71 @@ export async function openLargeText(context: OpenViewerContext): Promise<ViewerC
       return;
     }
     lastProgrammaticScrollTop = undefined;
+    wheelDeltaRemainder = 0;
     renderFromScroll();
+  };
+
+  const handleWheel = (event: WheelEvent) => {
+    if (disposed || signal.aborted || event.ctrlKey) return;
+    const { viewportHeight, visibleRows, isHeightCapped } = getVirtualMetrics();
+    if (!isHeightCapped) return;
+
+    const unitScale =
+      event.deltaMode === 1 ? ROW_HEIGHT : event.deltaMode === 2 ? viewportHeight : 1;
+    const deltaX = event.deltaX * unitScale;
+    const deltaY = event.deltaY * unitScale;
+    if (deltaY === 0 || Math.abs(deltaX) > Math.abs(deltaY)) return;
+
+    event.preventDefault();
+
+    wheelDeltaRemainder += deltaY;
+    const rowDelta = Math.trunc(wheelDeltaRemainder / ROW_HEIGHT);
+    if (rowDelta === 0) return;
+    wheelDeltaRemainder -= rowDelta * ROW_HEIGHT;
+
+    const win = cachedWindow;
+    if (!win || win.rows.length === 0) return;
+
+    if (rowDelta < 0 && firstVisibleByte === 0) {
+      wheelDeltaRemainder = 0;
+      return;
+    }
+
+    const atFileEnd = win.endByte >= file.size;
+    const maxBottomIdx = Math.max(0, win.rows.length - visibleRows);
+    if (rowDelta > 0 && atFileEnd && firstVisibleRowIdx >= maxBottomIdx) {
+      wheelDeltaRemainder = 0;
+      return;
+    }
+
+    const rawTargetIdx = firstVisibleRowIdx + rowDelta;
+    let targetByte: number;
+    let alignEnd = false;
+
+    if (rawTargetIdx <= 0) {
+      if (win.startByte === 0) {
+        targetByte = 0;
+        wheelDeltaRemainder = 0;
+      } else {
+        targetByte = Math.max(0, win.rows[0].byteOffset + rawTargetIdx * Math.round(win.avgBytesPerRow));
+      }
+    } else if (atFileEnd && rawTargetIdx >= maxBottomIdx) {
+      targetByte = file.size;
+      alignEnd = true;
+      wheelDeltaRemainder = 0;
+    } else if (rawTargetIdx < win.rows.length) {
+      targetByte = win.rows[rawTargetIdx].byteOffset;
+    } else {
+      const afterWindowByte = nextByteAfterRow(win, win.rows.length - 1);
+      const extraRows = rawTargetIdx - win.rows.length;
+      targetByte = Math.min(file.size, afterWindowByte + extraRows * Math.round(win.avgBytesPerRow));
+      alignEnd = targetByte >= file.size;
+    }
+
+    firstVisibleRowIdx = Math.max(0, Math.min(win.rows.length - 1, rawTargetIdx));
+    firstVisibleByte = targetByte;
+    syncScrollTopForByte(targetByte, alignEnd);
+    void renderAt(targetByte, alignEnd);
   };
 
   const handleActionClick = (event: MouseEvent) => {
@@ -324,6 +397,7 @@ export async function openLargeText(context: OpenViewerContext): Promise<ViewerC
     const button = target.closest<HTMLButtonElement>("button[data-action]");
     if (!button || button.disabled) return;
     const action = button.dataset.action;
+    wheelDeltaRemainder = 0;
 
     if (action === "top") {
       syncScrollTopForByte(0, false);
@@ -351,6 +425,7 @@ export async function openLargeText(context: OpenViewerContext): Promise<ViewerC
     renderAbort = undefined;
     cachedWindow = undefined;
     viewport.removeEventListener("scroll", handleScroll);
+    viewport.removeEventListener("wheel", handleWheel);
     actions.removeEventListener("click", handleActionClick);
     resizeObserver?.disconnect();
     resizeObserver = undefined;
@@ -366,6 +441,7 @@ export async function openLargeText(context: OpenViewerContext): Promise<ViewerC
     if (signal.aborted) throw abortError();
 
     viewport.addEventListener("scroll", handleScroll, { passive: true });
+    viewport.addEventListener("wheel", handleWheel, { passive: false });
     actions.addEventListener("click", handleActionClick);
     if (typeof ResizeObserver !== "undefined") {
       resizeObserver = new ResizeObserver(() => renderFromScroll());

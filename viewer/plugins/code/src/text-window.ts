@@ -274,3 +274,25 @@ export function findRowIndexForByte(rows: readonly TextWindowRow[], byteOffset: 
   }
   return low;
 }
+
+/**
+ * Computes the absolute byte offset of the row immediately following `rowIndex`
+ * in `window`, accounting for LF, CRLF, CR, and wrapped continuation rows.
+ */
+export function nextByteAfterRow(window: TextWindow, rowIndex: number): number {
+  if (rowIndex + 1 < window.rows.length) {
+    return window.rows[rowIndex + 1].byteOffset;
+  }
+  const row = window.rows[rowIndex];
+  const end = row.sliceEnd;
+  let terminatorLen = 0;
+  if (end < window.bytes.byteLength) {
+    const byte = window.bytes[end];
+    if (byte === 0x0d) {
+      terminatorLen = end + 1 < window.bytes.byteLength && window.bytes[end + 1] === 0x0a ? 2 : 1;
+    } else if (byte === 0x0a) {
+      terminatorLen = 1;
+    }
+  }
+  return Math.min(window.fileSize, window.startByte + end + terminatorLen);
+}
