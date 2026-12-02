@@ -1,8 +1,12 @@
 import type { AudioFileInspection } from "./types";
 
 const MAX_CHUNKS = 128;
-const MP3_BITRATES = [0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320];
-const SAMPLE_RATES = [44_100, 48_000, 32_000];
+// Layer III bitrate index tables (kbps). MPEG-1 differs from MPEG-2/2.5.
+const MPEG1_BITRATES = [0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320];
+const MPEG2_BITRATES = [0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160];
+const MPEG1_SAMPLE_RATES = [44_100, 48_000, 32_000];
+const MPEG2_SAMPLE_RATES = [22_050, 24_000, 16_000];
+const MPEG25_SAMPLE_RATES = [11_025, 12_000, 8_000];
 
 function ascii(bytes: Uint8Array, offset: number, length: number) {
   return String.fromCharCode(...bytes.subarray(offset, offset + length));
@@ -17,14 +21,20 @@ function u32le(bytes: Uint8Array, offset: number) {
 }
 
 function parseMp3Frame(bytes: Uint8Array, offset: number) {
-  if (offset + 4 > bytes.length || bytes[offset] !== 0xff || (bytes[offset + 1] & 0xfe) !== 0xfa) return undefined;
-  const bitrate = MP3_BITRATES[(bytes[offset + 2] >> 4) & 0x0f];
-  const sampleRate = SAMPLE_RATES[(bytes[offset + 2] >> 2) & 0x03];
+  if (offset + 4 > bytes.length || bytes[offset] !== 0xff || (bytes[offset + 1] & 0xe0) !== 0xe0) return undefined;
+  // Version: 00=MPEG-2.5, 01=reserved, 10=MPEG-2, 11=MPEG-1. Layer: 01=Layer III.
+  const version = (bytes[offset + 1] >> 3) & 0x03;
+  if (version === 1 || ((bytes[offset + 1] >> 1) & 0x03) !== 1) return undefined;
+  const bitrateIndex = (bytes[offset + 2] >> 4) & 0x0f;
+  const sampleRateIndex = (bytes[offset + 2] >> 2) & 0x03;
+  if (sampleRateIndex === 3) return undefined;
+  const bitrate = (version === 3 ? MPEG1_BITRATES : MPEG2_BITRATES)[bitrateIndex];
+  const sampleRate = (version === 3 ? MPEG1_SAMPLE_RATES : version === 2 ? MPEG2_SAMPLE_RATES : MPEG25_SAMPLE_RATES)[sampleRateIndex];
   if (!bitrate || !sampleRate) return undefined;
   const padding = (bytes[offset + 2] >> 1) & 1;
   return {
     channels: (bytes[offset + 3] >> 6) === 3 ? 1 : 2,
-    length: Math.floor(144_000 * bitrate / sampleRate) + padding,
+    length: Math.floor((version === 3 ? 144_000 : 72_000) * bitrate / sampleRate) + padding,
     sampleRate,
   };
 }

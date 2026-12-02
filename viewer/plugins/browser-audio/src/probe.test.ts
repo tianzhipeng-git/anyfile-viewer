@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { createDeferredFile } from "@anyfile/viewer-test";
 
+import { inspectMp3Frames } from "./basic-formats";
 import { inspectBrowserAudioFile } from "./inspect";
 import { probeBrowserAudio } from "./probe";
 
@@ -99,6 +100,7 @@ describe("browser audio probe", () => {
     ["mp3-cbr.mp3", "MP3", "MP3"],
     ["mp3-vbr-xing.mp3", "MP3", "MP3"],
     ["mp3-id3-apic.mp3", "MP3", "MP3"],
+    ["mp3-mpeg2-l3.mp3", "MP3", "MP3"],
     ["wave-s16le.wav", "WAVE", "PCM S16LE"],
     ["wave-s24le.wav", "WAVE", "PCM S24LE"],
     ["wave-f32le.wav", "WAVE", "PCM F32LE"],
@@ -123,6 +125,23 @@ describe("browser audio probe", () => {
     ("rejects unsupported, video, invalid, truncated, disguised, or over-limit fixture %s", async (name) => {
       expect(await probeBrowserAudio(context(fixture(name)))).toBe(0);
     });
+
+  it("parses MPEG-2 and MPEG-2.5 Layer III frames, not only MPEG-1", () => {
+    // Two back-to-back header-only Layer III frames with padding zero; the parser
+    // only needs matching headers within the scanned window.
+    function frame(versionBits: number, bitrateIndex: number, sampleRateIndex: number, channelMode: number) {
+      return [0xff, 0xe0 | (versionBits << 3) | 0x02, (bitrateIndex << 4) | (sampleRateIndex << 2), channelMode << 6];
+    }
+    // MPEG-1 (v=3), 128k (idx 9), 44.1kHz (idx 0), stereo; length 417 bytes.
+    const mpeg1 = new Uint8Array([...frame(3, 9, 0, 0), ...new Uint8Array(413), ...frame(3, 9, 0, 0)]);
+    expect(inspectMp3Frames(mpeg1)).toMatchObject({ container: "MP3", sampleRate: 44_100, channels: 2 });
+    // MPEG-2 (v=2), 64k (idx 8), 24kHz (idx 1), mono; length 192 bytes.
+    const mpeg2 = new Uint8Array([...frame(2, 8, 1, 3), ...new Uint8Array(188), ...frame(2, 8, 1, 3)]);
+    expect(inspectMp3Frames(mpeg2)).toMatchObject({ container: "MP3", sampleRate: 24_000, channels: 1 });
+    // MPEG-2.5 (v=0), 64k (idx 8), 12kHz (idx 1), mono; length 384 bytes.
+    const mpeg25 = new Uint8Array([...frame(0, 8, 1, 3), ...new Uint8Array(380), ...frame(0, 8, 1, 3)]);
+    expect(inspectMp3Frames(mpeg25)).toMatchObject({ container: "MP3", sampleRate: 12_000, channels: 1 });
+  });
 
   it("does not create DOM or media objects while probing", async () => {
     const createElement = vi.spyOn(document, "createElement");
