@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { AlertCircleIcon, AlertTriangleIcon, CircleIcon, FileSearchIcon, LoaderCircleIcon } from "lucide-react";
 import {
   ViewerError,
+  findViewerRegistrations,
   interpolate,
   isViewerAbortError,
   manifestName,
@@ -12,6 +13,7 @@ import {
   validateLoadedPlugin,
   type ResolvedViewerRegistration,
   type ViewerController,
+  type ViewerRegistryEntry,
   type WorkspaceReader,
   type Locale,
 } from "@anyfile/viewer-protocol";
@@ -20,7 +22,8 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { FeedbackTrigger } from "@/components/feedback/feedback-provider";
-import { createOpenAttempt, currentEntry, type FileSource, type OpenAttempt } from "@/lib/analytics/events";
+import { createOpenAttempt, currentEntry, type FileSource, type HexFallbackReason, type OpenAttempt } from "@/lib/analytics/events";
+import { detectFileMagic } from "@/lib/analytics/magic";
 import { viewerRegistrations } from "@/lib/viewer-registrations";
 import type { AppDictionary } from "@/i18n/types";
 
@@ -31,6 +34,7 @@ type ViewerRoutingResult = {
   readonly fileSource: FileSource;
   readonly workspace?: WorkspaceReader;
   readonly candidates: ResolvedViewerRegistration[];
+  readonly probeErrored: boolean;
   readonly error?: string;
   readonly attempt: OpenAttempt;
 };
@@ -82,6 +86,25 @@ function SupportLevelBadge({
       </span>
     </span>
   );
+}
+
+export function resolveHexFallbackReason<T extends ViewerRegistryEntry>(
+  fileName: string,
+  registrations: readonly T[],
+  resolvedCandidates: readonly ResolvedViewerRegistration<T>[],
+  hasWorkspace: boolean,
+  probeErrored = false,
+): HexFallbackReason {
+  if (resolvedCandidates.some(({ registration }) => registration.manifest.id !== "hex-viewer")) {
+    return "user-selected";
+  }
+  const matchedByName = findViewerRegistrations(fileName, registrations)
+    .filter(({ manifest }) => manifest.id !== "hex-viewer");
+  if (matchedByName.length === 0) return "unsupported-format";
+  if (!hasWorkspace && matchedByName.every(({ manifest }) => manifest.workspaceAccess === "required")) {
+    return "workspace-required";
+  }
+  return probeErrored ? "probe-error" : "probe-rejected";
 }
 
 export function resolveViewerErrorMessage(
@@ -149,13 +172,19 @@ export function ViewerHost({
 
     const abortController = new AbortController();
     const attempt = createOpenAttempt(file, fileSource, currentEntry());
+    const onPageHide = () => attempt.stop("pagehide");
+    window.addEventListener("pagehide", onPageHide);
+    let probeErrored = false;
 
     void resolveViewerRegistrations(file, viewerRegistrations, {
       signal: abortController.signal,
       workspace,
+      onProbeError(registration) {
+        if (registration.manifest.id !== "hex-viewer") probeErrored = true;
+      },
     }).then((resolvedCandidates) => {
       if (abortController.signal.aborted) return;
-      setRoutingResult({ file, fileSource, workspace, candidates: resolvedCandidates, attempt });
+      setRoutingResult({ file, fileSource, workspace, candidates: resolvedCandidates, probeErrored, attempt });
       if (!resolvedCandidates.length) attempt.fail("no-viewer");
       setStatus(resolvedCandidates.length > 0 ? "loading" : "idle");
       setMessage(resolvedCandidates.length > 0 ? dictionary.loadingViewer : "");
@@ -167,10 +196,14 @@ export function ViewerHost({
         dictionary.offlineUncached,
       );
       attempt.fail(viewerError.code);
-      setRoutingResult({ file, fileSource, workspace, candidates: [], error: messageText, attempt });
+      setRoutingResult({ file, fileSource, workspace, candidates: [], probeErrored, error: messageText, attempt });
     });
 
-    return () => { abortController.abort(); attempt.stop(); };
+    return () => {
+      window.removeEventListener("pagehide", onPageHide);
+      abortController.abort();
+      attempt.stop();
+    };
   }, [dictionary.detectionFailed, dictionary.loadingViewer, dictionary.offlineUncached, file, fileSource, workspace]);
 
   useEffect(() => {
@@ -190,10 +223,13 @@ export function ViewerHost({
     let attempt: OpenAttempt | undefined;
     let controller: ViewerController | undefined;
     let stopOperation: Promise<void> | undefined;
+    const onPageHide = () => attempt?.stop("pagehide");
+    window.addEventListener("pagehide", onPageHide);
     const session: ViewerSession = {
       stop() {
         if (!stopOperation) {
           stopOperation = (async () => {
+            window.removeEventListener("pagehide", onPageHide);
             attempt?.stop();
             abortController.abort();
             await operation.catch(() => undefined);
@@ -216,7 +252,15 @@ export function ViewerHost({
         ? createOpenAttempt(file, fileSource, currentEntry())
         : routedAttempt;
       usedAttempts.current.add(routedAttempt);
-      attempt.selectPlugin(registration.manifest.id);
+      let fallbackReason: HexFallbackReason | undefined = registration.manifest.id === "hex-viewer"
+        ? resolveHexFallbackReason(file.name, viewerRegistrations, currentRoutingResult!.candidates, Boolean(workspace), currentRoutingResult!.probeErrored)
+        : undefined;
+      if (fallbackReason === "probe-rejected") {
+        const magic = await detectFileMagic(file, abortController.signal);
+        if (abortController.signal.aborted) return;
+        fallbackReason = `probe-rejected:${magic}`;
+      }
+      attempt.selectPlugin(registration.manifest.id, fallbackReason);
       container.replaceChildren();
       setStatus("loading");
       setMessage(interpolate(dictionary.loadingNamedViewer, { name: manifestName(registration.manifest, locale) }));

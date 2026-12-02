@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useMemo, useRef, useState, type CSSProperties } from "react";
-import { currentEntry, fileProperties, track, type FileSource } from "@/lib/analytics/events";
+import { currentEntry, fileProperties, track, trackRemoteOpenFailure, type FileSource } from "@/lib/analytics/events";
 import { formatNumber } from "@anyfile/i18n";
 import {
   AlertCircleIcon,
@@ -159,6 +159,7 @@ export function FileWorkspace({ locale, dictionary, embedded = false }: { locale
   }
 
   async function openPublicFile(value: string) {
+    const startedAt = performance.now();
     downloadRequest.current?.abort();
     const controller = new AbortController();
     downloadRequest.current = controller;
@@ -179,6 +180,7 @@ export function FileWorkspace({ locale, dictionary, embedded = false }: { locale
     } catch (failure) {
       if (controller.signal.aborted || requestId !== readRequestId.current) return;
       const code = failure instanceof PublicFileError ? failure.code : "fetch-failed";
+      trackRemoteOpenFailure(value, code, currentEntry(), startedAt);
       const messages = locale === "zh-CN" ? {
         "invalid-url": "请输入不含认证信息、查询参数或片段的公开文件直链。",
         "resource-limit": "公开文件超过 128 MiB 下载上限。",

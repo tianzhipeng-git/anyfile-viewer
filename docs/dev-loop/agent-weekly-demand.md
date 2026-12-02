@@ -28,9 +28,10 @@
 3. **GA4 线上埋点分析（Property `556331864`）**
    - 埋点定义见 `src/lib/analytics/events.ts`；使用根目录 `.env` 中 `gcp_*` 服务账号凭据调用 GA4 Data API 查询最近 7 天数据。
    - 重点排查真实用户（排除 `file_source = sample`）的异常信号并转为需求：
-     - `open_result` 中高频 `failure` / `fallback`（降级 `hex-viewer`）的 `format`、`plugin`、`reason_code` 与 `size_bucket`；
+     - `open_result` 中 `outcome = fallback`：按 `reason_code` 区分需求类型——`unsupported-format` 按 `format` 排序作为新格式需求依据；`probe-error` 立即作为查看器探测异常 bug 排查；`probe-rejected:<magic>` 结合 `format` 与实际容器头 `<magic>` 区分升级方向（例如容器与后缀一致如 `mp4`+`isobmff`/`dwg`+`dwg` 说明变体或编解码不支持；`jpg`+`heic`/`doc`+`rtf` 说明常见错改后缀；`pdf`+`html` 或 `empty` 多为无效文件噪音）；`workspace-required` 排查文件夹引导痛点；排除 `user-selected` 噪音；
+     - `open_result` 中高频 `failure` 的 `format`、`plugin`、`reason_code` 与 `size_bucket`（含 `file_source = remote` 的 `fetch-failed` / `resource-limit`）；
      - `preview_error` 集中出现的插件与错误原因；
-     - 大文件场景下异常高的耗时（`duration_ms`）或取消率（`cancelled`）。
+     - 大文件场景下异常高的耗时（`duration_ms`，含 `viewer_initialized`）或加载放弃率（`cancelled`，尤其是 `reason_code = pagehide`）。
      - 其他事件可能体现出的需求。
    - 备注写明对应指标数据作为证据。
 4. **文档与仓库记录的能力缺口**

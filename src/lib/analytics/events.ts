@@ -1,5 +1,6 @@
 import { viewerManifests } from "../../content/manifests";
 import type { ViewerInteraction, ViewerPreviewResult } from "@anyfile/viewer-protocol";
+import type { MagicFamily } from "./magic";
 
 export const GA_ID = "G-289W10FK5X";
 export const CONSENT_KEY = "anyfile-analytics-consent";
@@ -16,11 +17,43 @@ declare global {
 }
 
 const extensions = [...new Set(viewerManifests.flatMap((manifest) => manifest.formats.flatMap((format) => format.extensions)))].filter((extension) => extension !== "*").sort((a, b) => b.length - a.length);
+const knownFileNames = new Set(viewerManifests.flatMap((manifest) => manifest.formats.flatMap((format) => format.fileNames ?? [])).map((name) => name.toLowerCase()));
 const pluginIds = new Set(viewerManifests.map((manifest) => manifest.id));
+
+const SAFE_RAW_EXTENSION = /^[a-z0-9]{1,12}$/;
+
+/**
+ * Extracts a privacy-safe format label from a file name:
+ * 1. Known manifest file names (e.g. Dockerfile, .env) -> lowercased without leading dot
+ * 2. Known manifest extensions (longest first, e.g. tar.gz, psb)
+ * 3. Extensionless names or dotfiles (README, .hidden) -> "none"
+ * 4. Unknown extensions matching ASCII alphanumeric <=12 chars with at least one letter -> raw extension
+ * 5. Anything else (dates, numeric IDs, hyphenated tokens, non-ASCII) -> "unknown"
+ */
+export function formatFromName(fileName: string): string {
+  const baseName = (fileName.split(/[\\/]/).pop() ?? "").toLowerCase();
+  if (!baseName) return "none";
+  if (knownFileNames.has(baseName)) return baseName.replace(/^\./, "");
+  const matched = extensions.find((extension) => baseName.endsWith(extension));
+  if (matched) return matched.slice(1);
+  const lastDot = baseName.lastIndexOf(".");
+  if (lastDot <= 0 || lastDot === baseName.length - 1) return "none";
+  const raw = baseName.slice(lastDot + 1);
+  return SAFE_RAW_EXTENSION.test(raw) && /[a-z]/.test(raw) ? raw : "unknown";
+}
+
+export function formatFromUrl(value: string): string {
+  try {
+    const pathname = new URL(value).pathname;
+    return formatFromName(decodeURIComponent(pathname));
+  } catch {
+    return "unknown";
+  }
+}
 
 export function fileProperties(file: File) {
   return {
-    format: extensions.find((extension) => file.name.toLowerCase().endsWith(extension))?.slice(1) ?? "unknown",
+    format: formatFromName(file.name),
     size_bucket: file.size < 1024 ** 2 ? "under_1mb" : file.size < 10 * 1024 ** 2 ? "1_10mb" : file.size < 100 * 1024 ** 2 ? "10_100mb" : file.size < 1024 ** 3 ? "100mb_1gb" : "over_1gb",
   };
 }
@@ -30,7 +63,7 @@ export function safePath(path: string): string {
   const match = /^\/(en|zh-CN)(?:\/(.*))?\/?$/.exec(path.split(/[?#]/)[0]);
   if (!match) return "/unknown";
   const route = (match[2] ?? "").replace(/\/$/, "");
-  if (["", "view", "embed", "integrations", "about", "privacy", "contact", "formats", "categories", "plugins", "viewers"].includes(route)) return `/${match[1]}${route ? `/${route}` : ""}`;
+  if (["", "view", "embed", "agent", "integrations", "about", "privacy", "contact", "formats", "categories", "plugins", "viewers"].includes(route)) return `/${match[1]}${route ? `/${route}` : ""}`;
   const [section, value, extra] = route.split("/");
   if (!extra && ((section === "formats" && extensions.includes(`.${value}`)) || (section === "plugins" && pluginIds.has(value)) || (section === "categories" && ["images-video", "360-cameras", "documents", "engineering", "code-data", "developer-artifacts", "ebooks", "graphic-design", "3d-models"].includes(value)) || (section === "viewers" && ["insta360", "gopro-max", "dji-osmo-360"].includes(value)))) return `/${match[1]}/${section}/${value}`;
   return `/${match[1]}/other`;
@@ -114,33 +147,69 @@ export function track(name: EventName, params: Params = {}) {
 }
 
 export type FileSource = "user" | "sample" | "remote";
+export type HexFallbackReason =
+  | "unsupported-format"
+  | "probe-rejected"
+  | `probe-rejected:${MagicFamily}`
+  | "probe-error"
+  | "workspace-required"
+  | "user-selected";
+export type StopReason = "superseded" | "pagehide";
+
+export function trackRemoteOpenFailure(
+  url: string,
+  reasonCode: "invalid-url" | "resource-limit" | "fetch-failed",
+  entry: string,
+  startedAt: number,
+  emit: typeof track = track,
+) {
+  const format = reasonCode === "invalid-url" ? "unknown" : formatFromUrl(url);
+  const base = { format, file_source: "remote", task_entry: entry };
+  emit("open_started", base);
+  emit("open_result", {
+    ...base,
+    plugin: "unresolved",
+    outcome: "failure",
+    reason_code: reasonCode,
+    duration_ms: Math.max(0, Math.round(performance.now() - startedAt)),
+  });
+}
+
 export function createOpenAttempt(file: File, source: FileSource, entry: string, emit: typeof track = track) {
   // Do not send a result without its start if consent is granted halfway through an attempt.
   if (emit === track && (!analyticsEnabled() || !consentGranted())) emit = () => {};
   const started = performance.now();
   const base = { ...fileProperties(file), file_source: source, task_entry: entry };
   let plugin = "unresolved";
+  let fallbackReason: HexFallbackReason | undefined;
   let ended = false;
   let previewSucceeded = false;
   let initialized = false;
+  let initializedAt = started;
   let stopped = false;
   let played = false;
   let failedAfterPreview = false;
   const interactions = new Set<string>();
   emit("open_started", base);
-  function finish(outcome: string, details: Params = {}) {
+  function finish(outcome: string, details: Params = {}, endedAt = performance.now()) {
     if (ended || stopped) return;
     ended = true;
     previewSucceeded = outcome === "success";
-    emit("open_result", { ...base, plugin, outcome, duration_ms: Math.round(performance.now() - started), ...details });
+    emit("open_result", { ...base, plugin, outcome, duration_ms: Math.max(0, Math.round(endedAt - started)), ...details });
   }
   return {
-    selectPlugin(id: string) { plugin = pluginIds.has(id) ? id : "unknown"; },
+    selectPlugin(id: string, reason?: HexFallbackReason) {
+      plugin = pluginIds.has(id) ? id : "unknown";
+      fallbackReason = plugin === "hex-viewer" ? reason : undefined;
+    },
     initialized() {
       if (stopped || initialized) return;
       initialized = true;
-      emit("viewer_initialized", { ...base, plugin });
-      if (plugin === "hex-viewer") finish("fallback", { preview_kind: "hex" });
+      initializedAt = performance.now();
+      emit("viewer_initialized", { ...base, plugin, duration_ms: Math.max(0, Math.round(initializedAt - started)) });
+      if (plugin === "hex-viewer") {
+        finish("fallback", { preview_kind: "hex", ...(fallbackReason ? { reason_code: fallbackReason } : {}) }, initializedAt);
+      }
     },
     report(result: ViewerPreviewResult) {
       if (stopped) return;
@@ -152,7 +221,12 @@ export function createOpenAttempt(file: File, source: FileSource, entry: string,
         }
       } else if (result.kind === "video_playback") {
         if (previewSucceeded && !played) { played = true; emit("video_playback", { ...base, plugin }); }
-      } else finish(plugin === "hex-viewer" ? "fallback" : "success", { preview_kind: result.kind });
+      } else {
+        finish(plugin === "hex-viewer" ? "fallback" : "success", {
+          preview_kind: result.kind,
+          ...(plugin === "hex-viewer" && fallbackReason ? { reason_code: fallbackReason } : {}),
+        });
+      }
     },
     interact(interaction: ViewerInteraction) {
       if (stopped || !previewSucceeded || failedAfterPreview || interaction.kind !== "animation_control") return;
@@ -161,7 +235,14 @@ export function createOpenAttempt(file: File, source: FileSource, entry: string,
       emit("animation_control", { ...base, plugin, action: interaction.action });
     },
     fail(reason: string) { finish("failure", { reason_code: reason }); },
-    stop() { finish(initialized ? "unmeasured" : "cancelled", { reason_code: initialized ? "no-preview-signal" : "superseded" }); stopped = true; },
+    stop(reason: StopReason = "superseded") {
+      if (initialized) {
+        finish("unmeasured", { reason_code: "no-preview-signal" }, initializedAt);
+      } else {
+        finish("cancelled", { reason_code: reason });
+      }
+      stopped = true;
+    },
   };
 }
 export type OpenAttempt = ReturnType<typeof createOpenAttempt>;
