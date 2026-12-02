@@ -11,6 +11,7 @@ const dictionary = {
     submit: "Send feedback", sending: "Sending…", success: "Thank you. Your feedback has been received.", receipt: "Reference", another: "Send another",
     invalid: "Please check your description and email.", rateLimited: "Too many attempts. Please wait a minute and try again.",
     failed: "Unable to send. Your text is saved in this page; try again or email us.", unavailable: "Feedback is not connected in this environment. Please email us:",
+    sorry: "We are very sorry our service did not work for you. The site owner would gladly talk with you directly and help — it is never a bother. Please email",
   },
   metadata: {
     siteTitle: "Free Online File Viewer — No Upload",

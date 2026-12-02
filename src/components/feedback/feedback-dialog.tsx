@@ -78,6 +78,7 @@ export default function FeedbackDialog({ open, onOpenChange, triggerRef, locale,
         <DialogHeader className="pr-8">
           <DialogTitle>{t.title}</DialogTitle>
           <DialogDescription>{t.description}</DialogDescription>
+          <p className="text-xs leading-5 text-muted-foreground">{t.sorry} <a className="underline" href="mailto:support@anyfile.top">support@anyfile.top</a></p>
         </DialogHeader>
         <DialogClose render={<Button variant="ghost" size="icon-sm" className="absolute top-2 right-2" aria-label={t.close} />}>
           <XIcon />

@@ -23,7 +23,7 @@
 - [x] 高 | 收紧小体积 JS 文本/DOM/对象树解析器上限并迁移 `cad-2d` 解码至 Worker | `plist`（64→16 MiB）、`calendar-contacts`/`torrent`（32→16 MiB）、`fictionbook`（128→16 MiB，含 `.fb2.zip`）已收紧至 16 MiB；`cad-2d` DXF 解码迁入 Worker 零拷贝转移；其余大文件高频格式保留原上限并拆为下方独立流式/Worker 重构项 <2026-12-02 d625ff3>
 - [x] 中 | 重构 `ace-code-text` 大文件打开路径为分块流式/虚拟窗口预览（不砍 256 MiB 上限） | 当前 Ace 需全量 `setValue()` 导致大文本/日志内存放大 5–10×；重构为超大文本按块流式读取与虚拟滚动（或与流式日志查看器共用内核），避免靠收紧文件上限规避 OOM <2026-12-02 ab3926a>
 - [x] 低 | /Users/tianzhipeng/Desktop/anyfile-examples/tts_sample.mp3 无法打开, hex兜底了 | `browser-audio` 的 MP3 帧解析器仅识别 MPEG-1 Layer III（要求 `0xfa/0xfb` 同步字并用 MPEG-1 码率表），MPEG-2/2.5 Layer III（如该 TTS 样例为 24 kHz 单声道 64kbps）被误判为不支持而降级 hex；改为按版本选择码率表与帧长公式并补 MPEG-2/2.5 回归测试 <2026-12-02 6d36ab0>
-- [ ] 低 | 我们网站的feedback弹窗里加上一行提示: 大意是十分抱歉我们的服务出现问题, 没能帮到您, 站长十分乐意直接和您沟通为您提供帮助, 完全不会觉得打扰. support@anyfile.top
+- [x] 低 | 我们网站的feedback弹窗里加上一行提示: 大意是十分抱歉我们的服务出现问题, 没能帮到您, 站长十分乐意直接和您沟通为您提供帮助, 完全不会觉得打扰. support@anyfile.top
 - [ ] 低 | 在网页上加一个功能 就是当用户打开某个文件失败或者fallback到hex viewer的时候 能以某种方式提示和邀请用户进行反馈. 首先要道歉, 要真诚邀请, 反馈可以复用现有feedbakc弹窗. 
 - [ ] 中 | 优化容器类插件子项流式解压与前置校验 | `ml-weights`（Safetensors/GGUF 改为流式/分片解析张量头而非整块读入）、`iwork`（补充流式解压上限防炸弹）、`ofd`/`xps`（XML part 按需/流式解析）、`scientific-data`（MAT v4/v5 改为范围读头）、`mind-map`（`.mm` 前置大小校验）、`sqlite`（无 `filePath` 回退路径补充流式/分片校验）；不通过简单砍小正常大文件上限降低能力
 - [ ] 中 | 补齐 Excel、Word、PowerPoint、Legacy Office 等插件按 `target` 渲染支持 | 当前 Excel 等插件 `render --target` 仅返回 `targetIgnored: true`，需让按 sheet/页/幻灯片渲染生效并在 `inspect` 明确可渲染目标
