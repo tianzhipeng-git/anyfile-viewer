@@ -15,7 +15,7 @@
 |---|---|---|
 | `browser-video` | 原生 MP4 / WebM / MOV / 3GPP | probe ≤256 KiB 头 + 256 KiB 尾（512 KiB 总量，不重读重叠区）、深度 ≤12、≤32 轨、≤4,096 项 |
 | `non-native-video` | Matroska / MPEG-TS / M2TS / MOV(PCM/HEVC) / Ogg Theora | MKV probe 512+256 KiB、TS probe 512 KiB（单 program）；Mediabunny 1.55.3（8 MiB Blob 缓存、2 Canvas 槽、~1 s 音频预排、≤8192 边 / 33,554,432 px）；Ogg Theora 独立按需加载 OGV.js 1.9.0 |
-| `ffmpeg-video` | AVI / MPEG-PS / VOB / ASF / WMV 等软件回退 | 共享 `@anyfile/ffmpeg-playback`，见第 2 节 |
+| `ffmpeg-video` | AVI / MPEG-PS / VOB / ASF / WMV / FLV 等软件回退 | 共享 `@anyfile/ffmpeg-playback`，见第 2 节 |
 | 全景视频 | `insta360`（`.insv`/`.lrv`）、`dji-osmo`（`.osv`）、`gopro-max`（`.360`） | 机型/布局严格 probe；WebCodecs + WebGL 投影；Insta360 双轨 HEVC 支持 FFmpeg `openPanorama` 软件回退 |
 
 ## 2. 共享 `@anyfile/ffmpeg-playback` 运行时
@@ -50,7 +50,7 @@
 | Insta360 X4/X5/X6 单文件 `.insv` | 双轨 3840² HEVC | AAC-LC | `insta360` | 3 | verified / implemented | WebCodecs 优先 → FFmpeg 1920² 软件回退 → 1280×640 静态回退 |
 | DJI Osmo 360 `.osv` | 双轨 3840² HEVC Main 10 | AAC-LC | `dji-osmo` | 3 | implemented | 忽略 `djmd`/`dbgi` 与 MJPEG 缩略轨；待真实浏览器复验 |
 | GoPro MAX / MAX2 `.360` | 双轨 EAC HEVC（4096×1344 / 5952×1920） | AAC-LC | `gopro-max` | 3 | implemented | 忽略 4ch Ambisonic PCM；待真实浏览器复验 |
-| Flash Video (`.flv`) | Sorenson / VP6 / AVC | AAC / MP3 | `ffmpeg-video` | 0 | deferred | `ffmpeg-playback` 已编入 demuxer/decoder，待补 probe/样例/注册 |
+| Flash Video (`.flv`) | Sorenson H.263（`flv1`）/ AVC（`h264`）≤1080p | MP3 / AAC 或无音频 | `ffmpeg-video` | 3 | implemented | 依赖 `onMetaData` 提供宽高与 codec id；VP6 与 Sorenson/VP6 未纳入声明范围 |
 | MOV ProRes / MXF | ProRes / DNx / AVC-Intra 等 | PCM | 专业视频（未立项） | 0 | deferred | 需独立规划，不因 FFmpeg 存在而自动声明 |
 
 ## 4. 已知缺口

@@ -9,6 +9,9 @@ ffmpeg "${video[@]}" "${audio[@]}" "${common[@]}" -c:v mpeg4 -bf 2 -g 25 -c:a li
 ffmpeg "${video[@]}" "${audio[@]}" "${common[@]}" -c:v mpeg2video -bf 2 -g 25 -c:a ac3 -ac 2 -f vob ps-mpeg2-ac3.vob
 ffmpeg "${video[@]}" "${audio[@]}" "${common[@]}" -c:v mpeg2video -bf 2 -g 25 -c:a mp2 -ac 2 -f mpeg ps-mpeg2-mp2.mpg
 ffmpeg "${video[@]}" "${audio[@]}" "${common[@]}" -c:v wmv2 -c:a wmav2 -ac 2 asf-wmv2-wma2.wmv
+ffmpeg "${video[@]}" "${audio[@]}" "${common[@]}" -c:v flv -g 25 -c:a libmp3lame -ac 2 flv-h263-mp3.flv
+ffmpeg "${video[@]}" "${audio[@]}" "${common[@]}" -c:v libx264 -profile:v baseline -bf 0 -g 25 -c:a aac -ac 2 flv-avc-aac.flv
+ffmpeg "${video[@]}" "${common[@]}" -c:v flv -g 25 flv-video-only.flv
 ffmpeg "${video[@]}" "${common[@]}" -c:v mpeg4 -bf 2 -g 25 avi-video-only.avi
 ffmpeg "${audio[@]}" "${common[@]}" -c:a pcm_s16be -ac 2 aiff-s16.aiff
 ffmpeg "${audio[@]}" "${common[@]}" -c:a pcm_s24be -ac 1 aiff-s24.aiff
@@ -37,6 +40,6 @@ const nan = Buffer.from(await readFile('aifc-f32.aifc'));
 const ssnd = nan.indexOf(Buffer.from('SSND'));
 nan.writeUInt32BE(0x7fc00000, ssnd + 16);
 await writeFile('nonfinite-pcm.aifc', nan);
-const files = (await readdir('.')).filter(n => /\.(avi|vob|mpg|wmv|wma|aiff|aifc|mp3)$/.test(n)).sort();
+const files = (await readdir('.')).filter(n => /\.(avi|vob|mpg|wmv|wma|aiff|aifc|mp3|flv)$/.test(n)).sort();
 await writeFile('manifest.sha256', (await Promise.all(files.map(async n => `${createHash('sha256').update(await readFile(n)).digest('hex')}  ${n}`))).join('\n') + '\n');
 JS
