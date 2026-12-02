@@ -130,7 +130,7 @@ describe("media routing", () => {
       .toEqual(["non-native-audio", "hex-viewer"]);
     expect(findViewerRegistrations("clip.avi", viewerRegistrations).map(({ manifest }) => manifest.id))
       .toEqual(["ffmpeg-video", "hex-viewer"]);
-    for (const extension of ["wmv", "asf", "mpg", "mpeg", "vob"]) {
+    for (const extension of ["wmv", "asf", "mpg", "mpeg", "vob", "flv"]) {
       expect(findViewerRegistrations(`clip.${extension}`, viewerRegistrations).map(({ manifest }) => manifest.id))
         .toEqual(["ffmpeg-video", "hex-viewer"]);
     }
