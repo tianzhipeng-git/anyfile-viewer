@@ -5,7 +5,7 @@ export type AppDictionary = {
     message: string; messagePlaceholder: string; featurePlaceholder: string;
     format: string; email: string; emailHelp: string; privacy: string;
     submit: string; sending: string; success: string; receipt: string; another: string;
-    invalid: string; rateLimited: string; failed: string; unavailable: string;
+    invalid: string; rateLimited: string; failed: string; unavailable: string; sorry: string;
   };
   metadata: { siteTitle: string; siteDescription: string; viewerTitle: string; viewerDescription: string };
   common: {
