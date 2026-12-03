@@ -35,7 +35,7 @@
 - [ ] 中 | 新增地理轨迹与矢量数据查看器（`.geojson` / `.gpx` / `.kml` / `.shp`） | 纯本地 2D 坐标投影与属性表展示（不请求在线地图瓦片）；替代 QGIS / Google Earth，符合 `选格式.md` 地理数据免上传场景
 - [x] 低 | `ffmpeg-video` 补齐 `.flv`（Flash Video）播放 | `docs/domains/videos.md` 未实施项；补齐后可免装桌面播放器直接查看旧视频
 - [ ] 低 | 新增 OpenRaster / Krita 分层设计图预览（`.ora` / `.kra`） | `docs/domains/images.md` 未实施项；可免装 Krita/GIMP 预览合成图与图层树
-- [ ] 低 | 为 `mobi`（`.mobi` / `.azw3`）补齐 Agent `./extract` 结构化读取 | 电子书家族中仅 `mobi` 缺少 `./extract`，补齐后可与 EPUB/DjVu/CHM 一致支持文本提取
+- [x] 低 | 为 `mobi`（`.mobi` / `.azw3`）补齐 Agent `./extract` 结构化读取 | 复用同源 libmobi WASM 一次性解码，按 OPF/NCX 整理章节，输出 `inspect` 元数据与逐章 Markdown，覆盖 MOBI7/KF8/联合/PalmDOC <2026-12-04>
 - [ ] 中 | 支持文件内跨 target 全文关键字搜索 | 当前 `--filter` 仅限单 target，面对多页 PDF、多 sheet Excel 或多文件夹 PST 需逐个轮询，跨 target 搜索可大幅减少 Agent 轮次与 token
 - [ ] 中 | 为表格类文件（Excel / CSV / TSV）增加只读筛选与列投影/查询能力 | 大型表格仅靠分页 Markdown 读取极易触发字节截断，补齐只读筛选或 SQL 查询可大幅提升 Agent 数据分析效率
 - [ ] 中 | 为 CAD / 3D 插件（DXF / DWG / STEP / 网格 / 点云）补齐结构化 `./extract` | Agent 处理工程图纸与模型时除截图外，常需直接读取图层、文字标注、装配树、包围盒与网格统计
