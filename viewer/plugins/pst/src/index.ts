@@ -11,7 +11,7 @@ function isAbortError(error: unknown) {
 }
 
 async function openPst(context: OpenViewerContext): Promise<ViewerController> {
-  const { container, file, locale, reportPreview, reportProgress, signal } = context;
+  const { container, file, locale, openNestedFile, reportPreview, reportProgress, signal } = context;
   const copy = pstCopy(locale);
   let view: ReturnType<typeof createPstView> | undefined;
   let disposed = false;
@@ -32,7 +32,7 @@ async function openPst(context: OpenViewerContext): Promise<ViewerController> {
     const top = await archive.subfolders(archive.rootFolder.nid);
     const initialPath = await archive.defaultFolderPath(top);
     throwIfAborted(signal);
-    view = createPstView(file.name, archive, top, initialPath, copy, locale);
+    view = createPstView(file.name, archive, top, initialPath, copy, locale, openNestedFile);
     container.append(view.root);
     signal.addEventListener("abort", dispose, { once: true });
     reportProgress({ stage: "ready", message: copy.ready });

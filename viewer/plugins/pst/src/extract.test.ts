@@ -55,5 +55,13 @@ describe("pst ./extract compliance", () => {
     expect(message.contentType).toBe("markdown");
     expect(message.content).toContain("## Body");
     expect(message.filterApplied).toBe(false);
+
+    await expect(
+      extractor.openEntry!(context, { entry: "invalid-entry", maxBytes: 1024 }),
+    ).rejects.toMatchObject({ code: "target-not-found" });
+
+    await expect(
+      extractor.openEntry!(context, { entry: `attachment:${messageTarget!.slice(8)}:deadbeef`, maxBytes: 1024 }),
+    ).rejects.toMatchObject({ code: "target-not-found" });
   });
 });

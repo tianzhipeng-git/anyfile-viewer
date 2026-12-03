@@ -2,6 +2,7 @@ import { dirname } from "node:path";
 import {
   AgentError,
   DEFAULT_INSPECT_MAX_BYTES,
+  type ExtractedEntryFile,
   type InspectPayload,
   type InspectResult,
   type QueryParams,
@@ -22,7 +23,12 @@ export interface AgentServiceOptions extends WorkerPoolOptions {
   readonly rendererHostDir?: string;
 }
 
-export interface RenderParams {
+export interface EntryOptions {
+  /** Optional chain of embedded entry ids inside archives or emails (e.g. `["inner.zip", "report.pdf"]`). */
+  readonly entries?: readonly string[];
+}
+
+export interface RenderParams extends EntryOptions {
   readonly target?: string;
   readonly maxDimension?: number;
 }
@@ -36,7 +42,12 @@ export interface RenderResult {
   readonly targetIgnored?: boolean;
 }
 
-type FileRequest = Pick<WorkerRequest, "filePath" | "size" | "mtimeMs" | "workspaceRoot">;
+type FileRequest = Pick<WorkerRequest, "filePath" | "size" | "mtimeMs" | "workspaceRoot" | "entryChain">;
+
+function normalizeEntryChain(entries?: readonly string[]): readonly string[] | undefined {
+  if (!entries || entries.length === 0) return undefined;
+  return entries;
+}
 
 export class AgentService {
   private readonly allowedRoots: readonly string[];
@@ -54,20 +65,25 @@ export class AgentService {
   }
 
   /** Checks the path against the allow-list, then routes it inside the worker. */
-  private async open(inputPath: string): Promise<{ readonly file: FileRequest; readonly route: RouteResult }> {
+  private async open(
+    inputPath: string,
+    entries?: readonly string[],
+  ): Promise<{ readonly file: FileRequest; readonly route: RouteResult }> {
     const { realPath, size, mtimeMs } = await resolveAllowedFile(inputPath, this.allowedRoots);
     const parent = dirname(realPath);
+    const entryChain = normalizeEntryChain(entries);
     const file: FileRequest = {
       filePath: realPath,
       size,
       mtimeMs,
+      ...(entryChain ? { entryChain } : {}),
       ...((await isWithinAllowedRoots(parent, this.allowedRoots)) ? { workspaceRoot: parent } : {}),
     };
     return { file, route: await this.pool.call<RouteResult>({ op: "route", ...file }) };
   }
 
-  private async extractable(inputPath: string, capability: "read" | "query") {
-    const opened = await this.open(inputPath);
+  private async extractable(inputPath: string, capability: "read" | "query", entries?: readonly string[]) {
+    const opened = await this.open(inputPath, entries);
     const { pluginId, capabilities } = opened.route;
     if (!capabilities.includes(capability)) {
       throw new AgentError("unsupported-capability", `Plugin "${pluginId}" does not support ${capability}.`, { pluginId });
@@ -75,8 +91,8 @@ export class AgentService {
     return opened;
   }
 
-  async inspectFile(inputPath: string): Promise<InspectResult> {
-    const { file, route } = await this.open(inputPath);
+  async inspectFile(inputPath: string, options: EntryOptions = {}): Promise<InspectResult> {
+    const { file, route } = await this.open(inputPath, options.entries);
     const payload: InspectPayload = route.capabilities.length
       ? await this.pool.call<InspectPayload>({ op: "inspect", pluginId: route.pluginId, ...file })
       : { metadata: { sizeBytes: file.size ?? 0 }, targets: [] };
@@ -85,25 +101,30 @@ export class AgentService {
     return { ...route, ...bounded };
   }
 
-  async readFile(inputPath: string, params: Partial<ReadParams> = {}): Promise<ReadResult & { readonly pluginId: string }> {
-    const { file, route } = await this.extractable(inputPath, "read");
-    const readParams: ReadParams = { ...params, maxBytes: normalizeMaxBytes(params.maxBytes) };
+  async readFile(
+    inputPath: string,
+    params: Partial<ReadParams> & EntryOptions = {},
+  ): Promise<ReadResult & { readonly pluginId: string }> {
+    const { entries, ...rest } = params;
+    const { file, route } = await this.extractable(inputPath, "read", entries);
+    const readParams: ReadParams = { ...rest, maxBytes: normalizeMaxBytes(rest.maxBytes) };
     const result = await this.pool.call<ReadResult>({ op: "read", pluginId: route.pluginId, ...file, readParams });
     return { ...result, pluginId: route.pluginId };
   }
 
   async queryFile(
     inputPath: string,
-    params: Omit<QueryParams, "maxBytes"> & { readonly maxBytes?: number },
+    params: Omit<QueryParams, "maxBytes"> & { readonly maxBytes?: number } & EntryOptions,
   ): Promise<ReadResult & { readonly pluginId: string }> {
-    const { file, route } = await this.extractable(inputPath, "query");
-    const queryParams: QueryParams = { ...params, maxBytes: normalizeMaxBytes(params.maxBytes) };
+    const { entries, ...rest } = params;
+    const { file, route } = await this.extractable(inputPath, "query", entries);
+    const queryParams: QueryParams = { ...rest, maxBytes: normalizeMaxBytes(rest.maxBytes) };
     const result = await this.pool.call<ReadResult>({ op: "query", pluginId: route.pluginId, ...file, queryParams });
     return { ...result, pluginId: route.pluginId };
   }
 
   async renderFile(inputPath: string, params: RenderParams = {}): Promise<RenderResult> {
-    const { file, route } = await this.open(inputPath);
+    const { file, route } = await this.open(inputPath, params.entries);
     const maxDimension = normalizeMaxDimension(params.maxDimension);
 
     if (route.capabilities.includes("render")) {
@@ -122,6 +143,25 @@ export class AgentService {
         height: rendered.height,
         pluginId: route.pluginId,
         engine: "node-pixel",
+      };
+    }
+
+    if (file.entryChain?.length) {
+      const extracted = await this.pool.call<ExtractedEntryFile>({ op: "extract-entry", ...file });
+      const fileBytes = extracted.bytes instanceof Uint8Array ? extracted.bytes : new Uint8Array(extracted.bytes);
+      const rendered = await this.chromium.render({
+        pluginId: route.pluginId,
+        fileBytes,
+        fileName: extracted.name,
+        size: fileBytes.byteLength,
+        mtimeMs: 0,
+        target: params.target,
+        maxDimension,
+      });
+      return {
+        ...rendered,
+        pluginId: route.pluginId,
+        engine: "chromium",
       };
     }
 

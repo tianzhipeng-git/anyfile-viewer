@@ -1,4 +1,4 @@
-import type { Locale } from "@anyfile/viewer-protocol";
+import type { Locale, OpenViewerContext } from "@anyfile/viewer-protocol";
 import {
   createDataTable,
   createInspectorShell,
@@ -49,6 +49,7 @@ export function createPstView(
   initialPath: readonly number[],
   copy: PstCopy,
   locale: Locale,
+  openNestedFile?: OpenViewerContext["openNestedFile"],
 ) {
   const { header } = archive.ndb;
   const shell = createInspectorShell({
@@ -155,7 +156,7 @@ export function createPstView(
     try {
       const detail = await archive.message(summary.nid);
       if (!isCurrent()) return;
-      const dispose = await renderMessage(messageHost, archive, detail, copy, locale, isCurrent);
+      const dispose = await renderMessage(messageHost, archive, detail, copy, locale, isCurrent, openNestedFile);
       if (isCurrent()) disposeMessage = dispose;
       else dispose();
     } catch {

@@ -473,4 +473,44 @@ describe("archive metadata viewer", () => {
     expect(test.container.textContent).toContain(expected);
     await controller.dispose();
   });
+
+  it("extracts an unencrypted archive member on click and delegates it to openNestedFile", async () => {
+    const test = exampleContext("archive.zip");
+    const opened: Array<{ readonly file: File; readonly label?: string }> = [];
+    const controller = await archiveMetadataViewer.open({
+      ...test.context,
+      openNestedFile: (request) => opened.push(request),
+    });
+
+    const button = test.container.querySelector<HTMLButtonElement>('[data-archive-preview="资料/说明.txt"]');
+    expect(button).not.toBeNull();
+    button!.click();
+
+    await vi.waitFor(() => {
+      expect(opened).toHaveLength(1);
+    });
+    expect(opened[0].label).toBe("资料/说明.txt");
+    expect(opened[0].file.name).toBe("说明.txt");
+    expect(await opened[0].file.text()).toBe("unicode ZIP payload\n");
+    await controller.dispose();
+  });
+
+  it("does not offer nested preview buttons for encrypted entries or RAR archives", async () => {
+    const locked = contextFor(encryptedEntryZipFixture(), "locked.zip");
+    const lockedController = await archiveMetadataViewer.open({
+      ...locked.context,
+      openNestedFile: () => undefined,
+    });
+    expect(locked.container.querySelector('[data-archive-preview="../unsafe.txt"]')).toBeNull();
+    expect(locked.container.querySelector('[data-archive-preview="资料/说明.txt"]')).not.toBeNull();
+    await lockedController.dispose();
+
+    const rar = exampleContext("archive.rar");
+    const rarController = await archiveMetadataViewer.open({
+      ...rar.context,
+      openNestedFile: () => undefined,
+    });
+    expect(rar.container.querySelector("[data-archive-preview]")).toBeNull();
+    await rarController.dispose();
+  });
 });

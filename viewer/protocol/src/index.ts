@@ -49,6 +49,7 @@ export type {
   BinarySource,
   EmscriptenFS,
   ExtractContext,
+  ExtractedEntryFile,
   InspectPayload,
   InspectResult,
   JsonValue,
@@ -107,6 +108,12 @@ export type ViewerInteraction = {
   readonly action: "play" | "pause" | "previous_frame" | "next_frame" | "speed_change";
 };
 
+export interface OpenNestedFileRequest {
+  readonly file: File;
+  /** Optional display label or relative path inside the parent container. */
+  readonly label?: string;
+}
+
 export interface OpenViewerContext {
   readonly file: File;
   readonly relativePath?: string;
@@ -119,6 +126,8 @@ export interface OpenViewerContext {
   readonly reportPreview?: (result: ViewerPreviewResult) => void;
   /** Explicit user action only; never autoplay or file-derived values. */
   readonly reportInteraction?: (interaction: ViewerInteraction) => void;
+  /** Optional host callback to preview a file embedded inside this container using the host's viewer stack. */
+  readonly openNestedFile?: (request: OpenNestedFileRequest) => void;
 }
 
 export interface CaptureImageOptions {

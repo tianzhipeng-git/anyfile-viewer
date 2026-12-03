@@ -7,6 +7,7 @@ import {
   parsePositionCursor,
   renderMarkdownTablePage,
   type ExtractContext,
+  type ExtractedEntryFile,
   type InspectPayload,
   type ReadParams,
   type ReadResult,
@@ -235,7 +236,12 @@ const pstExtractor: StructuredExtractor = {
           parts.push("", "## Attachments");
           for (const att of detail.attachments) {
             const sizeStr = att.size !== null ? `<binary ${att.size} bytes>` : "<binary>";
-            parts.push(`- ${att.name || "(unnamed)"} (${att.mime || "application/octet-stream"}, ${sizeStr})`);
+            if (att.embeddedMessage) {
+              parts.push(`- ${att.name || "(unnamed)"} (embedded message, ${sizeStr})`);
+            } else {
+              const entryId = `attachment:${detail.nid.toString(16)}:${att.nid.toString(16)}`;
+              parts.push(`- \`${entryId}\` — ${att.name || "(unnamed)"} (${att.mime || "application/octet-stream"}, ${sizeStr})`);
+            }
           }
         }
 
@@ -247,6 +253,63 @@ const pstExtractor: StructuredExtractor = {
       }
 
       throw new AgentError("target-not-found", `Unknown PST target: "${target}".`, { pluginId: PLUGIN_ID });
+    } catch (error) {
+      mapPstError(error);
+    }
+  },
+
+  async openEntry(
+    context: ExtractContext,
+    params: { readonly entry: string; readonly maxBytes: number },
+  ): Promise<ExtractedEntryFile> {
+    if (context.signal.aborted) throw abortError();
+    const match = /^attachment:([0-9a-f]+):([0-9a-f]+)$/i.exec(params.entry);
+    if (!match) {
+      throw new AgentError("target-not-found", `Invalid PST attachment entry: "${params.entry}".`, { pluginId: PLUGIN_ID });
+    }
+    const messageNid = Number.parseInt(match[1], 16);
+    const attachmentNid = Number.parseInt(match[2], 16);
+    try {
+      const archive = await PstArchive.open(context.file, context.signal);
+      let detail;
+      try {
+        detail = await archive.message(messageNid);
+      } catch (error) {
+        if (error instanceof PstError && error.code === "invalid-file") {
+          throw new AgentError("target-not-found", `PST message not found for attachment: "${params.entry}".`, { pluginId: PLUGIN_ID });
+        }
+        throw error;
+      }
+      const attachment = detail.attachments.find((item) => item.nid === attachmentNid);
+      if (!attachment) {
+        throw new AgentError("target-not-found", `PST attachment not found: "${params.entry}".`, { pluginId: PLUGIN_ID });
+      }
+      if (attachment.embeddedMessage) {
+        throw new AgentError("unsupported-capability", "Embedded message attachments cannot be extracted as standalone files.", {
+          pluginId: PLUGIN_ID,
+        });
+      }
+      if (attachment.size !== null && attachment.size > params.maxBytes) {
+        throw new AgentError(
+          "resource-limit",
+          `PST attachment exceeds the ${params.maxBytes} byte extraction limit.`,
+          { pluginId: PLUGIN_ID },
+        );
+      }
+      let bytes: Uint8Array;
+      try {
+        bytes = await archive.attachmentData(messageNid, attachmentNid, params.maxBytes);
+      } catch (error) {
+        if (error instanceof PstError && error.code === "unsupported") {
+          throw new AgentError("unsupported-capability", error.message, { pluginId: PLUGIN_ID, cause: error });
+        }
+        throw error;
+      }
+      return {
+        name: attachment.name || "attachment",
+        bytes,
+        ...(attachment.mime ? { mimeType: attachment.mime } : {}),
+      };
     } catch (error) {
       mapPstError(error);
     }

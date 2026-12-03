@@ -8,6 +8,7 @@ import {
   parsePositionCursor,
   renderMarkdownTablePage,
   type ExtractContext,
+  type ExtractedEntryFile,
   type InspectPayload,
   type JsonValue,
   type ReadParams,
@@ -16,7 +17,7 @@ import {
   type TargetEntry,
 } from "@anyfile/viewer-protocol";
 
-import { readMemberPrefix } from "./extract-members";
+import { readMemberBytes, readMemberPrefix } from "./extract-members";
 import { identifyArchive, parseArchive } from "./parse";
 import { RangeReader } from "./range-reader";
 import type { ArchiveEntry, ArchiveMetadata, IdentifiedFormat } from "./types";
@@ -235,6 +236,36 @@ const archiveExtractor: StructuredExtractor = {
     if (target === "fields") return readFields(archive.metadata, params);
     if (target.startsWith(ENTRY_PREFIX)) return readMember(context, archive, target.slice(ENTRY_PREFIX.length), params);
     throw new AgentError("target-not-found", `Archive target not found: "${target}".`, { pluginId: PLUGIN_ID });
+  },
+
+  async openEntry(
+    context: ExtractContext,
+    params: { readonly entry: string; readonly maxBytes: number },
+  ): Promise<ExtractedEntryFile> {
+    const archive = await load(context);
+    if (!readsMembers(archive)) {
+      throw new AgentError(
+        "unsupported-capability",
+        "Embedded entry reading is not supported for this archive format.",
+        { pluginId: PLUGIN_ID },
+      );
+    }
+    const path = params.entry.startsWith(ENTRY_PREFIX) ? params.entry.slice(ENTRY_PREFIX.length) : params.entry;
+    const entry = archive.entries.find((item) => item.path === path);
+    if (!entry) {
+      throw new AgentError("target-not-found", `Archive member not found: "${path}".`, { pluginId: PLUGIN_ID });
+    }
+    if (!isFile(entry)) {
+      throw new AgentError("unsupported-capability", `Archive member "${path}" is not a regular file.`, { pluginId: PLUGIN_ID });
+    }
+    let bytes: Uint8Array;
+    try {
+      bytes = await readMemberBytes(context.file, archive.format, entry, params.maxBytes, context.signal);
+    } catch (error) {
+      mapError(error);
+    }
+    const baseName = path.split(/[/\\]/).filter(Boolean).pop() || "entry";
+    return { name: baseName, bytes };
   },
 };
 

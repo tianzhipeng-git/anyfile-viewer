@@ -22,7 +22,9 @@ export interface SessionGrant {
 }
 
 interface ActiveSession {
-  readonly filePath: string;
+  readonly filePath?: string;
+  readonly fileBytes?: Uint8Array;
+  readonly fileName?: string;
   readonly workspaceRoot?: string;
 }
 
@@ -188,7 +190,14 @@ export class RenderAssetServer {
         res.end("Not found");
         return;
       }
-      await this.serveDiskFileWithRange(session.filePath, req, res, method);
+      if (session.fileBytes) {
+        this.serveMemoryBytesWithRange(session.fileBytes, session.fileName ?? "entry", req, res, method);
+      } else if (session.filePath) {
+        await this.serveDiskFileWithRange(session.filePath, req, res, method);
+      } else {
+        res.writeHead(404);
+        res.end("Not found");
+      }
       return;
     }
 
@@ -251,6 +260,41 @@ export class RenderAssetServer {
       return;
     }
     createReadStream(realCandidate).pipe(res);
+  }
+
+  private serveMemoryBytesWithRange(
+    bytes: Uint8Array,
+    fileName: string,
+    req: IncomingMessage,
+    res: ServerResponse,
+    method: string,
+  ): void {
+    const totalSize = bytes.byteLength;
+    const contentType = mimeTypeFor(fileName);
+    const rangeHeader = req.headers.range;
+    if (rangeHeader) {
+      const range = parseByteRange(rangeHeader, totalSize);
+      if (range === "invalid") {
+        res.writeHead(416, { "content-range": `bytes */${totalSize}` });
+        res.end();
+        return;
+      }
+      const chunk = bytes.subarray(range.start, range.end + 1);
+      res.writeHead(206, {
+        "content-type": contentType,
+        "accept-ranges": "bytes",
+        "content-range": `bytes ${range.start}-${range.end}/${totalSize}`,
+        "content-length": String(chunk.byteLength),
+      });
+      res.end(method === "HEAD" ? undefined : chunk);
+      return;
+    }
+    res.writeHead(200, {
+      "content-type": contentType,
+      "accept-ranges": "bytes",
+      "content-length": String(totalSize),
+    });
+    res.end(method === "HEAD" ? undefined : bytes);
   }
 
   private async serveDiskFileWithRange(

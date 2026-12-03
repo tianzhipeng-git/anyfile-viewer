@@ -1,11 +1,13 @@
-import type { Locale } from "@anyfile/viewer-protocol";
+import type { Locale, OpenViewerContext } from "@anyfile/viewer-protocol";
 import { createKeyValueList, createNotice, createTabBar, el, formatBytes, type KeyValueItem } from "@anyfile/viewer-ui";
 
 import type { PstCopy } from "./copy";
 import { sanitizeEmailHtml } from "./html";
 import type { AttachmentInfo, MessageDetail, PstArchive, Recipient } from "./messaging";
 import { decompressRtf, rtfToBody } from "./rtf";
-import { PST_LIMITS } from "./types";
+import { PST_LIMITS, PstError } from "./types";
+
+const MAX_NESTED_PREVIEW_BYTES = 64 * 1024 * 1024;
 
 type BodyTab = "html" | "text" | "headers";
 
@@ -50,6 +52,7 @@ export async function renderMessage(
   copy: PstCopy,
   locale: Locale,
   isCurrent: () => boolean,
+  openNestedFile?: OpenViewerContext["openNestedFile"],
 ): Promise<() => void> {
   const urls: string[] = [];
   const cleanups: Array<() => void> = [() => urls.forEach((url) => URL.revokeObjectURL(url))];
@@ -71,7 +74,40 @@ export async function renderMessage(
       attachmentList.append(el("span", "anyfile-inspector__badge", `${label} (${copy.embedded})`));
       continue;
     }
-    const button = el("button", { className: "anyfile-inspector__btn", attrs: { type: "button" }, dataset: { pstAttachment: String(attachment.nid) }, title: copy.download }, `⤓ ${label}`);
+    if (openNestedFile) {
+      const previewButton = el(
+        "button",
+        {
+          className: "anyfile-inspector__btn",
+          attrs: { type: "button" },
+          dataset: { pstAttachmentPreview: String(attachment.nid) },
+          title: copy.preview,
+        },
+        `${copy.preview}: ${label}`,
+      );
+      const onPreview = async () => {
+        previewButton.disabled = true;
+        try {
+          const data = await archive.attachmentData(detail.nid, attachment.nid, MAX_NESTED_PREVIEW_BYTES);
+          if (!isCurrent()) return;
+          const fileName = attachment.name || "attachment";
+          openNestedFile({
+            file: new File([data.slice()], fileName, { type: attachment.mime || "" }),
+            label: fileName,
+          });
+        } catch (error) {
+          if (!isCurrent()) return;
+          const message = error instanceof PstError && error.code === "resource-limit" ? copy.previewLimit : copy.itemError;
+          previewButton.after(createNotice(message, "warning"));
+        } finally {
+          previewButton.disabled = false;
+        }
+      };
+      previewButton.addEventListener("click", onPreview);
+      cleanups.push(() => previewButton.removeEventListener("click", onPreview));
+      attachmentList.append(previewButton);
+    }
+    const button = el("button", { className: "anyfile-inspector__btn", attrs: { type: "button" }, dataset: { pstAttachment: String(attachment.nid) }, title: copy.download }, openNestedFile ? `⤓ ${copy.download}` : `⤓ ${label}`);
     const onClick = async () => {
       button.disabled = true;
       try {

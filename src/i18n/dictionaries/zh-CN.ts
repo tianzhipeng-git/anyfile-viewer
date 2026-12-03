@@ -92,6 +92,7 @@ const dictionary = {
     fallbackInvite: "如果您希望这个格式能得到真正的预览，我们非常乐意听到您的想法。完全不会觉得打扰，站长十分乐意直接和您交流。", openingTitle: "正在打开文件", failedTitle: "查看器打开失败",
     noViewerTitle: "没有匹配的查看器", selectTitle: "选择本地文件", noPlugin: "当前没有支持 {extension} 格式的插件。",
     selectDescription: "选择此设备上的文件或将文件拖到这里，即可预览。文件留在你的设备上，不会上传。",
+    nestedBack: "返回上级", nestedBreadcrumbLabel: "内嵌文件路径",
   },
   pwa: {
     installApp: "安装应用",

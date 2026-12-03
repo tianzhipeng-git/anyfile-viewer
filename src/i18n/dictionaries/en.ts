@@ -96,6 +96,7 @@ const dictionary = {
     openingTitle: "Opening file", failedTitle: "Viewer failed to open", noViewerTitle: "No matching viewer",
     selectTitle: "Choose a local file", noPlugin: "No plugin currently supports the {extension} format.",
     selectDescription: "Choose files from this device or drag them here to preview. Files stay on your device and are never uploaded.",
+    nestedBack: "Back", nestedBreadcrumbLabel: "Embedded file path",
   },
   pwa: {
     installApp: "Install app",

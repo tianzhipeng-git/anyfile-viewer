@@ -75,10 +75,10 @@ function printUsage(): void {
       "Usage: anyfile <command> [options]",
       "",
       "Commands:",
-      "  inspect <path>                                        Identify format, capabilities, and targets",
-      "  read <path> [--target t] [--cursor c] [--filter kw] [--max-bytes n] [--out file]",
-      "  query <path> --sql <sql> [--target t] [--cursor c] [--max-bytes n] [--out file]",
-      "  render <path> [--target t] [--max-dim px] [--out file] Render bounded PNG image",
+      "  inspect <path> [--entry <id>...]                      Identify format, capabilities, and targets",
+      "  read <path> [--entry <id>...] [--target t] [--cursor c] [--filter kw] [--max-bytes n] [--out file]",
+      "  query <path> --sql <sql> [--entry <id>...] [--target t] [--cursor c] [--max-bytes n] [--out file]",
+      "  render <path> [--entry <id>...] [--target t] [--max-dim px] [--out file] Render bounded PNG image",
       "  cache <list|add <pluginIds...|all>|clear>             Manage local /vendor/ runtime asset cache",
       "  mcp [--allow-dir <dir>...]                            Start MCP stdio server",
       "  --version                                             Print version",
@@ -175,8 +175,9 @@ export async function runCli(argv: readonly string[]): Promise<number> {
   process.once("SIGTERM", onSigterm);
 
   try {
+    const entries = flags.get("entry");
     if (command === "inspect") {
-      const result = await service.inspectFile(targetPath);
+      const result = await service.inspectFile(targetPath, { entries });
       process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
       return 0;
     }
@@ -184,6 +185,7 @@ export async function runCli(argv: readonly string[]): Promise<number> {
     if (command === "read") {
       const maxBytes = parsePositiveIntFlag(getFlag(flags, "max-bytes"), "max-bytes");
       const result = await service.readFile(targetPath, {
+        entries,
         target: getFlag(flags, "target"),
         cursor: getFlag(flags, "cursor"),
         filter: getFlag(flags, "filter"),
@@ -217,6 +219,7 @@ export async function runCli(argv: readonly string[]): Promise<number> {
       }
       const maxBytes = parsePositiveIntFlag(getFlag(flags, "max-bytes"), "max-bytes");
       const result = await service.queryFile(targetPath, {
+        entries,
         sql,
         target: getFlag(flags, "target"),
         cursor: getFlag(flags, "cursor"),
@@ -246,6 +249,7 @@ export async function runCli(argv: readonly string[]): Promise<number> {
     if (command === "render") {
       const maxDimension = parsePositiveIntFlag(getFlag(flags, "max-dim"), "max-dim");
       const result = await service.renderFile(targetPath, {
+        entries,
         target: getFlag(flags, "target"),
         maxDimension,
       });
