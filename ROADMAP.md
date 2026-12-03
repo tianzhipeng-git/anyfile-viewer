@@ -52,7 +52,7 @@
 - [ ] 高 | 实现本地分屏文件对比（Side-by-Side Diff） | 法务/财务/研发/设计师高频需免上传对比两份敏感文件（PDF/DOCX 文档、表格、图片/PSD 卷帘与像素差值、代码/JSON）；跨插件复用现有渲染器，打造强差异化平台能力
 - [ ] 低 | 在仓库与网站增加可检索的支持格式与能力清单 | 自动汇总全站支持的扩展名与 Web/Agent 能力矩阵，便于用户和 Agent 检索
 - [x] 低 | 修复 `scripts/check-repo.mjs` 中 `PROBE_BROWSER_GLOBALS` 误匹配字符串字面量 | 检查 `probe.ts` 时忽略字符串字面量，避免检查 `"document.json"` 等条目名触发误报
-- [ ] 低 | 校准开发者与数据类格式页的 `typicalLevel` 支持等级 | 核对并统一 `torrent`、`safetensors`、`gguf`、`wasm`、`map`、`npy`/`npz`、`duckdb`、`har` 等格式页的 `typicalLevel`，使其与实际 `probe()` 返回值及 `docs/domains/` 支持矩阵一致
+- [x] 低 | 校准开发者与数据类格式页的 `typicalLevel` 支持等级 | 按实际 `probe()` 与 `docs/domains/developer.md` 矩阵统一：`wasm` 5→2、`npz` 5→2、`har`/`torrent` 5→2（仅结构化元数据，无内容 probe）、`map` 5→3、`npy` 5→3（`possibleLevels` [1,3]，object dtype 降至 1）、`safetensors`/`gguf` 4→3、`duckdb` 5→3；等级降至 2 的格式补 `alternatives`（wasm-tools / NumPy / DevTools Network / qBittorrent） <2026-12-04>
 - [ ] 低 | 为缺少真实样例的插件补 `examples/`，逐个移出 check-repo 的 PLUGINS_WITHOUT_SAMPLES | 先做 code、sqlite、hex、dev-wasm 等易获得样例的
 - [ ] 低 | 为 `ffmpeg-video` / `ffmpeg-audio` 补齐站点插件页与格式页，并移出 `scripts/check-repo.mjs` 的 UNPUBLISHED_PLUGINS | 两个回退插件当前仅注册未发布站点页面，补齐后完善插件目录与格式覆盖统计
 - [ ] 中 | 抽取 dji-osmo / gopro-max / insta360 的双轨播放与全景渲染到共享包 | DJI 与 GoPro playback 约 375 行仅 64 行不同；需人工浏览器验收三种相机样例
