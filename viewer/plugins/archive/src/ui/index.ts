@@ -33,6 +33,8 @@ type Copy = {
   readonly permissions: string;
   readonly link: string;
   readonly comment: string;
+  readonly previewEntry: string;
+  readonly previewLoading: string;
 };
 
 function copyFor(locale: Locale): Copy {
@@ -45,6 +47,7 @@ function copyFor(locale: Locale): Copy {
       suspiciousCompression: "Suspicious compression ratio",
       kind: { archive: "Archive directory", wrapper: "Compression wrapper", bare: "Raw stream" },
       permissions: "Permissions", link: "Link", comment: "Comment",
+      previewEntry: "Preview this file", previewLoading: "Extracting file for preview…",
     },
     "zh-CN": {
       metadata: "容器元数据", entries: "条目列表", filter: "按路径过滤",
@@ -54,6 +57,7 @@ function copyFor(locale: Locale): Copy {
       suspiciousCompression: "异常压缩比",
       kind: { archive: "归档目录", wrapper: "压缩包装层", bare: "裸压缩流" },
       permissions: "权限", link: "链接", comment: "注释",
+      previewEntry: "预览此文件", previewLoading: "正在解压文件以供预览…",
     },
   });
 }
@@ -81,13 +85,33 @@ type ArchiveText = (value: string | undefined, fallback: string) => string;
 const extraStyles = `
   .anyfile-archive-viewer__controls { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-bottom:10px; }
   .anyfile-archive-viewer__path { max-width:420px; overflow-wrap:anywhere; }
+  .anyfile-archive-viewer__entry-btn { border:0; background:none; padding:0; font:inherit; color:${viewerTheme.accent}; text-align:start; cursor:pointer; text-decoration:underline; text-underline-offset:2px; overflow-wrap:anywhere; }
+  .anyfile-archive-viewer__entry-btn:hover { opacity:0.8; }
+  .anyfile-archive-viewer__entry-btn:disabled { opacity:0.5; cursor:wait; }
+  .anyfile-archive-viewer__status { margin-bottom:8px; }
   .anyfile-archive-viewer__flags { display:inline-flex; flex-wrap:wrap; gap:4px; margin-inline-start:6px; vertical-align:middle; }
   .anyfile-archive-viewer__entry-meta { display:block; margin-top:3px; color:${viewerTheme.muted}; font-size:11px; }
   .anyfile-archive-viewer__table { min-width:760px; }
 `;
 
-function buildPathCell(entry: ArchiveEntry, copy: Copy): HTMLDivElement {
-  const cell = el("div", "anyfile-archive-viewer__path", el("span", undefined, entry.path));
+function canPreviewEntry(entry: ArchiveEntry): boolean {
+  return entry.type === "文件" && !entry.encrypted;
+}
+
+function buildPathCell(
+  entry: ArchiveEntry,
+  copy: Copy,
+  previewEnabled: boolean,
+): HTMLDivElement {
+  const pathNode = previewEnabled && canPreviewEntry(entry)
+    ? el("button", {
+        className: "anyfile-archive-viewer__entry-btn",
+        attrs: { type: "button" },
+        dataset: { archivePreview: entry.path },
+        title: copy.previewEntry,
+      }, entry.path)
+    : el("span", undefined, entry.path);
+  const cell = el("div", "anyfile-archive-viewer__path", pathNode);
   const flags: HTMLSpanElement[] = [];
   if (entry.dangerousPath) flags.push(createBadge(copy.dangerous, "danger"));
   if (entry.encrypted) flags.push(createBadge(copy.encrypted, "warning"));
@@ -98,7 +122,16 @@ function buildPathCell(entry: ArchiveEntry, copy: Copy): HTMLDivElement {
   return cell;
 }
 
-export function createArchiveView(fileName: string, metadata: ArchiveMetadata, locale: Locale) {
+export interface ArchiveViewOptions {
+  readonly onPreviewEntry?: (entry: ArchiveEntry) => Promise<void>;
+}
+
+export function createArchiveView(
+  fileName: string,
+  metadata: ArchiveMetadata,
+  locale: Locale,
+  options?: ArchiveViewOptions,
+) {
   const copy = copyFor(locale);
   const archiveText = selectMessages<ArchiveText>(locale, {
     en: englishArchiveText,
@@ -134,8 +167,14 @@ export function createArchiveView(fileName: string, metadata: ArchiveMetadata, l
 
   if (metadata.entries) {
     const allEntries = metadata.entries;
+    const onPreviewEntry = options?.onPreviewEntry;
     let filtered: readonly ArchiveEntry[] = allEntries;
     let pageIndex = 0;
+    let disposed = false;
+    let previewToken = 0;
+
+    const statusHost = el("div", "anyfile-archive-viewer__status");
+    statusHost.hidden = true;
 
     const table = createDataTable({
       className: "anyfile-archive-viewer__table",
@@ -163,7 +202,7 @@ export function createArchiveView(fileName: string, metadata: ArchiveMetadata, l
       const start = pageIndex * PAGE_SIZE;
       const page = filtered.slice(start, start + PAGE_SIZE);
       table.setRows(page.map((entry) => [
-        buildPathCell(entry, copy),
+        buildPathCell(entry, copy, Boolean(onPreviewEntry)),
         archiveText(entry.type, "Entry"),
         entry.size === undefined ? "—" : formatBytes(entry.size),
         entry.compressedSize === undefined ? "—" : formatBytes(entry.compressedSize),
@@ -174,6 +213,37 @@ export function createArchiveView(fileName: string, metadata: ArchiveMetadata, l
       empty.hidden = page.length !== 0;
       pager.update({ page: pageIndex, pageSize: PAGE_SIZE, total: filtered.length });
     };
+
+    const onTableClick = (event: Event) => {
+      if (!onPreviewEntry || disposed) return;
+      const button = (event.target as HTMLElement | null)?.closest<HTMLButtonElement>("[data-archive-preview]");
+      if (!button || button.disabled) return;
+      const targetPath = button.dataset.archivePreview;
+      const entry = allEntries.find((item) => item.path === targetPath && canPreviewEntry(item));
+      if (!entry) return;
+      const token = ++previewToken;
+      button.disabled = true;
+      statusHost.hidden = false;
+      statusHost.replaceChildren(createNotice(copy.previewLoading, "info"));
+      void onPreviewEntry(entry)
+        .then(() => {
+          if (!disposed && token === previewToken) {
+            statusHost.hidden = true;
+            statusHost.replaceChildren();
+          }
+        })
+        .catch((error: unknown) => {
+          if (disposed || token !== previewToken) return;
+          if (error instanceof DOMException && error.name === "AbortError") return;
+          const message = error instanceof Error && error.message ? error.message : copy.noMatches;
+          statusHost.hidden = false;
+          statusHost.replaceChildren(createNotice(message, "warning"));
+        })
+        .finally(() => {
+          button.disabled = false;
+        });
+    };
+    table.tbody.addEventListener("click", onTableClick);
 
     const filter = createFilterInput({
       placeholder: copy.filter,
@@ -186,8 +256,10 @@ export function createArchiveView(fileName: string, metadata: ArchiveMetadata, l
     });
 
     const controls = el("div", "anyfile-archive-viewer__controls", filter.input, pager.element);
-    shell.viewport.append(createSection(copy.entries, [controls, table.element, empty]));
+    shell.viewport.append(createSection(copy.entries, [controls, statusHost, table.element, empty]));
     shell.onDispose(() => {
+      disposed = true;
+      table.tbody.removeEventListener("click", onTableClick);
       filter.dispose();
       pager.dispose();
       table.dispose();

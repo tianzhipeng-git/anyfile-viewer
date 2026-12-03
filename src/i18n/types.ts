@@ -43,6 +43,7 @@ export type AppDictionary = {
     fallbackDescription: string; failureInvite: string; fallbackInvite: string;
     openingTitle: string; failedTitle: string; noViewerTitle: string;
     selectTitle: string; noPlugin: string; selectDescription: string;
+    nestedBack: string; nestedBreadcrumbLabel: string;
   };
   pwa: {
     installApp: string;

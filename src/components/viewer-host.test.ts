@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { VIEWER_PROTOCOL_VERSION, ViewerError, type ViewerRegistryEntry } from "@anyfile/viewer-protocol";
 
-import { resolveHexFallbackReason, resolveViewerErrorMessage } from "./viewer-host";
+import { pushNestedFrame, resolveHexFallbackReason, resolveViewerErrorMessage } from "./viewer-host";
 
 const FALLBACK = "Could not open file.";
 const OFFLINE = "Format is not cached for offline use.";
@@ -85,5 +85,27 @@ describe("resolveViewerErrorMessage", () => {
       .toBe("WebGL required");
     expect(resolveViewerErrorMessage(new Error("boom"), FALLBACK, OFFLINE, false).message)
       .toBe(FALLBACK);
+  });
+});
+
+describe("pushNestedFrame", () => {
+  it("pushes nested frames up to maxDepth and resets when rootFile changes", () => {
+    const rootA = new File(["a"], "outer.zip");
+    const rootB = new File(["b"], "other.zip");
+    const inner = new File(["c"], "inner.zip");
+    const leaf = new File(["d"], "report.pdf");
+
+    const s1 = pushNestedFrame({ rootFile: rootA, frames: [] }, rootA, { file: inner, label: "inner.zip" }, 2);
+    expect(s1.frames.map((f) => f.label)).toEqual(["inner.zip"]);
+
+    const s2 = pushNestedFrame(s1, rootA, { file: leaf, label: "docs/report.pdf" }, 2);
+    expect(s2.frames.map((f) => f.label)).toEqual(["inner.zip", "docs/report.pdf"]);
+
+    const s3 = pushNestedFrame(s2, rootA, { file: leaf, label: "too-deep.txt" }, 2);
+    expect(s3.frames).toHaveLength(2);
+
+    const reset = pushNestedFrame(s2, rootB, { file: leaf, label: "fresh.pdf" }, 2);
+    expect(reset.rootFile).toBe(rootB);
+    expect(reset.frames.map((f) => f.label)).toEqual(["fresh.pdf"]);
   });
 });

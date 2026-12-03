@@ -8,7 +8,9 @@ import { RenderAssetServer } from "./render-server";
 
 export interface ChromiumRenderRequest {
   readonly pluginId: string;
-  readonly filePath: string;
+  readonly filePath?: string;
+  readonly fileBytes?: Uint8Array;
+  readonly fileName?: string;
   readonly size: number;
   readonly mtimeMs: number;
   readonly workspaceRoot?: string;
@@ -189,6 +191,8 @@ export class ChromiumRenderer {
 
       grant = server.registerSession({
         filePath: req.filePath,
+        fileBytes: req.fileBytes,
+        fileName: req.fileName,
         workspaceRoot: req.workspaceRoot,
       });
 
@@ -280,7 +284,7 @@ export class ChromiumRenderer {
       const openPayload = {
         pluginId: req.pluginId,
         fileUrl: `${server.origin}${grant.filePathUrl}`,
-        fileName: basename(req.filePath),
+        fileName: req.fileName ?? (req.filePath ? basename(req.filePath) : "entry"),
         fileSize: req.size,
         fileLastModified: Math.round(req.mtimeMs),
         ...(grant.workspaceBaseUrl ? { workspaceBaseUrl: `${server.origin}${grant.workspaceBaseUrl}` } : {}),

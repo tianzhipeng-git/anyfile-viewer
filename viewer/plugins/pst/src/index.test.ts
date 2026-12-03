@@ -5,8 +5,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { validateManifest, type Locale } from "@anyfile/viewer-protocol";
 import { createViewerTestContext, type ViewerTestContext } from "@anyfile/viewer-test";
 
+import { pstCopy } from "./copy";
 import { pstViewer } from "./index";
 import { pstManifest } from "./manifest";
+import { renderMessage } from "./message-view";
+import type { MessageDetail, PstArchive } from "./messaging";
 
 const sample = new Uint8Array(readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../examples/dist-list.pst")));
 const contexts: ViewerTestContext[] = [];
@@ -90,5 +93,42 @@ describe("Outlook PST viewer", () => {
     release(sample.slice(0, 1024).buffer);
     await expect(opening).rejects.toMatchObject({ name: "AbortError" });
     expect(test.container.childElementCount).toBe(0);
+  });
+
+  it("previews an email attachment via openNestedFile when clicked", async () => {
+    const target = document.createElement("div");
+    const payload = new TextEncoder().encode("invoice-body");
+    const archive = {
+      attachmentData: vi.fn().mockResolvedValue(payload),
+    } as unknown as PstArchive;
+    const detail: MessageDetail = {
+      nid: 0x200024,
+      subject: "Invoice",
+      from: "Alice",
+      fromAddress: "alice@example.com",
+      date: null,
+      messageClass: "IPM.Note",
+      recipients: [],
+      displayTo: "",
+      displayCc: "",
+      text: "See attached.",
+      html: "",
+      rtf: null,
+      headers: "",
+      attachments: [
+        { nid: 0x6710, name: "invoice.txt", size: payload.byteLength, mime: "text/plain", contentId: "", embeddedMessage: false },
+      ],
+    };
+    const opened: Array<{ readonly file: File; readonly label?: string }> = [];
+    const dispose = await renderMessage(target, archive, detail, pstCopy("en"), "en", () => true, (req) => opened.push(req));
+
+    const previewBtn = target.querySelector<HTMLButtonElement>('[data-pst-attachment-preview="26384"]');
+    expect(previewBtn).not.toBeNull();
+    previewBtn!.click();
+    await vi.waitFor(() => expect(opened).toHaveLength(1));
+    expect(opened[0].label).toBe("invoice.txt");
+    expect(opened[0].file.name).toBe("invoice.txt");
+    expect(await opened[0].file.text()).toBe("invoice-body");
+    dispose();
   });
 });
