@@ -81,6 +81,7 @@ import { jsonlFormat } from "./jsonl";
 import { jxlFormat } from "./jxl";
 import { keyFormat } from "./key";
 import { kmzFormat } from "./kmz";
+import { kraFormat } from "./kra";
 import { lz4Format } from "./lz4";
 import { lrvFormat } from "./lrv";
 import { m2tsFormat } from "./m2ts";
@@ -106,6 +107,7 @@ import { oggFormat } from "./ogg";
 import { ogvFormat } from "./ogv";
 import { omeTiffFormat } from "./ome-tiff";
 import { opusFormat } from "./opus";
+import { oraFormat } from "./ora";
 import { orfFormat } from "./orf";
 import { osvFormat } from "./osv";
 import { pagesFormat } from "./pages";
@@ -236,6 +238,7 @@ export const formatContents: readonly FormatContent[] = [
   jxlFormat,
   keyFormat,
   kmzFormat,
+  kraFormat,
   lz4Format,
   lrvFormat,
   m2tsFormat,
@@ -264,6 +267,7 @@ export const formatContents: readonly FormatContent[] = [
   ogvFormat,
   omeTiffFormat,
   opusFormat,
+  oraFormat,
   orfFormat,
   osvFormat,
   pagesFormat,

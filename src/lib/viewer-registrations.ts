@@ -34,6 +34,7 @@ const browserViewerLoaders: Readonly<Record<string, () => Promise<FileViewerPlug
   "pixelmator-pxd": async () => (await import("@anyfile/pixelmator-pxd-viewer")).pixelmatorPxdViewer,
   "safe-svg": async () => (await import("@anyfile/safe-svg-viewer")).safeSvgViewer,
   "photoshop-document": async () => (await import("@anyfile/photoshop-viewer")).photoshopViewer,
+  "ora-krita": async () => (await import("@anyfile/ora-krita-viewer")).oraKritaViewer,
   "design-source": async () => (await import("@anyfile/design-source-viewer")).designSourceViewer,
   "microsoft-project": async () => (await import("@anyfile/mpp-viewer")).mppViewer,
   "pdfjs-pdf": async () => (await import("@anyfile/pdf-viewer")).pdfViewer,
