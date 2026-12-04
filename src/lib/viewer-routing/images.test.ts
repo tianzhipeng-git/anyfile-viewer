@@ -63,6 +63,10 @@ describe("image and font routing", () => {
       .toEqual(["design-source", "hex-viewer"]);
     expect(findViewerRegistrations("screens.sketch", viewerRegistrations).map(({ manifest }) => manifest.id))
       .toEqual(["design-source", "hex-viewer"]);
+    expect(findViewerRegistrations("painting.ora", viewerRegistrations).map(({ manifest }) => manifest.id))
+      .toEqual(["ora-krita", "hex-viewer"]);
+    expect(findViewerRegistrations("painting.kra", viewerRegistrations).map(({ manifest }) => manifest.id))
+      .toEqual(["ora-krita", "hex-viewer"]);
   });
 
   it("routes valid OpenEXR and Radiance HDR files to hdr-image and falls back to hex when disguised", async () => {
@@ -93,6 +97,19 @@ describe("image and font routing", () => {
 
     const badFig = await resolveViewerRegistrations(new File(["not a fig"], "disguised.fig"), viewerRegistrations, { signal: new AbortController().signal });
     expect(badFig.map(({ registration }) => registration.manifest.id)).toEqual(["hex-viewer"]);
+  });
+
+  it("routes real OpenRaster and Krita files to ora-krita and falls back to hex when disguised", async () => {
+    for (const name of ["fill_outlines.ora", "Comics-USTemplate.kra"] as const) {
+      const file = new File([readFileSync(join(process.cwd(), "viewer/plugins/ora-krita/examples", name))], name);
+      const resolved = await resolveViewerRegistrations(file, viewerRegistrations, { signal: new AbortController().signal });
+      expect(resolved.map(({ registration, supportLevel }) => [registration.manifest.id, supportLevel]))
+        .toEqual([["ora-krita", 3], ["hex-viewer", 1]]);
+    }
+    for (const name of ["disguised.ora", "disguised.kra"] as const) {
+      const bad = await resolveViewerRegistrations(new File(["not a layered image"], name), viewerRegistrations, { signal: new AbortController().signal });
+      expect(bad.map(({ registration }) => registration.manifest.id)).toEqual(["hex-viewer"]);
+    }
   });
 
   it("routes valid NIfTI (.nii, .nii.gz) and NRRD (.nrrd) volumes to medical-volume before archive and hex", async () => {
