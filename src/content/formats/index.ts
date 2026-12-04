@@ -6,6 +6,7 @@ import { ifcFormat } from "./ifc";
 import { visioFormats } from "./visio";
 import { mppFormat } from "./mpp";
 import { dicomFormat } from "./dicom";
+import { niiFormat, nrrdFormat } from "./medical-volume";
 import { dwgFormat } from "./dwg";
 import { mobiFormats, comicArchiveFormats } from "./ebook-archives";
 import { fb2Format } from "./fb2";
@@ -248,8 +249,10 @@ export const formatContents: readonly FormatContent[] = [
   mp4Format,
   mppFormat,
   nefFormat,
+  niiFormat,
   npyFormat,
   npzFormat,
+  nrrdFormat,
   numbersFormat,
   nupkgFormat,
   odfFormat,

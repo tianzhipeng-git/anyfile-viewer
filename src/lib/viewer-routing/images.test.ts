@@ -94,4 +94,16 @@ describe("image and font routing", () => {
     const badFig = await resolveViewerRegistrations(new File(["not a fig"], "disguised.fig"), viewerRegistrations, { signal: new AbortController().signal });
     expect(badFig.map(({ registration }) => registration.manifest.id)).toEqual(["hex-viewer"]);
   });
+
+  it("routes valid NIfTI (.nii, .nii.gz) and NRRD (.nrrd) volumes to medical-volume before archive and hex", async () => {
+    for (const name of ["brain-phantom.nii", "brain-phantom.nii.gz", "phantom-3d.nrrd"] as const) {
+      const file = new File([readFileSync(join(process.cwd(), "viewer/plugins/medical-volume/examples", name))], name);
+      const resolved = await resolveViewerRegistrations(file, viewerRegistrations, { signal: new AbortController().signal });
+      expect(resolved[0]?.registration.manifest.id).toBe("medical-volume");
+      expect(resolved[0]?.supportLevel).toBe(4);
+    }
+
+    const badNii = await resolveViewerRegistrations(new File(["not a nifti"], "disguised.nii"), viewerRegistrations, { signal: new AbortController().signal });
+    expect(badNii.map(({ registration }) => registration.manifest.id)).toEqual(["hex-viewer"]);
+  });
 });

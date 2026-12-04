@@ -24,6 +24,7 @@ const browserViewerLoaders: Readonly<Record<string, () => Promise<FileViewerPlug
   "ffmpeg-video": async () => (await import("@anyfile/ffmpeg-video-viewer")).ffmpegVideoViewer,
   "ffmpeg-audio": async () => (await import("@anyfile/ffmpeg-audio-viewer")).ffmpegAudioViewer,
   "dicom": async () => (await import("@anyfile/dicom-viewer")).dicomViewer,
+  "medical-volume": async () => (await import("@anyfile/medical-volume-viewer")).medicalVolumeViewer,
   "font-viewer": async () => (await import("@anyfile/font-viewer")).fontViewer,
   "browser-image": async () => (await import("@anyfile/browser-image-viewer")).browserImageViewer,
   "modern-raster": async () => (await import("@anyfile/modern-raster-viewer")).modernRasterViewer,

@@ -47,6 +47,7 @@ export const PLUGIN_FILE_KINDS: readonly PluginFileKind[] = [
   { id: "general-raster", kind: "image" },
   { id: "hdr-image", kind: "image" },
   { id: "dicom", kind: "image" },
+  { id: "medical-volume", kind: "image" },
   { id: "safe-svg", kind: "image" },
 
   { id: "dji-osmo", kind: "video", only: [".osv"] },

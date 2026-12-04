@@ -3,6 +3,7 @@ import { ifcManifest } from "@anyfile/ifc-viewer/manifest";
 import { visioManifest } from "@anyfile/visio-viewer/manifest";
 import { mppManifest } from "@anyfile/mpp-viewer/manifest";
 import { dicomManifest } from "@anyfile/dicom-viewer/manifest";
+import { medicalVolumeManifest } from "@anyfile/medical-volume-viewer/manifest";
 import { dwgManifest } from "@anyfile/cad-dwg-viewer/manifest";
 import { comicBookManifest } from "@anyfile/comic-book-reader/manifest";
 import { mobiManifest } from "@anyfile/mobi-reader/manifest";
@@ -63,7 +64,7 @@ import type { ViewerPluginManifest } from "@anyfile/viewer-protocol";
 
 // Manifest-only inventory. This module must never import registrations, probes or plugin roots.
 export const viewerManifests: readonly ViewerPluginManifest[] = [
-  ifcManifest, dicomManifest,
+  ifcManifest, dicomManifest, medicalVolumeManifest,
   mindMapManifest,
   visioManifest, djiOsmoManifest, goProMaxManifest, insta360Manifest, browserVideoManifest, nonNativeVideoManifest, browserAudioManifest, nonNativeAudioManifest,
   browserImageManifest, modernRasterManifest, cameraRawManifest, generalRasterManifest, hdrImageManifest, pixelmatorPxdManifest,

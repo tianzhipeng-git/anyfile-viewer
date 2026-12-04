@@ -80,6 +80,7 @@
     "@anyfile/insta360-viewer": "workspace:*",
     "@anyfile/iwork-viewer": "workspace:*",
     "@anyfile/legacy-office-viewer": "workspace:*",
+    "@anyfile/medical-volume-viewer": "workspace:*",
     "@anyfile/ml-weights-viewer": "workspace:*",
     "@anyfile/modern-raster-viewer": "workspace:*",
     "@anyfile/non-native-video-viewer": "workspace:*",
