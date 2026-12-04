@@ -40,7 +40,7 @@
 - [ ] 中 | 为表格类文件（Excel / CSV / TSV）增加只读筛选与列投影/查询能力 | 大型表格仅靠分页 Markdown 读取极易触发字节截断，补齐只读筛选或 SQL 查询可大幅提升 Agent 数据分析效率
 - [ ] 中 | 为 CAD / 3D 插件（DXF / DWG / STEP / 网格 / 点云）补齐结构化 `./extract` | Agent 处理工程图纸与模型时除截图外，常需直接读取图层、文字标注、装配树、包围盒与网格统计
 - [ ] 中 | 为音视频插件补齐容器元数据与内嵌字幕 `./extract` | 目前音视频插件均无 `./extract`，Agent 无法低成本获取时长、编码、音轨/字幕轨清单或内嵌文本字幕
-- [ ] 低 | CLI 增加 `--json` 结构化输出、`anyfile doctor` 环境诊断与 `anyfile formats` 能力查询 | 解决 `read` 分离 stdout/stderr 导致的解析不便，并帮助 Agent 自主排查 Chromium/缓存环境与查询支持格式
+- [x] 低 | CLI 增加 `--json` 结构化输出、`anyfile doctor` 环境诊断与 `anyfile formats` 能力查询 | `read`/`query` 加 `--json` 将 `content`/`pluginId`/`contentType`/`truncated`/`nextCursor` 合并为单个 stdout JSON；新增 `anyfile formats [--json]` 列出插件与扩展名、`anyfile doctor [--json]` 报告 Node/Chromium/缓存状态 <2026-12-05>
 - [ ] 低 | MCP 支持 `--allow-dir` 目录文件列表发现与批量 `inspect` | 无 shell 的 MCP 客户端面对混合/无后缀文件目录时无法枚举待检文件，补齐目录发现与批量识别
 - [ ] 低 | 精简 Agent 侧 DuckDB 运行时资产清单 | Node 侧仅使用 `duckdb-eh.wasm`，移除冗余 WASM 与浏览器 worker 清单可节省约 40 MiB 缓存下载体积
 - [x] 高 | 实现归档与邮件内嵌文件的按需预览与 Agent 递归直读 | 协议新增 `openNestedFile` 与 `openEntry`；Web `ViewerHost` 支持多层内嵌预览栈与面包屑返回，`archive` 未加密条目与 `pst` 附件支持按需解压复用查看器；Agent CLI（`--entry` 可重复）/MCP（`entry`/`entries`）与 `RenderAssetServer` 支持归档与邮件附件递归直读、查询与渲染（含 4 层深度与 64 MiB 有界保护）

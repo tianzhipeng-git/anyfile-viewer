@@ -4,10 +4,11 @@ import { AgentError } from "@anyfile/viewer-protocol";
 import { AgentService } from "./agent-core";
 import { toAgentFileError } from "./budget";
 import { addVendorCache, clearVendorCache, listVendorCache } from "./cache";
+import { collectDoctorReport, collectFormatListing } from "./cli-introspect";
 import { runMcpServer } from "./mcp";
 import { AGENT_VERSION } from "./version";
 
-const BOOLEAN_FLAGS = new Set(["help"]);
+const BOOLEAN_FLAGS = new Set(["help", "json"]);
 
 export function parseFlags(args: readonly string[]): {
   readonly positionals: string[];
@@ -80,11 +81,47 @@ function printUsage(): void {
       "  query <path> --sql <sql> [--entry <id>...] [--target t] [--cursor c] [--max-bytes n] [--out file]",
       "  render <path> [--entry <id>...] [--target t] [--max-dim px] [--out file] Render bounded PNG image",
       "  cache <list|add <pluginIds...|all>|clear>             Manage local /vendor/ runtime asset cache",
+      "  formats [--json]                                      List supported plugins and their extensions",
+      "  doctor [--json]                                       Diagnose Node, browser, and runtime asset cache",
       "  mcp [--allow-dir <dir>...]                            Start MCP stdio server",
       "  --version                                             Print version",
       "",
+      "  read/query add --json to print one JSON object (content, pluginId, truncated, nextCursor) to stdout.",
+      "",
     ].join("\n"),
   );
+}
+
+/**
+ * Emits a read/query result. With `--json` (and no `--out`) prints one JSON object so callers can
+ * parse content and `nextCursor` from stdout alone; `--out` always writes content to the file.
+ */
+async function emitContentResult(
+  result: { content: string; pluginId: string; contentType: string; truncated: boolean; nextCursor?: string },
+  outPath: string | undefined,
+  json: boolean,
+): Promise<void> {
+  if (outPath) {
+    await writeFile(resolve(outPath), result.content, "utf8");
+    const summary = {
+      out: resolve(outPath),
+      pluginId: result.pluginId,
+      contentType: result.contentType,
+      bytesWritten: Buffer.byteLength(result.content, "utf8"),
+      truncated: result.truncated,
+      ...(result.nextCursor ? { nextCursor: result.nextCursor } : {}),
+    };
+    process.stdout.write(`${JSON.stringify(summary, null, 2)}\n`);
+    return;
+  }
+  if (json) {
+    process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
+    return;
+  }
+  process.stdout.write(result.content.endsWith("\n") ? result.content : `${result.content}\n`);
+  if (result.nextCursor) {
+    process.stderr.write(`nextCursor: ${result.nextCursor}\n`);
+  }
 }
 
 export async function runCli(argv: readonly string[]): Promise<number> {
@@ -140,6 +177,35 @@ export async function runCli(argv: readonly string[]): Promise<number> {
     }
   }
 
+  if (command === "formats") {
+    const listing = collectFormatListing();
+    if (flags.has("json")) {
+      process.stdout.write(`${JSON.stringify(listing, null, 2)}\n`);
+    } else {
+      process.stdout.write(`${listing.map((item) => `${item.id}\t${item.extensions.map((ext) => `.${ext}`).join(" ")}`).join("\n")}\n`);
+    }
+    return 0;
+  }
+
+  if (command === "doctor") {
+    const report = await collectDoctorReport();
+    if (flags.has("json")) {
+      process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
+    } else {
+      process.stdout.write(
+        [
+          `anyfile-cli ${report.version}`,
+          `node          ${report.node} (${report.platform} ${report.arch})`,
+          `browser       ${report.browser ?? `not found: ${report.browserError ?? "unknown"}`}`,
+          `vendor cache  ${report.vendorCacheRoot} (${report.vendorCacheEntries} files, ${report.vendorCacheBytes} bytes)`,
+          `plugins       ${report.pluginCount}`,
+          "",
+        ].join("\n"),
+      );
+    }
+    return 0;
+  }
+
   const targetPath = positionals[0];
   if (!targetPath) {
     process.stderr.write(`${JSON.stringify(toAgentFileError(new AgentError("invalid-argument", "Missing file path argument.")))}\n`);
@@ -191,24 +257,7 @@ export async function runCli(argv: readonly string[]): Promise<number> {
         filter: getFlag(flags, "filter"),
         maxBytes,
       });
-      const outPath = getFlag(flags, "out");
-      if (outPath) {
-        await writeFile(resolve(outPath), result.content, "utf8");
-        const summary = {
-          out: resolve(outPath),
-          pluginId: result.pluginId,
-          contentType: result.contentType,
-          bytesWritten: Buffer.byteLength(result.content, "utf8"),
-          truncated: result.truncated,
-          ...(result.nextCursor ? { nextCursor: result.nextCursor } : {}),
-        };
-        process.stdout.write(`${JSON.stringify(summary, null, 2)}\n`);
-      } else {
-        process.stdout.write(result.content.endsWith("\n") ? result.content : `${result.content}\n`);
-        if (result.nextCursor) {
-          process.stderr.write(`nextCursor: ${result.nextCursor}\n`);
-        }
-      }
+      await emitContentResult(result, getFlag(flags, "out"), flags.has("json"));
       return 0;
     }
 
@@ -225,24 +274,7 @@ export async function runCli(argv: readonly string[]): Promise<number> {
         cursor: getFlag(flags, "cursor"),
         maxBytes,
       });
-      const outPath = getFlag(flags, "out");
-      if (outPath) {
-        await writeFile(resolve(outPath), result.content, "utf8");
-        const summary = {
-          out: resolve(outPath),
-          pluginId: result.pluginId,
-          contentType: result.contentType,
-          bytesWritten: Buffer.byteLength(result.content, "utf8"),
-          truncated: result.truncated,
-          ...(result.nextCursor ? { nextCursor: result.nextCursor } : {}),
-        };
-        process.stdout.write(`${JSON.stringify(summary, null, 2)}\n`);
-      } else {
-        process.stdout.write(result.content.endsWith("\n") ? result.content : `${result.content}\n`);
-        if (result.nextCursor) {
-          process.stderr.write(`nextCursor: ${result.nextCursor}\n`);
-        }
-      }
+      await emitContentResult(result, getFlag(flags, "out"), flags.has("json"));
       return 0;
     }
 

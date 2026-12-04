@@ -22,7 +22,11 @@ anyfile inspect ./archive.pst                      # format, capabilities, metad
 anyfile read ./archive.pst --target <target-id>    # structured Markdown / JSON, paginated
 anyfile query ./data.duckdb --sql "SELECT * FROM items LIMIT 20"
 anyfile render ./drawing.dwg --out preview.png     # bounded PNG preview
+anyfile formats --json                             # supported plugins and their extensions
+anyfile doctor                                     # diagnose Node, browser, and vendor cache
 ```
+
+`read` and `query` accept `--json` to print a single object (`content`, `pluginId`, `contentType`, `truncated`, `nextCursor`) to stdout, so callers do not need to parse `nextCursor` from stderr.
 
 ### MCP
 
