@@ -520,4 +520,27 @@ describe("@anyfile/agent CLI & MCP end-to-end", { timeout: 60_000 }, () => {
     const mcpReadText = ((responses[1].result as { content: { text: string }[] }).content[0]).text;
     expect(mcpReadText).toContain("com.example.demo");
   }, 30_000);
+
+  it("emits structured read output with --json and lists formats and doctor diagnostics", async () => {
+    const readJson = await runCli(["read", PLIST_SAMPLE, "--json"]);
+    expect(readJson.exitCode).toBe(0);
+    const readPayload = JSON.parse(readJson.stdout);
+    expect(readPayload.pluginId).toBe("apple-plist");
+    expect(readPayload.content).toContain("com.example.demo");
+    expect(readPayload.truncated).toBe(false);
+
+    const formats = await runCli(["formats", "--json"]);
+    expect(formats.exitCode).toBe(0);
+    const listings = JSON.parse(formats.stdout) as { id: string; extensions: string[] }[];
+    const plist = listings.find((entry) => entry.id === "apple-plist");
+    expect(plist?.extensions).toContain(".plist");
+
+    const doctor = await runCli(["doctor", "--json"]);
+    expect(doctor.exitCode).toBe(0);
+    const report = JSON.parse(doctor.stdout);
+    expect(typeof report.version).toBe("string");
+    expect(typeof report.node).toBe("string");
+    expect(typeof report.vendorCacheRoot).toBe("string");
+    expect(report.pluginCount).toBeGreaterThan(0);
+  }, 30_000);
 });
