@@ -28,6 +28,7 @@
 | Figma / Sketch | `.fig` `.sketch` | `design-source` | 2–3 | implemented | 纯 TS Kiwi（Deflate/Zstd）与 Sketch 43+ JSON 解析器；支持多页面/画板切换、交互式 2D 画布、可搜索图层树、尺寸/文字/色值/CSS 检查与内置缩略图切换；≤128 MiB / ≤60,000 节点 |
 | Pixelmator PXD | `.pxd` | `pixelmator-pxd` | 2 | implemented | 查看包内合成预览与元数据 |
 | DICOM | `.dcm` `.dicom` | `dicom` | 1 / 3 | implemented | Part 10 原生 8/16-bit 灰度、8-bit RGB、多帧与窗宽窗位；压缩传输语法/LUT 仅元数据 |
+| NIfTI / NRRD 体数据 | `.nii` `.nii.gz` `.nrrd` `.nhdr` | `medical-volume` | 4 | implemented | 纯 TS 解码 NIfTI-1/2（含 gzip）与 NRRD（raw/gzip/ascii）；三视图 MPR 同步切片、十字线、窗宽窗位、伪彩、4D 时相与物理坐标读数；256 MiB 输入 / 512 MiB 解压 / 1.28 亿体素 |
 | 全景照片 | DJI OQ001 `.jpg` / GoPro MAX `.jpg` / Insta360 `.insp` `.dng` | `dji-osmo` / `gopro-max` / `insta360` | 3–5 | verified / implemented | 按机型与元数据精确 probe，WebGL 球面查看 |
 
 ## 3. HEIC / HEIF 安全与许可记录
@@ -40,4 +41,4 @@
 
 - **分层设计图**：OpenRaster (`.ora`)、Krita (`.kra`)、GIMP (`.xcf`)；大 PSB 分块读取与 PSD 图层树展示。
 - **GPU 纹理**：`.dds`、`.ktx` / `.ktx2`（Basis/Khronos WASM，mipmap/cubemap/通道检查）。
-- **科学/体数据与专业格式**：专用 GeoTIFF/COG（等级 5 空间交互）、NIfTI (`.nii`/`.nii.gz`)、NRRD (`.nrrd`)、FITS (`.fits`)、PFM、JPEG 2000 (`.jp2`/`.j2k`)、WMF/EMF、ICNS/ANI、PCX/DCX。
+- **科学/体数据与专业格式**：专用 GeoTIFF/COG（等级 5 空间交互）、FITS (`.fits`)、PFM、JPEG 2000 (`.jp2`/`.j2k`)、WMF/EMF、ICNS/ANI、PCX/DCX。

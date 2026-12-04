@@ -5,6 +5,7 @@ import { dicomManifest } from "@anyfile/dicom-viewer/manifest";
 import { fontManifest } from "@anyfile/font-viewer/manifest";
 import { generalRasterManifest } from "@anyfile/general-raster-viewer/manifest";
 import { hdrImageManifest } from "@anyfile/hdr-image-viewer/manifest";
+import { medicalVolumeManifest } from "@anyfile/medical-volume-viewer/manifest";
 import { modernRasterManifest } from "@anyfile/modern-raster-viewer/manifest";
 import { photoshopManifest } from "@anyfile/photoshop-viewer/manifest";
 import { pixelmatorPxdManifest } from "@anyfile/pixelmator-pxd-viewer/manifest";
@@ -15,6 +16,10 @@ export const imageRegistryEntries: readonly ViewerRegistryEntry[] = [
   {
     manifest: dicomManifest,
     async probe(context) { return (await import("@anyfile/dicom-viewer/probe")).probeDicom(context); },
+  },
+  {
+    manifest: medicalVolumeManifest,
+    async probe(context) { return (await import("@anyfile/medical-volume-viewer/probe")).probeMedicalVolume(context); },
   },
   {
     manifest: fontManifest,
