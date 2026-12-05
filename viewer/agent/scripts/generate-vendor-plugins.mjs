@@ -25,7 +25,10 @@ for (const dir of readdirSync(pluginsDir).sort()) {
   const policy = JSON.parse(readFileSync(policyPath, "utf8"));
   const patterns = new Set();
   for (const set of policy.runtimeSets ?? []) {
-    for (const pattern of set.assetPatterns ?? []) {
+    // Agent (Node) only loads the subset a plugin declares via `agentAssetPatterns`;
+    // when absent, assume the full web runtime set applies so nothing silently breaks.
+    const sourcePatterns = Array.isArray(set.agentAssetPatterns) ? set.agentAssetPatterns : set.assetPatterns ?? [];
+    for (const pattern of sourcePatterns) {
       if (typeof pattern === "string" && pattern.startsWith("public/vendor/")) {
         patterns.add(pattern.slice("public/vendor/".length));
       }

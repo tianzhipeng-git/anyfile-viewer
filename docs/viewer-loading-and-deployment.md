@@ -37,7 +37,7 @@
 
 许可证原件位于 `licenses/` 或 `third_party/`，prepare 同时复制需要公开分发的材料。可从 npm 恢复的二进制不重复提交到 `third_party/`。
 
-精确版本、资源模式、冷启动集合和来源顺序统一维护在各插件目录的 `policy.json`（全局预算见 [plugin-policies.json](../viewer/plugin-policies.json)），不在本文另存一张容易过时的版本与体积表。格式专属初始化与许可细节保留在对应 runtime、构建配方及领域架构中。
+精确版本、资源模式、冷启动集合和来源顺序统一维护在各插件目录的 `policy.json`（全局预算见 [plugin-policies.json](../viewer/plugin-policies.json)），不在本文另存一张容易过时的版本与体积表。格式专属初始化与许可细节保留在对应 runtime、构建配方及领域架构中。`runtimeSets[].assetPatterns` 描述 Web 侧需要的完整资产；若 Agent（Node）只加载其中一部分（如 DuckDB 仅用 `duckdb-eh.wasm`，不需要 MVP wasm 与浏览器 Worker），可在同一 runtimeSet 声明 `agentAssetPatterns` 覆盖 Agent `cache add` 的下载集合，缺省时沿用 `assetPatterns`。
 
 ## 3. 分发与初始化回退
 

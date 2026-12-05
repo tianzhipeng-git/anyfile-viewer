@@ -42,7 +42,7 @@
 - [ ] 中 | 为音视频插件补齐容器元数据与内嵌字幕 `./extract` | 目前音视频插件均无 `./extract`，Agent 无法低成本获取时长、编码、音轨/字幕轨清单或内嵌文本字幕
 - [x] 低 | CLI 增加 `--json` 结构化输出、`anyfile doctor` 环境诊断与 `anyfile formats` 能力查询 | `read`/`query` 加 `--json` 将 `content`/`pluginId`/`contentType`/`truncated`/`nextCursor` 合并为单个 stdout JSON；新增 `anyfile formats [--json]` 列出插件与扩展名、`anyfile doctor [--json]` 报告 Node/Chromium/缓存状态 <2026-12-05>
 - [x] 低 | MCP 支持 `--allow-dir` 目录文件列表发现与批量 `inspect` | 新增 `list_directory` 工具枚举允许根内目录条目（文件含大小，跳过逃逸软链）；`inspect_file` 新增 `paths` 数组批量识别，逐路径返回结果或内联错误；无 shell 的 MCP 客户端可先枚举再批量识别
-- [ ] 低 | 精简 Agent 侧 DuckDB 运行时资产清单 | Node 侧仅使用 `duckdb-eh.wasm`，移除冗余 WASM 与浏览器 worker 清单可节省约 40 MiB 缓存下载体积
+- [x] 低 | 精简 Agent 侧 DuckDB 运行时资产清单 | `policy.json` 新增 `agentAssetPatterns` 仅保留 `duckdb-eh.wasm`，`generate-vendor-plugins.mjs` 优先采用该子集，Agent `cache add` 不再下载 MVP wasm 与两个浏览器 Worker（约省 40 MiB）；Web 侧 `assetPatterns`/冷启动集合不变；补 `vendor-cache.test.ts` 断言
 - [x] 高 | 实现归档与邮件内嵌文件的按需预览与 Agent 递归直读 | 协议新增 `openNestedFile` 与 `openEntry`；Web `ViewerHost` 支持多层内嵌预览栈与面包屑返回，`archive` 未加密条目与 `pst` 附件支持按需解压复用查看器；Agent CLI（`--entry` 可重复）/MCP（`entry`/`entries`）与 `RenderAssetServer` 支持归档与邮件附件递归直读、查询与渲染（含 4 层深度与 64 MiB 有界保护）
 - [ ] 高 | 新增通用 3D 场景与高斯泼溅查看器（`.usdz` / `.usd` / `.usdc` / `.splat` / `.spz`） | Windows/Android 原生打不开 Apple AR `.usdz`（当前仅 `archive` 列 ZIP 目录），3D Gaussian Splatting 正成空间计算与 3D 扫描主流；需支持 3D 场景交互渲染与高斯泼溅实时浏览
 - [ ] 高 | 新增 GB 级超大日志与结构化文本流式查看器 | 排查故障时打开数 GB `.log`/`.jsonl`/`.csv` 极易卡死浏览器与普通编辑器，且日志含敏感业务数据不能上传；需秒开、虚拟滚动、流式正则搜索过滤与日志级别高亮; 但是有个问题：插件探测能否自动把超大文件路由到这个插件;

@@ -77,6 +77,10 @@ describe("Node on-demand /vendor/ fetching and `cache add`", { timeout: 60_000 }
     const plistAssets = resolveVendorAssetsForPlugins(["apple-plist"], manifest);
     expect(plistAssets).toEqual([]);
 
+    // Agent only loads the Node (EH) DuckDB module; the MVP wasm and browser workers stay Web-only.
+    const duckdbAssets = resolveVendorAssetsForPlugins(["duckdb-data"], manifest);
+    expect(duckdbAssets).toEqual(["duckdb/1.32.0/duckdb-eh.wasm"]);
+
     expect(() => resolveVendorAssetsForPlugins([], manifest)).toThrow(/Usage: anyfile cache add/);
     expect(() => resolveVendorAssetsForPlugins(["nonexistent-plugin-id"], manifest)).toThrow(/Unknown plugin id/);
   });
