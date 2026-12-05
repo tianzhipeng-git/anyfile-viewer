@@ -60,6 +60,7 @@ import { gifFormat } from "./gif";
 import { gzFormat } from "./gz";
 import { harFormat } from "./har";
 import { exrFormat, hdrFormat } from "./hdr-image";
+import { ddsFormat, ktxFormat } from "./gpu-texture";
 import { figFormat, sketchFormat } from "./design-source";
 import { torrentFormat } from "./torrent";
 import { plistFormat } from "./plist";
@@ -216,6 +217,8 @@ export const formatContents: readonly FormatContent[] = [
   harFormat,
   exrFormat,
   hdrFormat,
+  ddsFormat,
+  ktxFormat,
   h5Format,
   ncFormat,
   matFormat,

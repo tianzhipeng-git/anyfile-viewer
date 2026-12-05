@@ -123,4 +123,23 @@ describe("image and font routing", () => {
     const badNii = await resolveViewerRegistrations(new File(["not a nifti"], "disguised.nii"), viewerRegistrations, { signal: new AbortController().signal });
     expect(badNii.map(({ registration }) => registration.manifest.id)).toEqual(["hex-viewer"]);
   });
+
+  it("routes valid DDS, KTX, and KTX2 textures to gpu-texture and falls back to hex when disguised", async () => {
+    for (const name of [
+      "checker-bc1-mipmaps.dds",
+      "skybox-cubemap-rgba8.dds",
+      "gradient-bc7.ktx2",
+      "pattern-rgba8.ktx",
+    ] as const) {
+      const file = new File([readFileSync(join(process.cwd(), "viewer/plugins/gpu-texture/examples", name))], name);
+      const resolved = await resolveViewerRegistrations(file, viewerRegistrations, { signal: new AbortController().signal });
+      expect(resolved.map(({ registration, supportLevel }) => [registration.manifest.id, supportLevel]))
+        .toEqual([["gpu-texture", 4], ["hex-viewer", 1]]);
+    }
+
+    for (const name of ["disguised.dds", "disguised.ktx", "disguised.ktx2"] as const) {
+      const bad = await resolveViewerRegistrations(new File(["not a gpu texture"], name), viewerRegistrations, { signal: new AbortController().signal });
+      expect(bad.map(({ registration }) => registration.manifest.id)).toEqual(["hex-viewer"]);
+    }
+  });
 });

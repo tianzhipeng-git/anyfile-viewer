@@ -37,6 +37,7 @@
     "@anyfile/font-viewer": "workspace:*",
     "@anyfile/general-raster-viewer": "workspace:*",
     "@anyfile/gopro-max-viewer": "workspace:*",
+    "@anyfile/gpu-texture-viewer": "workspace:*",
     "@anyfile/har-viewer": "workspace:*",
     "@anyfile/hdr-image-viewer": "workspace:*",
     "@anyfile/hex-viewer": "workspace:*",

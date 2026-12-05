@@ -4,6 +4,7 @@ import { designSourceManifest } from "@anyfile/design-source-viewer/manifest";
 import { dicomManifest } from "@anyfile/dicom-viewer/manifest";
 import { fontManifest } from "@anyfile/font-viewer/manifest";
 import { generalRasterManifest } from "@anyfile/general-raster-viewer/manifest";
+import { gpuTextureManifest } from "@anyfile/gpu-texture-viewer/manifest";
 import { hdrImageManifest } from "@anyfile/hdr-image-viewer/manifest";
 import { medicalVolumeManifest } from "@anyfile/medical-volume-viewer/manifest";
 import { modernRasterManifest } from "@anyfile/modern-raster-viewer/manifest";
@@ -45,6 +46,10 @@ export const imageRegistryEntries: readonly ViewerRegistryEntry[] = [
   {
     manifest: hdrImageManifest,
     async probe(context) { return (await import("@anyfile/hdr-image-viewer/probe")).probeHdrImage(context); },
+  },
+  {
+    manifest: gpuTextureManifest,
+    async probe(context) { return (await import("@anyfile/gpu-texture-viewer/probe")).probeGpuTexture(context); },
   },
   {
     manifest: pixelmatorPxdManifest,

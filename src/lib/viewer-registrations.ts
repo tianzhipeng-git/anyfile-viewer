@@ -31,6 +31,7 @@ const browserViewerLoaders: Readonly<Record<string, () => Promise<FileViewerPlug
   "camera-raw": async () => (await import("@anyfile/camera-raw-viewer")).cameraRawViewer,
   "general-raster": async () => (await import("@anyfile/general-raster-viewer")).generalRasterViewer,
   "hdr-image": async () => (await import("@anyfile/hdr-image-viewer")).hdrImageViewer,
+  "gpu-texture": async () => (await import("@anyfile/gpu-texture-viewer")).gpuTextureViewer,
   "pixelmator-pxd": async () => (await import("@anyfile/pixelmator-pxd-viewer")).pixelmatorPxdViewer,
   "safe-svg": async () => (await import("@anyfile/safe-svg-viewer")).safeSvgViewer,
   "photoshop-document": async () => (await import("@anyfile/photoshop-viewer")).photoshopViewer,

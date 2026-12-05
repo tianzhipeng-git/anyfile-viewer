@@ -47,7 +47,7 @@
 - [ ] 高 | 新增通用 3D 场景与高斯泼溅查看器（`.usdz` / `.usd` / `.usdc` / `.splat` / `.spz`） | Windows/Android 原生打不开 Apple AR `.usdz`（当前仅 `archive` 列 ZIP 目录），3D Gaussian Splatting 正成空间计算与 3D 扫描主流；需支持 3D 场景交互渲染与高斯泼溅实时浏览
 - [ ] 高 | 新增 GB 级超大日志与结构化文本流式查看器 | 排查故障时打开数 GB `.log`/`.jsonl`/`.csv` 极易卡死浏览器与普通编辑器，且日志含敏感业务数据不能上传；需秒开、虚拟滚动、流式正则搜索过滤与日志级别高亮; 但是有个问题：插件探测能否自动把超大文件路由到这个插件;
 - [ ] 高 | 新增 CorelDRAW 矢量文件查看器（`.cdr`） | 印刷/设计行业搜 `open cdr without coreldraw` 痛点极强（软件昂贵且偏 Windows，设计稿涉密）；需渲染矢量页
-- [ ] 高 | 新增 GPU 纹理查看器（`.dds` / `.ktx` / `.ktx2`） | `docs/domains/images.md` 未实施项；游戏与 3D 资产开发高频痛点，需支持 mipmap、cubemap 与通道检查
+- [x] 高 | 新增 GPU 纹理查看器（`.dds` / `.ktx` / `.ktx2`） | 新增 `gpu-texture` 插件，纯 TS Worker 按需分片解码 DDS（DX9/DX10）、KTX 1.1 与 KTX 2.0（含 Zstd/ZLIB 超压缩），支持 BC1–BC7/ETC2/EAC 及未压缩 LDR/HDR 格式、Mipmap 切换、立方体贴图与 4×3 展开图、通道分离/法线重建、HDR 曝光调节及 Agent `./extract`（含纯像素 `renderImage`）；BasisLZ/UASTC/ASTC/PVRTC 降级为元数据预览 <2026-12-05>
 - [x] 高 | 新增医学/科学体数据查看器（`.nii` / `.nii.gz` / `.nrrd`） | 新增 `medical-volume` 插件，纯 TS 解析 NIfTI-1/2（含 `.nii.gz` 有界流式解压）与 NRRD/NHDR（raw/gzip/ascii），提供同步三视图 MPR、十字线、窗宽窗位/预设、伪彩、4D 时相、物理坐标读数及 Agent `./extract`（含纯像素 `renderImage`） <2026-12-04>
 - [ ] 高 | 实现本地分屏文件对比（Side-by-Side Diff） | 法务/财务/研发/设计师高频需免上传对比两份敏感文件（PDF/DOCX 文档、表格、图片/PSD 卷帘与像素差值、代码/JSON）；跨插件复用现有渲染器，打造强差异化平台能力
 - [ ] 低 | 在仓库与网站增加可检索的支持格式与能力清单 | 自动汇总全站支持的扩展名与 Web/Agent 能力矩阵，便于用户和 Agent 检索
