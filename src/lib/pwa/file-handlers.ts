@@ -116,6 +116,8 @@ export const PWA_FILE_HANDLER_GROUPS: readonly PwaFileHandlerGroup[] = [
       "image/x-tga": [".tga"],
       "image/x-exr": [".exr"],
       "image/vnd.radiance": [".hdr", ".rgbe"],
+      "image/vnd-ms.dds": [".dds"],
+      "image/ktx2": [".ktx", ".ktx2"],
       "application/x-nifti": [".nii"],
       "application/x-nrrd": [".nrrd", ".nhdr"],
       "image/x-portable-anymap": [".pnm", ".pbm", ".pgm", ".ppm", ".pam"],

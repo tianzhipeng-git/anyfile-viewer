@@ -46,6 +46,7 @@ export const PLUGIN_FILE_KINDS: readonly PluginFileKind[] = [
   { id: "camera-raw", kind: "image" },
   { id: "general-raster", kind: "image" },
   { id: "hdr-image", kind: "image" },
+  { id: "gpu-texture", kind: "image" },
   { id: "dicom", kind: "image" },
   { id: "medical-volume", kind: "image" },
   { id: "safe-svg", kind: "image" },

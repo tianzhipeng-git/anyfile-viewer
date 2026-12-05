@@ -21,6 +21,7 @@
 | TIFF / BigTIFF / Pyramidal / OME-TIFF | `.tif` `.tiff` `.tf8` `.btf` `.btiff` `.ptif` `.ome.tif` 等 | `general-raster` | 3–4 | verified / implemented | `geotiff@3.0.5` 分片读取，≤1024 页 / 64 Mi 像素；带 ICC 标注未应用（等级 3）；BigTIFF 完整大文件回归与 OME Z/C/T 维度待补 |
 | GeoTIFF / COG | `.gtif` `.gtiff` `.geotif` `.geotiff` | `general-raster` | 3 | implemented | 按普通 TIFF 查看像素/页面，检测到空间标签时提示未解释 CRS/坐标/波段 |
 | OpenEXR / Radiance HDR | `.exr` `.hdr` `.rgbe` | `hdr-image` | 4 | implemented | 纯 TS Worker 解码线性 Float32；OpenEXR 支持扫描线/分块/多 Part、多通道 AOV、None/RLE/ZIPS/ZIP/PIZ/PXR24/B44(A)；支持实时曝光/Gamma/ACES 等色调映射、悬停线性像素读数与 360° WebGL 环境球预览；≤256 MiB / ≤32 Mi 像素；不含 DWAA/DWAB 与 Deep Data |
+| GPU 纹理（DDS / KTX / KTX2） | `.dds` `.ktx` `.ktx2` | `gpu-texture` | 2 / 4 | implemented | 纯 TS Worker 按面/Mip 分片解码；支持 DDS（DX9/DX10）、KTX 1.1、KTX 2.0（None/Zstd/ZLIB 超压缩）、BC1–BC7/ETC1/ETC2/EAC 及常见未压缩 LDR/HDR 格式；支持 Mipmap 切换、立方体贴图单面与 4×3 展开图、数组/深度切片、RGBA/单通道/法线重建与 HDR 曝光调节；BasisLZ/UASTC/ASTC/PVRTC 仅元数据预览（等级 2）；≤256 MiB / ≤64 Mi 像素 |
 | JPEG XL | `.jxl` | `modern-raster` | 4 | verified | 原生 ImageDecoder 优先，`jxl-oxide-wasm@0.12.6` Worker 回退；256 MiB / 64 Mi 像素 / 4096 关键帧 |
 | HEVC HEIF / HEIC | `.heic` `.heif` `.heifs` `.hif` | `modern-raster` | 3 | implemented | 原生优先，失败回退自建 `libheif 1.23.2-anyfile.1` Worker（见第 3 节）；仅主图，无辅助项/序列导航 |
 | 相机 RAW | `.dng` `.cr2` `.cr3` `.nef` `.arw` `.raf` `.orf` `.pef` `.rw2` 等 | `camera-raw` | 2 | verified | `libraw-wasm@1.6.0`（需 COOP/COEP），内嵌缩略图与基础显影；256 MiB / 64 Mi 像素；型号级自动回归待补 |
@@ -41,5 +42,5 @@
 ## 4. 未实现候选
 
 - **分层设计图**：GIMP (`.xcf`)；PSD 图层树展示与层切换。
-- **GPU 纹理**：`.dds`、`.ktx` / `.ktx2`（Basis/Khronos WASM，mipmap/cubemap/通道检查）。
+- **GPU 纹理扩展**：KTX2 BasisLZ/UASTC（Basis WASM 转码）、ASTC/PVRTC 像素解码。
 - **科学/体数据与专业格式**：专用 GeoTIFF/COG（等级 5 空间交互）、FITS (`.fits`)、PFM、JPEG 2000 (`.jp2`/`.j2k`)、WMF/EMF、ICNS/ANI、PCX/DCX。
