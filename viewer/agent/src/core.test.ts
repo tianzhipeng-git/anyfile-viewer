@@ -6,7 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { normalizeMaxBytes, trimInspectPayload, trimReadResult } from "./budget";
 import { parseFlags } from "./cli-main";
 import { DiskBinarySource } from "./disk-io";
-import { createDiskWorkspaceReader, isWithinAllowedRoots, resolveAllowedFile } from "./security";
+import { createDiskWorkspaceReader, isWithinAllowedRoots, listAllowedDirectory, resolveAllowedFile } from "./security";
 
 describe("@anyfile/agent core guards", () => {
   let rootDir = "";
@@ -39,6 +39,21 @@ describe("@anyfile/agent core guards", () => {
       listed.push(entry);
     }
     expect(listed).toEqual([]);
+  });
+
+  it("lists an allowed directory's immediate files while skipping symlink escapes and rejecting outside dirs", async () => {
+    const { entries } = await listAllowedDirectory(rootDir, [rootDir]);
+    const names = entries.map((entry) => entry.name);
+    expect(names).toContain("ok.txt");
+    // escape.txt is a symlink to a file outside the root; it must be filtered out.
+    expect(names).not.toContain("escape.txt");
+    expect(entries.find((entry) => entry.name === "ok.txt")).toMatchObject({ kind: "file", size: 11 });
+
+    await expect(listAllowedDirectory(outsideDir, [rootDir])).rejects.toMatchObject({ code: "access-denied" });
+    // Listing a file path (not a directory) is rejected.
+    await expect(listAllowedDirectory(join(rootDir, "ok.txt"), [rootDir])).rejects.toMatchObject({
+      code: "access-denied",
+    });
   });
 
   it("rejects post-close reads on DiskBinarySource instead of re-opening fd", async () => {

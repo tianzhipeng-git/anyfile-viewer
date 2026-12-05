@@ -12,7 +12,7 @@ import {
 import { normalizeMaxBytes, trimInspectPayload } from "./budget";
 import { ChromiumRenderer } from "./chromium-renderer";
 import { normalizeMaxDimension } from "./png";
-import { isWithinAllowedRoots, resolveAllowedFile } from "./security";
+import { isWithinAllowedRoots, listAllowedDirectory, resolveAllowedFile, type AllowedDirectoryEntry } from "./security";
 import type { RouteResult, WorkerRequest } from "./worker";
 import { DEFAULT_RENDER_TIMEOUT_MS, ExtractWorkerPool, type WorkerPoolOptions } from "./worker-pool";
 
@@ -89,6 +89,15 @@ export class AgentService {
       throw new AgentError("unsupported-capability", `Plugin "${pluginId}" does not support ${capability}.`, { pluginId });
     }
     return opened;
+  }
+
+  /** Lists immediate entries of an allowed directory so clients can discover files to inspect. */
+  async listDirectory(dirPath: string): Promise<{
+    readonly path: string;
+    readonly entries: readonly AllowedDirectoryEntry[];
+  }> {
+    const { realPath, entries } = await listAllowedDirectory(dirPath, this.allowedRoots);
+    return { path: realPath, entries };
   }
 
   async inspectFile(inputPath: string, options: EntryOptions = {}): Promise<InspectResult> {

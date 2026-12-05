@@ -244,7 +244,58 @@ describe("@anyfile/agent CLI & MCP end-to-end", { timeout: 60_000 }, () => {
 
       const tools = await rpc("tools/list", {});
       const toolNames = ((tools.result as { tools: { name: string }[] }).tools).map((t) => t.name);
-      expect(toolNames).toEqual(["inspect_file", "read_file", "query_file", "render_file"]);
+      expect(toolNames).toEqual(["list_directory", "inspect_file", "read_file", "query_file", "render_file"]);
+
+      // list_directory enumerates an allowed root's entries; file entries carry a full path.
+      const listed = await rpc("tools/call", {
+        name: "list_directory",
+        arguments: { path: allowedDir },
+      });
+      const listedResult = listed.result as { isError?: boolean; content: { text: string }[] };
+      expect(listedResult.isError).toBeUndefined();
+      const listedPayload = JSON.parse(listedResult.content[0].text) as {
+        path: string;
+        entries: { name: string; path: string; kind: string; size?: number }[];
+      };
+      const sampleEntry = listedPayload.entries.find((entry) => entry.name === "sample.sqlite");
+      expect(sampleEntry).toMatchObject({ kind: "file" });
+      expect(typeof sampleEntry!.size).toBe("number");
+
+      // list_directory outside every allowed root is denied.
+      const listDenied = await rpc("tools/call", {
+        name: "list_directory",
+        arguments: { path: tempDir },
+      });
+      const listDeniedResult = listDenied.result as { isError?: boolean; content: { text: string }[] };
+      expect(listDeniedResult.isError).toBe(true);
+      expect(listDeniedResult.content[0].text).toContain("access-denied");
+
+      // Batch inspect via `paths`: returns a per-path result array.
+      const batch = await rpc("tools/call", {
+        name: "inspect_file",
+        arguments: { paths: [SQLITE_SAMPLE, PSD_SAMPLE, PLIST_SAMPLE] },
+      });
+      const batchResult = batch.result as { isError?: boolean; content: { text: string }[] };
+      expect(batchResult.isError).toBeUndefined();
+      const batchPayload = JSON.parse(batchResult.content[0].text) as Array<{
+        path: string;
+        result?: { pluginId: string };
+        error?: { code: string };
+      }>;
+      expect(batchPayload).toHaveLength(3);
+      expect(batchPayload[0].result?.pluginId).toBe("sqlite-database");
+      expect(batchPayload[1].result?.pluginId).toBe("photoshop-document");
+      // PLIST_SAMPLE is outside the allowed roots, so its per-item error is captured inline.
+      expect(batchPayload[2].error?.code).toBe("access-denied");
+
+      // `path` and `paths` together are rejected.
+      const conflicting = await rpc("tools/call", {
+        name: "inspect_file",
+        arguments: { path: SQLITE_SAMPLE, paths: [SQLITE_SAMPLE] },
+      });
+      const conflictingResult = conflicting.result as { isError?: boolean; content: { text: string }[] };
+      expect(conflictingResult.isError).toBe(true);
+      expect(conflictingResult.content[0].text).toContain("invalid-argument");
 
       const rendered = await rpc("tools/call", {
         name: "render_file",
