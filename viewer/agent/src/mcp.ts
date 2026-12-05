@@ -8,6 +8,7 @@ const SUPPORTED_PROTOCOL_VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26", "
 
 const SERVER_INSTRUCTIONS =
   "Read-only access to local files that plain text tools cannot read (binary, proprietary, archive, database, CAD, 3D, image formats). " +
+  "If you do not know the file paths (e.g. a directory of mixed or extension-less files), call list_directory to enumerate entries, then pass the file paths to inspect_file (which accepts a `paths` array to inspect several files at once). " +
   "Always call inspect_file first; it returns capabilities and target ids. Pass target ids and nextCursor values back exactly as returned. " +
   "Use read_file for structured text, query_file for read-only SQL when capabilities include \"query\", and render_file for a PNG preview of visual formats. " +
   "For files embedded inside archives (ZIP/TAR/TGZ/JMOD) or Outlook PST email attachments, pass `entry` (or `entries` for nested containers) directly to inspect_file/read_file/query_file/render_file without extracting to disk.";
@@ -37,17 +38,34 @@ interface JsonRpcRequest {
 
 const MCP_TOOLS = [
   {
+    name: "list_directory",
+    annotations: READ_ONLY_ANNOTATIONS,
+    description:
+      "List the immediate entries (files and subdirectories, with sizes) of a directory inside an allowed root. Use this to discover files to inspect when paths are unknown, e.g. a directory of mixed or extension-less files.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        path: { type: "string", description: "Path to the directory to list." },
+      },
+      required: ["path"],
+    },
+  },
+  {
     name: "inspect_file",
     annotations: READ_ONLY_ANNOTATIONS,
     description:
-      "Inspect a local file (or an embedded archive member / email attachment via `entry`/`entries`) to identify its format, supported capabilities (read/query/render), metadata, and readable targets.",
+      "Inspect one local file (via `path`, or an embedded archive member / email attachment via `entry`/`entries`) or several files at once (via `paths`) to identify each file's format, supported capabilities (read/query/render), metadata, and readable targets.",
     inputSchema: {
       type: "object",
       properties: {
         path: { type: "string", description: "Path to the local file." },
+        paths: {
+          type: "array",
+          items: { type: "string" },
+          description: "Multiple file paths to inspect in one call. Use instead of `path` (mutually exclusive with `entry`/`entries`).",
+        },
         ...ENTRY_PROPERTIES,
       },
-      required: ["path"],
     },
   },
   {
@@ -137,19 +155,56 @@ export async function runMcpServer(options: McpServerOptions): Promise<number> {
 
   async function handleToolCall(name: string, args: Record<string, unknown>) {
     try {
-      const path = typeof args.path === "string" ? args.path : "";
-      if (!path) {
-        throw new AgentError("invalid-argument", "Missing required parameter: path.");
-      }
-
-      const entries = parseMcpEntries(args);
-
-      if (name === "inspect_file") {
-        const result = await service.inspectFile(path, { entries });
+      if (name === "list_directory") {
+        const path = typeof args.path === "string" ? args.path : "";
+        if (!path) {
+          throw new AgentError("invalid-argument", "Missing required parameter: path.");
+        }
+        const result = await service.listDirectory(path);
         return {
           content: [{ type: "text", text: JSON.stringify(result, null, 2) }],
         };
       }
+
+      const path = typeof args.path === "string" ? args.path : "";
+      const paths = args.paths;
+
+      if (name === "inspect_file") {
+        if (paths !== undefined) {
+          if (!Array.isArray(paths) || paths.length === 0 || paths.some((item) => typeof item !== "string" || !item)) {
+            throw new AgentError("invalid-argument", "Parameter `paths` must be a non-empty array of strings.");
+          }
+          if (path) {
+            throw new AgentError("invalid-argument", "Pass either `path` or `paths`, not both.");
+          }
+          if (args.entry !== undefined || args.entries !== undefined) {
+            throw new AgentError("invalid-argument", "`entry`/`entries` cannot be combined with `paths`.");
+          }
+          const results: Array<{ path: string; result?: unknown; error?: unknown }> = [];
+          for (const itemPath of paths as string[]) {
+            try {
+              results.push({ path: itemPath, result: await service.inspectFile(itemPath) });
+            } catch (error) {
+              results.push({ path: itemPath, error: toAgentFileError(error) });
+            }
+          }
+          return {
+            content: [{ type: "text", text: JSON.stringify(results, null, 2) }],
+          };
+        }
+        if (!path) {
+          throw new AgentError("invalid-argument", "Missing required parameter: path (or paths).");
+        }
+        const result = await service.inspectFile(path, { entries: parseMcpEntries(args) });
+        return {
+          content: [{ type: "text", text: JSON.stringify(result, null, 2) }],
+        };
+      }
+
+      if (!path) {
+        throw new AgentError("invalid-argument", "Missing required parameter: path.");
+      }
+      const entries = parseMcpEntries(args);
 
       if (name === "read_file") {
         const result = await service.readFile(path, {

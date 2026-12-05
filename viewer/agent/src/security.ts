@@ -61,6 +61,61 @@ export async function resolveAllowedFile(
   return { realPath, size: info.size, mtimeMs: info.mtimeMs };
 }
 
+export interface AllowedDirectoryEntry {
+  readonly name: string;
+  readonly path: string;
+  readonly kind: "file" | "directory";
+  readonly size?: number;
+}
+
+/**
+ * Resolves `inputPath` via `realpath`, verifies it is an existing directory inside at least one
+ * allowed root, and returns its immediate entries (files and subdirectories) sorted by name.
+ * Symlinks escaping the root are skipped. Used by MCP clients to enumerate mixed or unbounded
+ * directories before calling `inspect_file`.
+ */
+export async function listAllowedDirectory(
+  inputPath: string,
+  allowedRoots: readonly string[],
+): Promise<{ readonly realPath: string; readonly entries: readonly AllowedDirectoryEntry[] }> {
+  if (!inputPath || inputPath.includes("\0")) {
+    throw new AgentError("access-denied", "Invalid directory path.");
+  }
+
+  let realPath: string;
+  try {
+    realPath = await realpath(resolve(inputPath));
+  } catch {
+    throw new AgentError("access-denied", `Path does not exist or is not accessible: ${inputPath}`);
+  }
+
+  if (!(await isWithinAllowedRoots(realPath, allowedRoots))) {
+    throw new AgentError("access-denied", "Path is outside the allowed directories.");
+  }
+
+  const info = await stat(realPath).catch(() => null);
+  if (!info || !info.isDirectory()) {
+    throw new AgentError("access-denied", "Target path is not a directory.");
+  }
+
+  const dirents = await readdir(realPath, { withFileTypes: true }).catch(() => []);
+  const entries: AllowedDirectoryEntry[] = [];
+  for (const dirent of dirents) {
+    const entryFull = join(realPath, dirent.name);
+    const realEntry = await realpath(entryFull).catch(() => null);
+    if (!realEntry || !isWithinRoot(realEntry, realPath)) continue;
+    const entryStat = await stat(realEntry).catch(() => null);
+    if (!entryStat) continue;
+    if (entryStat.isDirectory()) {
+      entries.push({ name: dirent.name, path: realEntry, kind: "directory" });
+    } else if (entryStat.isFile()) {
+      entries.push({ name: dirent.name, path: realEntry, kind: "file", size: entryStat.size });
+    }
+  }
+  entries.sort((a, b) => a.name.localeCompare(b.name));
+  return { realPath, entries };
+}
+
 function normalizeRelativeSegmentPath(relativePath: string): string | null {
   const cleaned = relativePath.replaceAll("\\", "/").replace(/^\/+/, "");
   if (cleaned.includes("\0")) return null;
