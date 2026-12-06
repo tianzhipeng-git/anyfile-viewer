@@ -3,6 +3,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, normalize } from "node:path";
 import { extractManifestId, loadGlobalPluginPolicy, readPluginPolicyFile } from "./plugin-policies.mjs";
+import { buildFormatMatrixMarkdown } from "./generate-format-matrix.mjs";
 
 const MAX_LINES = 1000;
 const MAX_FILE_BYTES = 2 * 1024 * 1024;
@@ -207,6 +208,10 @@ if (existsSync("viewer/agent/src")) {
       fail(`${path}: Agent host (viewer/agent/) must not import Next.js or Web host (src/)`);
     }
   }
+}
+
+if (!existsSync("docs/format-matrix.md") || read("docs/format-matrix.md") !== buildFormatMatrixMarkdown(".")) {
+  fail("docs/format-matrix.md is out of date; run pnpm generate:format-matrix");
 }
 
 if (errors.length > 0) {

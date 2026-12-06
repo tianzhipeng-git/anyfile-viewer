@@ -87,11 +87,7 @@ export function buildFormatMatrixMarkdown(root = repoRoot) {
   const nodeRenderCount = rows.filter((r) => r.renderMode === "Node PNG").length;
   const chromiumRenderCount = rows.filter((r) => r.renderMode === "Chromium PNG").length;
 
-  const formatExtList = (exts) => {
-    if (exts.length === 0) return "—";
-    if (exts.length <= 8) return exts.map((e) => `\`${e}\``).join(", ");
-    return `${exts.slice(0, 8).map((e) => `\`${e}\``).join(", ")} (+${exts.length - 8})`;
-  };
+  const formatExtList = (exts) => (exts.length === 0 ? "—" : exts.map((e) => `\`${e}\``).join(", "));
 
   const lines = [
     "# Supported Formats & Web/Agent Capability Matrix",
