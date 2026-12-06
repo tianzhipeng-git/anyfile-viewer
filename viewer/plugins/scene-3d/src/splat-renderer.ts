@@ -3,6 +3,7 @@ import {
   BufferAttribute,
   CustomBlending,
   DataTexture,
+  DoubleSide,
   FloatType,
   GLSL3,
   Group,
@@ -108,12 +109,12 @@ void main() {
   float d = cov2d[1][1] + 0.3;
 
   float mid = 0.5 * (a + d);
-  float disc = sqrt(max(0.1, mid * mid - (a * d - b * b)));
-  float lambda1 = mid + disc;
+  float disc = sqrt(max(0.0, mid * mid - (a * d - b * b)));
+  float lambda1 = max(0.1, mid + disc);
   float lambda2 = max(0.1, mid - disc);
 
   vec2 eigVec1 = normalize(vec2(b, lambda1 - a + 1e-6));
-  vec2 eigVec2 = vec2(eigVec1.y, -eigVec1.x);
+  vec2 eigVec2 = vec2(-eigVec1.y, eigVec1.x);
 
   float maxRadius = max(uViewport.x, uViewport.y);
   vec2 axis1 = min(sqrt(2.0 * lambda1), maxRadius) * eigVec1;
@@ -247,6 +248,7 @@ export function createSplatRenderObject(cloud: ParsedSplatCloud): SplatRenderObj
     transparent: true,
     depthTest: true,
     depthWrite: false,
+    side: DoubleSide,
     blending: CustomBlending,
     blendSrc: OneFactor,
     blendDst: OneMinusSrcAlphaFactor,
