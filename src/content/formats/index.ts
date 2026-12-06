@@ -133,6 +133,7 @@ import { rtfFormat } from "./rtf";
 import { rwlFormat } from "./rwl";
 import { rw2Format } from "./rw2";
 import { slkFormat } from "./slk";
+import { scene3dFormats } from "./scene-3d";
 import { snupkgFormat } from "./snupkg";
 import { sqliteFormat } from "./sqlite";
 import { dtaFormat, porFormat, sas7bdatFormat, savFormat, xptFormat } from "./stat-data";
@@ -312,6 +313,7 @@ export const formatContents: readonly FormatContent[] = [
   ttfFormat,
   txtFormat,
   usdzFormat,
+  ...scene3dFormats,
   vsixFormat,
   wasmFormat,
   ...nativeBinaryFormats,

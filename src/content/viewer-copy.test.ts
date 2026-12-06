@@ -59,7 +59,7 @@ describe("user-facing search copy", () => {
   it("preserves restricted viewing tasks and canonical aliases", () => {
     expect(getFormat("zip", "en")!.description).toContain("no extraction or editing");
     expect(getFormat("odt", "en")!.description).toContain("File listing only, not a document preview");
-    expect(getFormat("usdz", "en")!.description).toContain("No 3D model preview");
+    expect(getFormat("usdz", "en")!.description).toContain("USDZ 3D packages");
     expect(getFormat("tif", "en")!.searchTitle).toBe(getFormat("tiff", "en")!.searchTitle);
   });
 });

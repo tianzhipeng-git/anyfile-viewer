@@ -175,6 +175,9 @@ export const PWA_FILE_HANDLER_GROUPS: readonly PwaFileHandlerGroup[] = [
       "application/x-pcd": [".pcd"],
       "chemical/x-xyz": [".xyz"],
       "application/vnd.las": [".las", ".laz"],
+      "model/vnd.usdz+zip": [".usdz"],
+      "model/vnd.usd": [".usd", ".usda", ".usdc"],
+      "application/x-gaussian-splat": [".splat", ".spz"],
     },
   },
   {
