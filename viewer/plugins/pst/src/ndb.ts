@@ -4,6 +4,7 @@
  * trees. Everything is read on demand through `Blob.slice`, so multi-GB
  * archives open without loading the whole file.
  */
+import { readStreamBounded } from "@anyfile/viewer-protocol";
 import { parseHeader, u16, u32, u64, type PstFormat, type PstHeader } from "./header";
 import { PST_LIMITS, PstError, invalid, throwIfAborted } from "./types";
 
@@ -48,9 +49,22 @@ function hexBytes(hex: string): Uint8Array {
 const clearLowBit = (bid: number) => bid - (bid % 2);
 const isInternalBid = (bid: number) => Math.floor(bid / 2) % 2 === 1;
 
-async function inflate(bytes: Uint8Array, expected: number): Promise<Uint8Array> {
+/**
+ * Inflates one 4K-page zlib block, bounding decompressed output at `expected` bytes.
+ * The BBT stores the declared inflated size, so a stream that expands past it is a
+ * decompression bomb: `readStreamBounded` cancels it the moment the cap is crossed,
+ * and a short stream means the block is corrupt.
+ */
+export async function inflate(bytes: Uint8Array, expected: number, signal?: AbortSignal): Promise<Uint8Array> {
   const stream = new Blob([bytes as BlobPart]).stream().pipeThrough(new DecompressionStream("deflate"));
-  const out = new Uint8Array(await new Response(stream).arrayBuffer());
+  let out: Uint8Array;
+  try {
+    out = await readStreamBounded(stream, expected, signal);
+  } catch (error) {
+    if (signal?.aborted) throw error;
+    if (error instanceof RangeError) invalid("Compressed block larger than declared.");
+    throw error;
+  }
   if (out.length !== expected) invalid("Compressed block size mismatch.");
   return out;
 }
@@ -164,7 +178,7 @@ export class NodeDatabase {
     if (!isInternalBid(key) && this.header.cryptMethod === 1) data = data.map((byte) => PERMUTE_DECODE[byte]);
     if (this.header.format === "unicode4k") {
       const inflated = u16(bytes, offset + 18);
-      if (inflated !== cb) data = await inflate(data, inflated);
+      if (inflated !== cb) data = await inflate(data, inflated, this.signal);
     }
     this.blocks.set(key, data);
     return data;
