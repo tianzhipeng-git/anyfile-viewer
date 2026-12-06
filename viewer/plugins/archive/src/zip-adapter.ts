@@ -52,8 +52,7 @@ export function decodeZipText(value: Uint8Array, encoding: string): string | und
   }
 }
 
-function mapEntry(entry: Entry): ArchiveEntry {
-  const pathBytes = new TextEncoder().encode(entry.filename).byteLength;
+function mapEntry(entry: Entry, pathBytes: number): ArchiveEntry {
   if (!entry.filename || pathBytes > MAX_PATH_BYTES) {
     throw new ViewerError("resource-limit", "ZIP 路径为空或超过 16 KiB 上限。");
   }
@@ -124,8 +123,14 @@ export async function parseZip(
       if (signal.aborted) throw new DOMException("Viewer operation aborted.", "AbortError");
       rawEntries.push(entry);
     }
-    const entries = rawEntries.map(mapEntry);
-    const totalPathBytes = entries.reduce((total, entry) => total + new TextEncoder().encode(entry.path).byteLength, 0);
+    const pathEncoder = new TextEncoder();
+    const entries: ArchiveEntry[] = [];
+    let totalPathBytes = 0;
+    for (const rawEntry of rawEntries) {
+      const pathBytes = pathEncoder.encode(rawEntry.filename).byteLength;
+      totalPathBytes += pathBytes;
+      entries.push(mapEntry(rawEntry, pathBytes));
+    }
     if (totalPathBytes > MAX_TOTAL_PATH_BYTES) {
       throw new ViewerError("resource-limit", "ZIP 路径文本累计超过 32 MiB 上限。");
     }
