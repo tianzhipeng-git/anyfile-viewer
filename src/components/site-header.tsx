@@ -38,13 +38,49 @@ export function SiteHeader({ locale, dictionary }: { locale: PublishedLocale; di
   };
 
   return (
-    <header className="sticky top-0 z-20 border-b border-background/10 bg-foreground text-background">
-      <div className="content-shell flex min-h-12 flex-wrap items-center justify-between gap-x-3 gap-y-1 py-2 lg:flex-nowrap lg:py-0">
-        <IsolationBoundaryLink href={localePath(locale)} aria-label={`Anyfile ${dictionary.common.home}`}>
-          <BrandMark />
-        </IsolationBoundaryLink>
-        <div className="order-last flex w-full justify-center lg:order-none lg:w-auto">
+    <header className="sticky top-0 z-20 border-b border-background/10 bg-foreground/95 text-background backdrop-blur-md">
+      <div className="content-shell flex h-14 items-center justify-between gap-4">
+        <div className="flex min-w-0 items-center gap-4">
+          <IsolationBoundaryLink
+            href={localePath(locale)}
+            aria-label={`Anyfile ${dictionary.common.home}`}
+            className="inline-flex h-8 shrink-0 items-center rounded-md focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring"
+          >
+            <BrandMark />
+          </IsolationBoundaryLink>
+          <span className="hidden h-4 w-px bg-background/15 lg:block" aria-hidden="true" />
+          <div className="hidden items-center gap-1 lg:flex">
+            <SiteNavigation
+              mode="desktop"
+              groups={formatGroups}
+              formatsIndex={formatsIndex}
+              capabilityLinks={capabilityLinks}
+              label={dictionary.common.mainNavigation}
+              formatsLabel={dictionary.nav.formats}
+              menuLabel={dictionary.nav.menu}
+            />
+            <FeedbackTrigger
+              variant="ghost"
+              showIcon={false}
+              className="h-8 rounded-full px-3 text-sm font-medium text-background/75 hover:bg-background/10 hover:text-background"
+            />
+            <PwaInstallButton dictionary={dictionary.pwa} />
+          </div>
+        </div>
+
+        <div className="flex shrink-0 items-center gap-2">
+          <LanguageSwitcher locale={locale} label={dictionary.common.language} />
+          <Button
+            nativeButton={false}
+            size="sm"
+            className="h-8 rounded-full px-3.5 text-xs font-medium"
+            render={<IsolationBoundaryLink href={localePath(locale, "/view")} />}
+          >
+            {dictionary.common.openFile}
+            <ArrowUpRightIcon data-icon="inline-end" />
+          </Button>
           <SiteNavigation
+            mode="mobile"
             groups={formatGroups}
             formatsIndex={formatsIndex}
             capabilityLinks={capabilityLinks}
@@ -52,15 +88,6 @@ export function SiteHeader({ locale, dictionary }: { locale: PublishedLocale; di
             formatsLabel={dictionary.nav.formats}
             menuLabel={dictionary.nav.menu}
           />
-        </div>
-        <div className="flex items-center gap-2">
-          <PwaInstallButton dictionary={dictionary.pwa} />
-          <FeedbackTrigger variant="ghost" />
-          <LanguageSwitcher locale={locale} label={dictionary.common.language} />
-          <Button nativeButton={false} size="sm" render={<IsolationBoundaryLink href={localePath(locale, "/view")} />}>
-            {dictionary.common.openFile}
-            <ArrowUpRightIcon data-icon="inline-end" />
-          </Button>
         </div>
       </div>
     </header>
