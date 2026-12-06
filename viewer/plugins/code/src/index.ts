@@ -9,6 +9,7 @@ import {
   type ViewerController,
 } from "@anyfile/viewer-protocol";
 
+import { ENCODING_OPTIONS, createDecoder } from "./encodings";
 import { openLargeText } from "./large-text";
 import { codeManifest } from "./manifest";
 import { modeForFileName, type AceMode } from "./modes";
@@ -23,7 +24,11 @@ function modeModule(mode: AceMode) {
 function installAceStyles() {
   const style = document.createElement("style");
   style.textContent = `
-    .anyfile-code-viewer { min-height:100%; width:100%; overflow:hidden; background:var(--viewer-background,#fff); color:var(--viewer-foreground,#111); }
+    .anyfile-code-viewer { box-sizing:border-box; display:flex; flex-direction:column; min-height:100%; height:100%; width:100%; overflow:hidden; background:var(--viewer-background,#fff); color:var(--viewer-foreground,#111); }
+    .anyfile-code-viewer__toolbar { flex:none; display:flex; align-items:center; gap:8px; padding:6px 12px; border-bottom:1px solid var(--viewer-border,#ddd); background:var(--viewer-surface,color-mix(in srgb,var(--viewer-background,#fff) 94%,var(--viewer-foreground,#111))); font-size:12px; line-height:1.4; }
+    .anyfile-code-viewer__toolbar label { color:color-mix(in srgb,var(--viewer-foreground,#111) 70%,transparent); }
+    .anyfile-code-viewer__encoding { appearance:auto; border:1px solid var(--viewer-border,#ddd); border-radius:6px; background:var(--viewer-background,#fff); color:var(--viewer-foreground,#111); padding:2px 6px; font:inherit; }
+    .anyfile-code-viewer__editor { flex:1; min-height:0; min-width:0; position:relative; }
     .anyfile-code-viewer .ace_editor { position:relative; width:100%; height:100%; font:13px/1.5 ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,"Liberation Mono","Courier New",monospace; }
     .anyfile-code-viewer .ace_gutter { background:color-mix(in srgb,var(--viewer-background,#fff) 92%,var(--viewer-foreground,#111)); color:color-mix(in srgb,var(--viewer-foreground,#111) 45%,transparent); }
     .anyfile-code-viewer .ace_gutter-cell { padding-left:16px; padding-right:12px; }
@@ -44,18 +49,19 @@ async function openAceCode(context: OpenViewerContext): Promise<ViewerController
       loading: (mode: string) => `正在加载 ${mode}…`,
       ready: "代码文件已打开",
       failed: "无法打开代码或文本文件。",
+      encodingLabel: "编码",
     },
     en: {
       reading: "Reading text…",
       loading: (mode: string) => `Loading ${mode}…`,
       ready: "Code file opened",
       failed: "Unable to open this code or text file.",
+      encodingLabel: "Encoding",
     },
   });
 
   const root = document.createElement("div");
   root.className = "anyfile-code-viewer";
-  root.style.height = "100%";
   let editor: ace.Ace.Editor | undefined;
   const removeStyles = installAceStyles();
   let disposed = false;
@@ -73,7 +79,6 @@ async function openAceCode(context: OpenViewerContext): Promise<ViewerController
     reportProgress({ stage: "reading", message: copy.reading, total: file.size });
     const bytes = await readBlob(file, signal);
     if (signal.aborted) throw abortError();
-    const text = new TextDecoder().decode(bytes);
     const mode = modeForFileName(file.name);
     reportProgress({ stage: "loading", message: copy.loading(mode) });
     const { default: aceRuntime } = await import("ace-builds");
@@ -82,9 +87,35 @@ async function openAceCode(context: OpenViewerContext): Promise<ViewerController
       modeModule(mode)(),
     ]);
     if (signal.aborted) throw abortError();
+
+    const decode = (selection: string) =>
+      (createDecoder(selection, bytes.subarray(0, 3)) ?? new TextDecoder()).decode(bytes);
+
+    const toolbar = document.createElement("div");
+    toolbar.className = "anyfile-code-viewer__toolbar";
+    const encodingLabel = document.createElement("label");
+    encodingLabel.textContent = copy.encodingLabel;
+    const encodingSelect = document.createElement("select");
+    encodingSelect.className = "anyfile-code-viewer__encoding";
+    for (const option of ENCODING_OPTIONS) {
+      const opt = document.createElement("option");
+      opt.value = option.value;
+      opt.textContent = option.label;
+      encodingSelect.append(opt);
+    }
+    encodingLabel.append(encodingSelect);
+    toolbar.append(encodingLabel);
+
+    const editorHost = document.createElement("div");
+    editorHost.className = "anyfile-code-viewer__editor";
+    root.append(toolbar, editorHost);
+
     container.replaceChildren(root);
-    editor = aceRuntime.edit(root);
-    editor.setValue(text, -1);
+    editor = aceRuntime.edit(editorHost);
+    editor.setValue(decode(""), -1);
+    encodingSelect.addEventListener("change", () => {
+      editor?.setValue(decode(encodingSelect.value), -1);
+    });
     editor.setReadOnly(true);
     editor.setOption("showPrintMargin", false);
     editor.setOption("highlightActiveLine", false);

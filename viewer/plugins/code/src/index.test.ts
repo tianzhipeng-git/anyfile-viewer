@@ -450,4 +450,37 @@ describe("Code viewer", () => {
       test.cleanup();
     }
   });
+
+  it("re-decodes the visible large-file window when switching to a non-UTF-8 encoding", async () => {
+    // GBK bytes for "中文\n" (D6 D0 CE C4 0A) padded to a > 4 MiB file.
+    const gbkLine = new Uint8Array([0xd6, 0xd0, 0xce, 0xc4, 0x0a]);
+    const fileSize = ACE_FULL_LOAD_MAX_BYTES * 2;
+    const { file } = createVirtualChunkedTextFile("legacy.log", fileSize, (offset, length) => {
+      const buf = new Uint8Array(length);
+      buf.fill(0x0a);
+      if (offset === 0) buf.set(gbkLine, 0);
+      return buf;
+    });
+
+    const test = createViewerTestContext(file);
+    try {
+      const controller = await codeViewer.open({ ...test.context, locale: "en" });
+      try {
+        expect(test.container.textContent).not.toContain("中文");
+
+        const select = test.container.querySelector<HTMLSelectElement>(".anyfile-code-large__encoding select");
+        expect(select).not.toBeNull();
+        expect(select?.disabled).toBe(false);
+        select!.value = "gbk";
+        select!.dispatchEvent(new Event("change"));
+        await flushAsync();
+
+        expect(test.container.textContent).toContain("中文");
+      } finally {
+        controller.dispose();
+      }
+    } finally {
+      test.cleanup();
+    }
+  });
 });

@@ -7,6 +7,7 @@ import {
   type ViewerController,
 } from "@anyfile/viewer-protocol";
 
+import { ENCODING_OPTIONS, createDecoder } from "./encodings";
 import {
   computeWindowRange,
   decodeWindowRow,
@@ -48,6 +49,8 @@ function installLargeTextStyles(root: HTMLElement): void {
     .anyfile-code-large__btn:hover:not(:disabled) { background:color-mix(in srgb,var(--viewer-accent,#2563eb) 10%,var(--viewer-background,#fff)); border-color:color-mix(in srgb,var(--viewer-accent,#2563eb) 40%,var(--viewer-border,#ddd)); }
     .anyfile-code-large__btn:focus-visible { outline:2px solid var(--viewer-accent,#2563eb); outline-offset:1px; }
     .anyfile-code-large__btn:disabled { opacity:0.45; cursor:default; }
+    .anyfile-code-large__encoding { display:inline-flex; align-items:center; gap:6px; }
+    .anyfile-code-large__encoding select { appearance:auto; border:1px solid var(--viewer-border,#ddd); border-radius:6px; background:var(--viewer-background,#fff); color:var(--viewer-foreground,#111); padding:3px 6px; font:inherit; cursor:pointer; }
     .anyfile-code-large__viewport { flex:1; min-height:0; min-width:0; overflow:auto; font-family:var(--viewer-font-mono,ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,"Liberation Mono","Courier New",monospace); font-size:13px; line-height:${ROW_HEIGHT}px; }
     .anyfile-code-large__viewport:focus-visible { outline:2px solid var(--viewer-accent,#2563eb); outline-offset:-2px; }
     .anyfile-code-large__surface { position:relative; min-width:max-content; width:100%; }
@@ -75,6 +78,7 @@ export async function openLargeText(context: OpenViewerContext): Promise<ViewerC
       prev: "上一屏",
       next: "下一屏",
       end: "末尾",
+      encodingLabel: "编码",
       statusLines: (startLine: number, endLine: number, offset: string, total: string, pct: number) =>
         `第 ${startLine}–${endLine} 行 · ${offset} / ${total} (${pct}%)`,
       statusOffset: (offset: string, total: string, pct: number) =>
@@ -91,6 +95,7 @@ export async function openLargeText(context: OpenViewerContext): Promise<ViewerC
       prev: "Prev",
       next: "Next",
       end: "End",
+      encodingLabel: "Encoding",
       statusLines: (startLine: number, endLine: number, offset: string, total: string, pct: number) =>
         `Lines ${startLine}–${endLine} · ${offset} / ${total} (${pct}%)`,
       statusOffset: (offset: string, total: string, pct: number) =>
@@ -102,7 +107,7 @@ export async function openLargeText(context: OpenViewerContext): Promise<ViewerC
 
   const offsetDigits = Math.max(6, Math.ceil(Math.log2(Math.max(file.size, 1)) / 4));
   const totalSizeLabel = formatByteSize(file.size);
-  const decoder = new TextDecoder();
+  let decoder = new TextDecoder();
 
   const root = document.createElement("div");
   root.className = "anyfile-code-large";
@@ -136,7 +141,24 @@ export async function openLargeText(context: OpenViewerContext): Promise<ViewerC
   const prevBtn = makeButton(copy.prev, "prev");
   const nextBtn = makeButton(copy.next, "next");
   const endBtn = makeButton(copy.end, "end");
-  actions.append(topBtn, prevBtn, nextBtn, endBtn);
+
+  const encodingWrap = document.createElement("span");
+  encodingWrap.className = "anyfile-code-large__encoding";
+  const encodingLabel = document.createElement("label");
+  encodingLabel.textContent = copy.encodingLabel;
+  const encodingSelect = document.createElement("select");
+  for (const option of ENCODING_OPTIONS) {
+    const opt = document.createElement("option");
+    opt.value = option.value;
+    opt.textContent = option.label;
+    encodingSelect.append(opt);
+  }
+  encodingLabel.append(encodingSelect);
+  encodingWrap.append(encodingLabel);
+  // Handle change after the first window is loaded so `cachedWindow` exists.
+  encodingSelect.disabled = true;
+
+  actions.append(encodingWrap, topBtn, prevBtn, nextBtn, endBtn);
 
   toolbar.append(meta, actions);
 
@@ -443,6 +465,11 @@ export async function openLargeText(context: OpenViewerContext): Promise<ViewerC
     viewport.addEventListener("scroll", handleScroll, { passive: true });
     viewport.addEventListener("wheel", handleWheel, { passive: false });
     actions.addEventListener("click", handleActionClick);
+    encodingSelect.disabled = false;
+    encodingSelect.addEventListener("change", () => {
+      decoder = createDecoder(encodingSelect.value, cachedWindow?.bytes.subarray(0, 3)) ?? new TextDecoder();
+      void renderAt(firstVisibleByte, false);
+    });
     if (typeof ResizeObserver !== "undefined") {
       resizeObserver = new ResizeObserver(() => renderFromScroll());
       resizeObserver.observe(viewport);
