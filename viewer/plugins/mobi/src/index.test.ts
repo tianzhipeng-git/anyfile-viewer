@@ -7,7 +7,21 @@ import { mobiViewer } from "./index";
 import { prepareChapter } from "@anyfile/rendering-publication/safe-content";
 import type { Publication } from "@anyfile/rendering-publication/markup";
 const signal = () => new AbortController().signal;
-const file = (name: string) => new File([readFileSync(resolve("../../../docs/ebooks/fixtures/phase45", name))], name);
+const baseMobi7 = new Uint8Array(readFileSync(resolve("examples/mobi7.mobi")));
+function mutatedMobi(mutate: (view: DataView, firstRecord: number) => void): Uint8Array<ArrayBuffer> {
+  const copy = new Uint8Array(new ArrayBuffer(baseMobi7.length));
+  copy.set(baseMobi7);
+  const view = new DataView(copy.buffer);
+  mutate(view, view.getUint32(78, false));
+  return copy;
+}
+const file = (name: string) => {
+  if (name === "drm.azw") return new File([mutatedMobi((v, first) => v.setUint16(first + 12, 2, false))], name);
+  if (name === "offset.mobi") return new File([mutatedMobi((v, first) => v.setUint32(86, first, false))], name);
+  if (name === "records.mobi") return new File([mutatedMobi((v) => v.setUint16(76, 65535, false))], name);
+  if (name === "bomb.mobi") return new File([mutatedMobi((v, first) => v.setUint32(first + 4, 0xffffffff, false))], name);
+  return new File([readFileSync(resolve("examples", name))], name);
+};
 describe("MOBI routing and safe chapters", () => {
   it.each(["mobi7.mobi", "uncompressed.mobi", "huffman.mobi", "kf8.azw3", "joint.mobi", "palmdoc.pdb", "palmdoc-compressed.prc"])("recognizes %s with bounded reads", async name => {
     const input = file(name); vi.spyOn(input, "arrayBuffer").mockRejectedValue(new Error("Whole file read"));

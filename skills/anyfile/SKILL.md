@@ -60,6 +60,9 @@ anyfile read ./mail.pst --target folder:8042 --filter invoice
 - Without `--target`, the first or default target is read.
 - Output is capped at 48 KiB by default (`--max-bytes`, up to 262144). When more remains, `nextCursor: <cursor>` is printed on stderr. Continue with `--cursor <cursor>`, using the same `--target`.
 - For large output, add `--out chunk.md`. Content goes to the file, and stdout prints a JSON summary that includes `nextCursor`.
+- Add `--json` to `read`/`query` to get one JSON object (`content`, `pluginId`, `contentType`, `truncated`, `nextCursor`) on stdout, so nothing is split across stderr.
+
+To list which plugins and extensions are supported before opening a file, run `anyfile formats --json`; run `anyfile doctor` when a command fails to see Node, browser, and vendor-cache status.
 
 ### 4. Query (databases)
 
@@ -81,6 +84,18 @@ anyfile render ./part.step --target iso --out /tmp/part.png
 - The longest side defaults to 1600 px (`--max-dim`, up to 4096).
 - Raster formats (PSD, EXR, HDR, HEIC, JXL, DICOM, camera RAW) render without a browser. Documents, CAD, Office, and 3D render through a local Chromium-based browser even when `capabilities` does not list `render`.
 - 3D models accept `--target top|front|right|iso`.
+
+### 6. Nested files inside archives and email attachments
+
+Pass `--entry <id>` to `inspect`, `read`, `query`, or `render` to read embedded files directly without extracting to disk. Repeat `--entry` for multi-level containers (up to 4 levels deep).
+
+```bash
+anyfile inspect ./bundle.zip --entry docs/report.pdf
+anyfile read ./bundle.zip --entry docs/report.pdf --target page:1
+anyfile query ./bundle.zip --entry data.sqlite --sql "SELECT count(*) FROM items"
+anyfile read ./outer.zip --entry inner.zip --entry notes.docx
+anyfile inspect ./mail.pst --entry attachment:200024:6710
+```
 
 ## Errors
 

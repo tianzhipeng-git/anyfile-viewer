@@ -31,11 +31,11 @@ viewer/plugins/<dir>/
 | 位置 | 内容 | 门禁 |
 |---|---|---|
 | `viewer/plugins/<dir>/policy.json` | 声明 `runtimeSets`（无运行时资产写 `[]`） | check:repo、build |
-| 根 `package.json` | `"@anyfile/<x>": "workspace:*"`，然后 `pnpm install` | check:repo |
+| 根 `package.json` | `"@anyfile/<x>": "workspace:*"`，新增插件包后须执行 `pnpm install` 生成 workspace 软链 | check:repo |
 | `viewer/registry/src/groups/<domain>.ts` | 登记 Manifest、路由顺序、`./probe`（与可选 `./browser-probe`） | check:repo |
-| `src/lib/registrations/<domain>.ts` | 按 manifest `id` 绑定 Web 侧动态 `load()`（总入口 `src/lib/viewer-registrations.ts`） | check:repo |
+| `src/lib/viewer-registrations.ts` | 按 manifest `id` 绑定 Web 侧动态 `load()` | check:repo |
 | `src/lib/viewer-routing/<domain>.test.ts` | 补充该领域路由用例（`registry.test.ts` 自动校验 `./probe` 接线） | test |
-| `src/content/manifests.ts`、`src/content/plugins.ts`、`src/content/formats/` | 站点插件页与格式页（中英文） | test |
+| `src/content/manifests.ts`、`src/content/plugins.ts`、`src/content/formats/` | 站点插件页与格式页（中英文；`viewer-copy.test.ts` 限制 `searchTitle <= 65`、`description <= 170` 且禁用技术术语） | test |
 | `src/components/file-type-icon.tsx` | 将插件 ID 加入对应文件树语义分类 | test |
 | `scripts/prepare-*-assets.mjs`、`THIRD_PARTY_NOTICES.md` | 仅有运行时资产时 | build |
 | 领域架构与支持矩阵（`docs/domains/*.md`，如 `docs/domains/3d.md`） | 新格式的等级与验证状态 | 人工 |
@@ -61,7 +61,7 @@ viewer/plugins/<dir>/
 - 单文件不超过 2 MiB（check:repo 强制），尽量小于 512 KiB。大文件、私有文件和公开下载集合通过环境变量启用的测试读取本地路径，例如 `IFC_TEST_FILE=/abs/model.ifc pnpm test viewer/plugins/ifc`；测试不联网。
 - 负样例文件名包含 `disguised`、`truncated`、`corrupt`、`invalid`、`unsupported` 或 `counterexample`。其余样例由 [plugin-examples.test.ts](../src/lib/plugin-examples.test.ts) 自动检查必须路由到本插件。
 
-至少使用一个非程序生成的、搜索下载的真实文件进行验证, 存放在~/Desktop/anyfile-examples/ 不进入项目目录, 如果搜索不到要告知用户.
+- 可选（仅本机宿主环境）：用非程序生成的真实文件在 `~/Desktop/anyfile-examples/`（不入库）做补充验证；沙箱环境中无法访问宿主机目录时可跳过并在说明中注明。
 
 ## 6. 确定性测试
 
@@ -73,7 +73,8 @@ viewer/plugins/<dir>/
 - **生命周期**：opening 中 abort、active 后 abort、`dispose()` 重复调用；之后不再更新 DOM、不报告进度，Worker/Object URL/监听器已释放。
 - 依赖浏览器能力（WebGL、WebCodecs、Canvas 像素）的部分可以 mock 渲染器，但解析层仍需用真实样例测试。
 - 读取有界输入使用 `@anyfile/viewer-protocol` 的 `readBlob` / `abortError`，不要在插件内复制；implement `reportPreview` 的插件用 `@anyfile/viewer-test` 的 `expectPreviewReported(test, kinds)` 断言恰好一次成功信号。
-- **Agent 提取合规**：凡在 `package.json` 导出 `./extract` 的插件，必须提供 `// @vitest-environment node` 测试文件并接入 `examples/` 真实样例，使用 `@anyfile/testing` 的 `assertExtractorCompliance()` 校验 `inspect`/`read`（及可选 `query`/`renderImage`）、分页终止、字节上限、取消、错误码与零网络请求（`check:repo` 强制）。
+- **Agent 提取合规**：凡在 `package.json` 导出 `./extract` 的插件，必须提供 `// @vitest-environment node` 测试文件并接入 `examples/` 真实样例，使用 `@anyfile/viewer-test` 的 `assertExtractorCompliance()` 校验 `inspect`/`read`（及可选 `query`/`renderImage`）、分页终止、字节上限、取消、错误码与零网络请求（`check:repo` 强制）。
+- **测试环境注意点**：Vitest 以插件目录为 CWD（读样例用 `examples/...` 而非 `viewer/plugins/<dir>/examples/...`）；TS 5.9 下传给 `Blob`/`File` 的 `Uint8Array` 须以 `ArrayBuffer` 为底（如 `bytes.slice()`）。
 
 不写快照测试、不测第三方库自身行为、不为一次性排查留下测试。
 

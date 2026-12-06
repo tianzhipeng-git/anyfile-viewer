@@ -8,10 +8,26 @@ const SUPPORTED_PROTOCOL_VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26", "
 
 const SERVER_INSTRUCTIONS =
   "Read-only access to local files that plain text tools cannot read (binary, proprietary, archive, database, CAD, 3D, image formats). " +
+  "If you do not know the file paths (e.g. a directory of mixed or extension-less files), call list_directory to enumerate entries, then pass the file paths to inspect_file (which accepts a `paths` array to inspect several files at once). " +
   "Always call inspect_file first; it returns capabilities and target ids. Pass target ids and nextCursor values back exactly as returned. " +
-  "Use read_file for structured text, query_file for read-only SQL when capabilities include \"query\", and render_file for a PNG preview of visual formats.";
+  "Use read_file for structured text, query_file for read-only SQL when capabilities include \"query\", and render_file for a PNG preview of visual formats. " +
+  "For files embedded inside archives (ZIP/TAR/TGZ/JMOD) or Outlook PST email attachments, pass `entry` (or `entries` for nested containers) directly to inspect_file/read_file/query_file/render_file without extracting to disk.";
 
 const READ_ONLY_ANNOTATIONS = { readOnlyHint: true, openWorldHint: false } as const;
+
+const ENTRY_PROPERTIES = {
+  entry: {
+    type: "string",
+    description:
+      "Optional embedded entry id inside an archive (e.g. \"docs/report.pdf\" or \"entry:docs/report.pdf\") or Outlook PST email attachment (\"attachment:<msgHex>:<attHex>\") to open directly without extracting.",
+  },
+  entries: {
+    type: "array",
+    items: { type: "string" },
+    description:
+      "Optional ordered chain of nested entry ids for multi-level containers (e.g. [\"inner.zip\", \"report.pdf\"]).",
+  },
+} as const;
 
 interface JsonRpcRequest {
   readonly jsonrpc?: string;
@@ -22,27 +38,46 @@ interface JsonRpcRequest {
 
 const MCP_TOOLS = [
   {
+    name: "list_directory",
+    annotations: READ_ONLY_ANNOTATIONS,
+    description:
+      "List the immediate entries (files and subdirectories, with sizes) of a directory inside an allowed root. Use this to discover files to inspect when paths are unknown, e.g. a directory of mixed or extension-less files.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        path: { type: "string", description: "Path to the directory to list." },
+      },
+      required: ["path"],
+    },
+  },
+  {
     name: "inspect_file",
     annotations: READ_ONLY_ANNOTATIONS,
     description:
-      "Inspect a local file to identify its format, supported capabilities (read/query/render), metadata, and readable targets.",
+      "Inspect one local file (via `path`, or an embedded archive member / email attachment via `entry`/`entries`) or several files at once (via `paths`) to identify each file's format, supported capabilities (read/query/render), metadata, and readable targets.",
     inputSchema: {
       type: "object",
       properties: {
         path: { type: "string", description: "Path to the local file." },
+        paths: {
+          type: "array",
+          items: { type: "string" },
+          description: "Multiple file paths to inspect in one call. Use instead of `path` (mutually exclusive with `entry`/`entries`).",
+        },
+        ...ENTRY_PROPERTIES,
       },
-      required: ["path"],
     },
   },
   {
     name: "read_file",
     annotations: READ_ONLY_ANNOTATIONS,
     description:
-      "Read structured text, Markdown, or JSON from a local file target with optional cursor pagination, keyword filter, and byte budget.",
+      "Read structured text, Markdown, or JSON from a local file (or an embedded archive member / email attachment via `entry`/`entries`) with optional cursor pagination, keyword filter, and byte budget.",
     inputSchema: {
       type: "object",
       properties: {
         path: { type: "string", description: "Path to the local file." },
+        ...ENTRY_PROPERTIES,
         target: { type: "string", description: "Target id copied from inspect_file targets." },
         cursor: { type: "string", description: "Opaque nextCursor from a previous read_file call." },
         filter: { type: "string", description: "Optional keyword filter." },
@@ -55,11 +90,12 @@ const MCP_TOOLS = [
     name: "query_file",
     annotations: READ_ONLY_ANNOTATIONS,
     description:
-      "Run a read-only SQL query against a supported database file (e.g. SQLite, DuckDB).",
+      "Run a read-only SQL query against a supported database file (including databases embedded inside an archive or email attachment via `entry`/`entries`).",
     inputSchema: {
       type: "object",
       properties: {
         path: { type: "string", description: "Path to the local database file." },
+        ...ENTRY_PROPERTIES,
         sql: { type: "string", description: "Read-only SQL SELECT/WITH/PRAGMA query." },
         target: { type: "string", description: "Optional target database/schema id." },
         cursor: { type: "string", description: "Opaque nextCursor from a previous query_file call." },
@@ -72,11 +108,12 @@ const MCP_TOOLS = [
     name: "render_file",
     annotations: READ_ONLY_ANNOTATIONS,
     description:
-      "Render a local file (image, document, CAD, 3D, etc.) to a bounded PNG image.",
+      "Render a local file (or an embedded archive member / email attachment via `entry`/`entries`) to a bounded PNG image.",
     inputSchema: {
       type: "object",
       properties: {
         path: { type: "string", description: "Path to the local file." },
+        ...ENTRY_PROPERTIES,
         target: { type: "string", description: "Optional target id (e.g. page or view) from inspect_file." },
         maxDimension: { type: "number", description: "Max width or height in pixels (default 1600, max 4096)." },
       },
@@ -84,6 +121,19 @@ const MCP_TOOLS = [
     },
   },
 ] as const;
+
+function parseMcpEntries(args: Record<string, unknown>): readonly string[] | undefined {
+  if (args.entries !== undefined) {
+    if (!Array.isArray(args.entries) || args.entries.some((item) => typeof item !== "string")) {
+      throw new AgentError("invalid-argument", "Parameter `entries` must be an array of strings.");
+    }
+    return args.entries.length > 0 ? args.entries : undefined;
+  }
+  if (typeof args.entry === "string" && args.entry.length > 0) {
+    return [args.entry];
+  }
+  return undefined;
+}
 
 export interface McpServerOptions {
   readonly allowedRoots: readonly string[];
@@ -105,20 +155,60 @@ export async function runMcpServer(options: McpServerOptions): Promise<number> {
 
   async function handleToolCall(name: string, args: Record<string, unknown>) {
     try {
-      const path = typeof args.path === "string" ? args.path : "";
-      if (!path) {
-        throw new AgentError("invalid-argument", "Missing required parameter: path.");
-      }
-
-      if (name === "inspect_file") {
-        const result = await service.inspectFile(path);
+      if (name === "list_directory") {
+        const path = typeof args.path === "string" ? args.path : "";
+        if (!path) {
+          throw new AgentError("invalid-argument", "Missing required parameter: path.");
+        }
+        const result = await service.listDirectory(path);
         return {
           content: [{ type: "text", text: JSON.stringify(result, null, 2) }],
         };
       }
 
+      const path = typeof args.path === "string" ? args.path : "";
+      const paths = args.paths;
+
+      if (name === "inspect_file") {
+        if (paths !== undefined) {
+          if (!Array.isArray(paths) || paths.length === 0 || paths.some((item) => typeof item !== "string" || !item)) {
+            throw new AgentError("invalid-argument", "Parameter `paths` must be a non-empty array of strings.");
+          }
+          if (path) {
+            throw new AgentError("invalid-argument", "Pass either `path` or `paths`, not both.");
+          }
+          if (args.entry !== undefined || args.entries !== undefined) {
+            throw new AgentError("invalid-argument", "`entry`/`entries` cannot be combined with `paths`.");
+          }
+          const results: Array<{ path: string; result?: unknown; error?: unknown }> = [];
+          for (const itemPath of paths as string[]) {
+            try {
+              results.push({ path: itemPath, result: await service.inspectFile(itemPath) });
+            } catch (error) {
+              results.push({ path: itemPath, error: toAgentFileError(error) });
+            }
+          }
+          return {
+            content: [{ type: "text", text: JSON.stringify(results, null, 2) }],
+          };
+        }
+        if (!path) {
+          throw new AgentError("invalid-argument", "Missing required parameter: path (or paths).");
+        }
+        const result = await service.inspectFile(path, { entries: parseMcpEntries(args) });
+        return {
+          content: [{ type: "text", text: JSON.stringify(result, null, 2) }],
+        };
+      }
+
+      if (!path) {
+        throw new AgentError("invalid-argument", "Missing required parameter: path.");
+      }
+      const entries = parseMcpEntries(args);
+
       if (name === "read_file") {
         const result = await service.readFile(path, {
+          entries,
           target: typeof args.target === "string" ? args.target : undefined,
           cursor: typeof args.cursor === "string" ? args.cursor : undefined,
           filter: typeof args.filter === "string" ? args.filter : undefined,
@@ -144,6 +234,7 @@ export async function runMcpServer(options: McpServerOptions): Promise<number> {
           throw new AgentError("invalid-argument", "Missing required parameter: sql.");
         }
         const result = await service.queryFile(path, {
+          entries,
           sql,
           target: typeof args.target === "string" ? args.target : undefined,
           cursor: typeof args.cursor === "string" ? args.cursor : undefined,
@@ -164,6 +255,7 @@ export async function runMcpServer(options: McpServerOptions): Promise<number> {
 
       if (name === "render_file") {
         const result = await service.renderFile(path, {
+          entries,
           target: typeof args.target === "string" ? args.target : undefined,
           maxDimension: typeof args.maxDimension === "number" ? args.maxDimension : undefined,
         });

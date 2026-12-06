@@ -22,7 +22,11 @@ anyfile inspect ./archive.pst                      # format, capabilities, metad
 anyfile read ./archive.pst --target <target-id>    # structured Markdown / JSON, paginated
 anyfile query ./data.duckdb --sql "SELECT * FROM items LIMIT 20"
 anyfile render ./drawing.dwg --out preview.png     # bounded PNG preview
+anyfile formats --json                             # supported plugins and their extensions
+anyfile doctor                                     # diagnose Node, browser, and vendor cache
 ```
+
+`read` and `query` accept `--json` to print a single object (`content`, `pluginId`, `contentType`, `truncated`, `nextCursor`) to stdout, so callers do not need to parse `nextCursor` from stderr.
 
 ### MCP
 
@@ -37,7 +41,7 @@ anyfile render ./drawing.dwg --out preview.png     # bounded PNG preview
 }
 ```
 
-Tools: `inspect_file`, `read_file`, `query_file`, `render_file`. When `--allow-dir` is given, only those roots are readable; otherwise the process working directory is the sole readable root.
+Tools: `list_directory`, `inspect_file`, `read_file`, `query_file`, `render_file`. Use `list_directory` to discover file paths in a directory (including mixed or extension-less files), and pass a `paths` array to `inspect_file` to identify several files in one call. When `--allow-dir` is given, only those roots are readable; otherwise the process working directory is the sole readable root.
 
 ## Offline use
 

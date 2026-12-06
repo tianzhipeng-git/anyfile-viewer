@@ -7,7 +7,7 @@
 - **`@anyfile/rendering-publication`**：服务流式章节出版物（`epub-reader`、`fictionbook-reader`、`mobi-reader`），通过 `PublicationSource` / `SafeChapter` 契约管理 3 章活跃窗口、目录/锚点导航、阅读样式与安全 iframe；不含格式解析器或 ZIP 依赖。
 - **独立阅读器**：`comic-book-reader`（CBZ/CBR/CB7/CBT）、`chm-reader`（CHM）、`djvu-reader`（DjVu）保留独立视口；`djvu-reader`、`xps-reader`（XPS/OpenXPS）与 `ofd-reader`（OFD）共用 `@anyfile/viewer-rendering/paged` 分页视口；XPS 与 OFD 另共用 `@anyfile/viewer-rendering/fixed-layout` 的 TrueType 字形轮廓读取与引用计数资源缓存。
 - **ZIP 复用**：`@anyfile/archive-metadata-viewer/zip-catalog` 与 `/zip-source`（基于 `@zip.js/zip.js@2.8.60`，仅 Stored/Deflate，有界 `WritableStream`，禁止 `file.arrayBuffer()`）。
-- **测试夹具**：自动化协议与插件测试共享 `docs/ebooks/fixtures/`（含 `phase45/` 与 `fonts/Abel-Regular.ttf` SIL OFL 1.1），维护清单见其目录下 `manifest.json`。
+- **测试夹具**：各插件的最小真实样例位于各自 `examples/` 目录，边界与恶意变体由 `@anyfile/viewer-test` 在测试运行时于内存中动态构造。
 
 ## 2. 内容安全与隔离模型
 

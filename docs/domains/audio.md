@@ -29,7 +29,7 @@
 
 | 容器/码流 | codec / sample format | 配置 | 插件 | 等级 | 状态 | 备注 |
 |---|---|---|---|---:|---|---|
-| MP3 | MP3 CBR / Xing VBR | 48 kHz stereo | `browser-audio` | 3 | implemented | VBRI 与其他 Layer/version 待补证 |
+| MP3 | MP3 CBR / Xing VBR（MPEG-1/2/2.5 Layer III） | 常见采样率单/双声道 | `browser-audio` | 3 | implemented | VBRI 与 Layer I/II 待补证 |
 | RIFF/WAVE | PCM S16LE / S24LE / F32LE | 48 kHz stereo | `browser-audio` | 3 | implemented | — |
 | RIFF/WAVE | A-law / μ-law | 8 kHz mono | `non-native-audio` | 3 | implemented | PCM 仍由 `browser-audio` 优先 |
 | M4A/MP4 audio-only | AAC-LC | 48 kHz stereo | `browser-audio` | 3 | implemented | 与 MP4 视频互斥 |

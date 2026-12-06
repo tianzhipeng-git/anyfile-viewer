@@ -1,6 +1,6 @@
 # FictionBook 样例
 
-复制自 [docs/ebooks/fixtures](../../../../docs/ebooks/fixtures/README.md)，由 `scripts/generate-ebook-fixtures.py` 确定性生成；文字与图片为本项目原创测试数据，按 CC0-1.0 提供。
+文字与图片为本项目原创合成测试数据，按 CC0-1.0 提供。
 
 | 文件 | 内容 |
 |---|---|

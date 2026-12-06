@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { AlertCircleIcon, AlertTriangleIcon, CircleIcon, FileSearchIcon, LoaderCircleIcon } from "lucide-react";
+import { AlertCircleIcon, AlertTriangleIcon, ArrowLeftIcon, ChevronRightIcon, CircleIcon, FileSearchIcon, LoaderCircleIcon } from "lucide-react";
 import {
   ViewerError,
+  findViewerRegistrations,
   interpolate,
   isViewerAbortError,
   manifestName,
@@ -12,6 +13,7 @@ import {
   validateLoadedPlugin,
   type ResolvedViewerRegistration,
   type ViewerController,
+  type ViewerRegistryEntry,
   type WorkspaceReader,
   type Locale,
 } from "@anyfile/viewer-protocol";
@@ -20,7 +22,8 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { FeedbackTrigger } from "@/components/feedback/feedback-provider";
-import { createOpenAttempt, currentEntry, type FileSource, type OpenAttempt } from "@/lib/analytics/events";
+import { createOpenAttempt, currentEntry, type FileSource, type HexFallbackReason, type OpenAttempt } from "@/lib/analytics/events";
+import { detectFileMagic } from "@/lib/analytics/magic";
 import { viewerRegistrations } from "@/lib/viewer-registrations";
 import type { AppDictionary } from "@/i18n/types";
 
@@ -31,6 +34,7 @@ type ViewerRoutingResult = {
   readonly fileSource: FileSource;
   readonly workspace?: WorkspaceReader;
   readonly candidates: ResolvedViewerRegistration[];
+  readonly probeErrored: boolean;
   readonly error?: string;
   readonly attempt: OpenAttempt;
 };
@@ -84,6 +88,25 @@ function SupportLevelBadge({
   );
 }
 
+export function resolveHexFallbackReason<T extends ViewerRegistryEntry>(
+  fileName: string,
+  registrations: readonly T[],
+  resolvedCandidates: readonly ResolvedViewerRegistration<T>[],
+  hasWorkspace: boolean,
+  probeErrored = false,
+): HexFallbackReason {
+  if (resolvedCandidates.some(({ registration }) => registration.manifest.id !== "hex-viewer")) {
+    return "user-selected";
+  }
+  const matchedByName = findViewerRegistrations(fileName, registrations)
+    .filter(({ manifest }) => manifest.id !== "hex-viewer");
+  if (matchedByName.length === 0) return "unsupported-format";
+  if (!hasWorkspace && matchedByName.every(({ manifest }) => manifest.workspaceAccess === "required")) {
+    return "workspace-required";
+  }
+  return probeErrored ? "probe-error" : "probe-rejected";
+}
+
 export function resolveViewerErrorMessage(
   error: unknown,
   fallbackMessage: string,
@@ -100,6 +123,29 @@ export function resolveViewerErrorMessage(
     viewerError,
     message: offline && likelyUncachedOffline ? offlineMessage : viewerError.message,
   };
+}
+
+const MAX_NESTED_PREVIEW_DEPTH = 4;
+
+type NestedFileFrame = {
+  readonly file: File;
+  readonly label: string;
+};
+
+type NestedStackState = {
+  readonly rootFile?: File;
+  readonly frames: readonly NestedFileFrame[];
+};
+
+export function pushNestedFrame(
+  state: NestedStackState,
+  rootFile: File | undefined,
+  frame: NestedFileFrame,
+  maxDepth = MAX_NESTED_PREVIEW_DEPTH,
+): NestedStackState {
+  const base = state.rootFile === rootFile ? state.frames : [];
+  if (base.length >= maxDepth) return { rootFile, frames: base };
+  return { rootFile, frames: [...base, frame] };
 }
 
 export function ViewerHost({
@@ -128,15 +174,20 @@ export function ViewerHost({
   const [status, setStatus] = useState<ViewerStatus>("idle");
   const [message, setMessage] = useState("");
   const [routingResult, setRoutingResult] = useState<ViewerRoutingResult>();
-  const currentRoutingResult = routingResult && routingResult.file === file && routingResult.fileSource === fileSource && routingResult.workspace === workspace
+  const [nestedState, setNestedState] = useState<NestedStackState>({ rootFile: file, frames: [] });
+  const nestedFrames = nestedState.rootFile === file ? nestedState.frames : [];
+  const activeFile = nestedFrames.at(-1)?.file ?? file;
+  const activeRelativePath = nestedFrames.length > 0 ? undefined : relativePath;
+  const activeWorkspace = nestedFrames.length > 0 ? undefined : workspace;
+  const currentRoutingResult = routingResult && routingResult.file === activeFile && routingResult.fileSource === fileSource && routingResult.workspace === activeWorkspace
     ? routingResult
     : undefined;
-  const isRouting = Boolean(file && !currentRoutingResult);
+  const isRouting = Boolean(activeFile && !currentRoutingResult);
   const candidates = currentRoutingResult?.candidates ?? [];
   const selectedCandidate = candidates.find(({ registration }) => registration.manifest.id === registrationId) ?? candidates[0];
   const registration = selectedCandidate?.registration;
   const supportLevel = selectedCandidate?.supportLevel
-    ?? (file && currentRoutingResult && !currentRoutingResult.error ? 0 : undefined);
+    ?? (activeFile && currentRoutingResult && !currentRoutingResult.error ? 0 : undefined);
   const supportLevelBadgeVariant = supportLevel !== undefined && supportLevel <= 1
     ? "supportLow"
     : supportLevel === 2
@@ -144,18 +195,29 @@ export function ViewerHost({
       : "supportStrong";
   const usesFallbackHexViewer = candidates.length === 1 && registration?.manifest.id === "hex-viewer";
 
+  const navigateNestedDepth = (depth: number) => {
+    setRegistrationId("");
+    setNestedState({ rootFile: file, frames: nestedFrames.slice(0, Math.max(0, depth)) });
+  };
+
   useEffect(() => {
-    if (!file) return;
+    if (!activeFile) return;
 
     const abortController = new AbortController();
-    const attempt = createOpenAttempt(file, fileSource, currentEntry());
+    const attempt = createOpenAttempt(activeFile, fileSource, currentEntry());
+    const onPageHide = () => attempt.stop("pagehide");
+    window.addEventListener("pagehide", onPageHide);
+    let probeErrored = false;
 
-    void resolveViewerRegistrations(file, viewerRegistrations, {
+    void resolveViewerRegistrations(activeFile, viewerRegistrations, {
       signal: abortController.signal,
-      workspace,
+      workspace: activeWorkspace,
+      onProbeError(registration) {
+        if (registration.manifest.id !== "hex-viewer") probeErrored = true;
+      },
     }).then((resolvedCandidates) => {
       if (abortController.signal.aborted) return;
-      setRoutingResult({ file, fileSource, workspace, candidates: resolvedCandidates, attempt });
+      setRoutingResult({ file: activeFile, fileSource, workspace: activeWorkspace, candidates: resolvedCandidates, probeErrored, attempt });
       if (!resolvedCandidates.length) attempt.fail("no-viewer");
       setStatus(resolvedCandidates.length > 0 ? "loading" : "idle");
       setMessage(resolvedCandidates.length > 0 ? dictionary.loadingViewer : "");
@@ -167,18 +229,22 @@ export function ViewerHost({
         dictionary.offlineUncached,
       );
       attempt.fail(viewerError.code);
-      setRoutingResult({ file, fileSource, workspace, candidates: [], error: messageText, attempt });
+      setRoutingResult({ file: activeFile, fileSource, workspace: activeWorkspace, candidates: [], probeErrored, error: messageText, attempt });
     });
 
-    return () => { abortController.abort(); attempt.stop(); };
-  }, [dictionary.detectionFailed, dictionary.loadingViewer, dictionary.offlineUncached, file, fileSource, workspace]);
+    return () => {
+      window.removeEventListener("pagehide", onPageHide);
+      abortController.abort();
+      attempt.stop();
+    };
+  }, [activeFile, activeWorkspace, dictionary.detectionFailed, dictionary.loadingViewer, dictionary.offlineUncached, fileSource]);
 
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
     const previousSession = sessionRef.current;
 
-    if (!file || !registration) {
+    if (!activeFile || !registration) {
       sessionRef.current = undefined;
       void previousSession?.stop().then(() => {
         if (!sessionRef.current) container.replaceChildren();
@@ -190,10 +256,13 @@ export function ViewerHost({
     let attempt: OpenAttempt | undefined;
     let controller: ViewerController | undefined;
     let stopOperation: Promise<void> | undefined;
+    const onPageHide = () => attempt?.stop("pagehide");
+    window.addEventListener("pagehide", onPageHide);
     const session: ViewerSession = {
       stop() {
         if (!stopOperation) {
           stopOperation = (async () => {
+            window.removeEventListener("pagehide", onPageHide);
             attempt?.stop();
             abortController.abort();
             await operation.catch(() => undefined);
@@ -213,27 +282,46 @@ export function ViewerHost({
       if (abortController.signal.aborted) return;
       const routedAttempt = currentRoutingResult!.attempt;
       attempt = usedAttempts.current.has(routedAttempt)
-        ? createOpenAttempt(file, fileSource, currentEntry())
+        ? createOpenAttempt(activeFile, fileSource, currentEntry())
         : routedAttempt;
       usedAttempts.current.add(routedAttempt);
-      attempt.selectPlugin(registration.manifest.id);
+      let fallbackReason: HexFallbackReason | undefined = registration.manifest.id === "hex-viewer"
+        ? resolveHexFallbackReason(activeFile.name, viewerRegistrations, currentRoutingResult!.candidates, Boolean(activeWorkspace), currentRoutingResult!.probeErrored)
+        : undefined;
+      if (fallbackReason === "probe-rejected") {
+        const magic = await detectFileMagic(activeFile, abortController.signal);
+        if (abortController.signal.aborted) return;
+        fallbackReason = `probe-rejected:${magic}`;
+      }
+      attempt.selectPlugin(registration.manifest.id, fallbackReason);
       container.replaceChildren();
       setStatus("loading");
       setMessage(interpolate(dictionary.loadingNamedViewer, { name: manifestName(registration.manifest, locale) }));
 
-      if (registration.manifest.workspaceAccess === "required" && !workspace) {
+      if (registration.manifest.workspaceAccess === "required" && !activeWorkspace) {
         throw new ViewerError("missing-related-file", dictionary.workspaceRequired);
       }
       const plugin = await registration.load();
       validateLoadedPlugin(registration, plugin);
       if (abortController.signal.aborted) return;
       controller = await plugin.open({
-        file,
-        relativePath,
-        workspace,
+        file: activeFile,
+        relativePath: activeRelativePath,
+        workspace: activeWorkspace,
         container,
         signal: abortController.signal,
         locale,
+        openNestedFile: nestedFrames.length < MAX_NESTED_PREVIEW_DEPTH
+          ? (request) => {
+              if (abortController.signal.aborted || sessionRef.current !== session) return;
+              setRegistrationId("");
+              setNestedState((current) => pushNestedFrame(
+                current,
+                file,
+                { file: request.file, label: request.label || request.file.name },
+              ));
+            }
+          : undefined,
         reportInteraction(interaction) {
           if (!abortController.signal.aborted && sessionRef.current === session) attempt?.interact(interaction);
         },
@@ -269,9 +357,9 @@ export function ViewerHost({
     return () => {
       void session.stop();
     };
-  }, [currentRoutingResult, dictionary, file, fileSource, locale, registration, relativePath, workspace]);
+  }, [activeFile, activeRelativePath, activeWorkspace, currentRoutingResult, dictionary, file, fileSource, locale, nestedFrames.length, registration]);
 
-  const visibleStatus = !file
+  const visibleStatus = !activeFile
     ? "idle"
     : isRouting
       ? "loading"
@@ -315,13 +403,58 @@ export function ViewerHost({
           </div>
         )}
       </div>
+      {nestedFrames.length > 0 && file && (
+        <nav
+          aria-label={dictionary.nestedBreadcrumbLabel}
+          className="flex min-h-10 flex-wrap items-center gap-1.5 border-b bg-muted/40 px-4 py-1.5 text-xs sm:px-6"
+        >
+          <button
+            type="button"
+            className="inline-flex items-center gap-1 rounded-md border bg-background px-2 py-1 font-medium text-foreground transition-colors hover:bg-muted"
+            onClick={() => navigateNestedDepth(nestedFrames.length - 1)}
+          >
+            <ArrowLeftIcon className="size-3.5" aria-hidden="true" />
+            {dictionary.nestedBack}
+          </button>
+          <button
+            type="button"
+            className="max-w-48 truncate rounded px-1.5 py-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+            onClick={() => navigateNestedDepth(0)}
+          >
+            {file.name}
+          </button>
+          {nestedFrames.map((frame, index) => {
+            const isLast = index === nestedFrames.length - 1;
+            return (
+              <span key={`${index}:${frame.label}`} className="inline-flex min-w-0 items-center gap-1">
+                <ChevronRightIcon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+                {isLast ? (
+                  <span className="max-w-72 truncate font-medium text-foreground" aria-current="page">{frame.label}</span>
+                ) : (
+                  <button
+                    type="button"
+                    className="max-w-48 truncate rounded px-1.5 py-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+                    onClick={() => navigateNestedDepth(index + 1)}
+                  >
+                    {frame.label}
+                  </button>
+                )}
+              </span>
+            );
+          })}
+        </nav>
+      )}
       <div className="relative flex min-h-0 flex-1 flex-col">
         {usesFallbackHexViewer && visibleStatus === "active" && (
           <div className="flex-none p-3 sm:px-4">
             <Alert>
               <AlertTriangleIcon />
               <AlertTitle>{dictionary.fallbackTitle}</AlertTitle>
-              <AlertDescription>{dictionary.fallbackDescription}</AlertDescription>
+              <AlertDescription>
+                <span>{dictionary.fallbackDescription}</span>
+                <span className="mt-1 block">{dictionary.fallbackInvite}</span>
+                <span className="mt-2 block"><FeedbackTrigger /></span>
+              </AlertDescription>
             </Alert>
           </div>
         )}
@@ -345,21 +478,26 @@ export function ViewerHost({
         />
         {visibleStatus !== "active" && (
           <div className="absolute inset-0 grid place-items-center overflow-auto p-6">
-            {!file && emptyState ? emptyState : <Empty>
+            {!activeFile && emptyState ? emptyState : <Empty>
               <EmptyHeader>
                 <EmptyMedia variant="icon">
                   {visibleStatus === "loading" ? <LoaderCircleIcon className="animate-spin" /> : visibleStatus === "error" ? <AlertCircleIcon /> : <FileSearchIcon />}
                 </EmptyMedia>
-                {file ? (
+                {activeFile ? (
                   <EmptyTitle>{visibleStatus === "loading" ? dictionary.openingTitle : visibleStatus === "error" ? dictionary.failedTitle : dictionary.noViewerTitle}</EmptyTitle>
                 ) : (
                   <h1 className="font-heading text-sm font-medium tracking-tight">{dictionary.selectTitle}</h1>
                 )}
                 <EmptyDescription>
-                  {visibleMessage || (file ? interpolate(dictionary.noPlugin, { extension: file.name.split(".").pop()?.toLowerCase() || "unknown" }) : dictionary.selectDescription)}
+                  {visibleMessage || (activeFile ? interpolate(dictionary.noPlugin, { extension: activeFile.name.split(".").pop()?.toLowerCase() || "unknown" }) : dictionary.selectDescription)}
                 </EmptyDescription>
               </EmptyHeader>
-              {file && visibleStatus === "error" && <FeedbackTrigger />}
+              {activeFile && visibleStatus === "error" && (
+                <div className="flex flex-col items-center gap-3 px-6 text-center">
+                  <p className="max-w-prose text-sm text-muted-foreground">{dictionary.failureInvite}</p>
+                  <FeedbackTrigger />
+                </div>
+              )}
             </Empty>}
           </div>
         )}

@@ -49,6 +49,7 @@ export type {
   BinarySource,
   EmscriptenFS,
   ExtractContext,
+  ExtractedEntryFile,
   InspectPayload,
   InspectResult,
   JsonValue,
@@ -107,6 +108,12 @@ export type ViewerInteraction = {
   readonly action: "play" | "pause" | "previous_frame" | "next_frame" | "speed_change";
 };
 
+export interface OpenNestedFileRequest {
+  readonly file: File;
+  /** Optional display label or relative path inside the parent container. */
+  readonly label?: string;
+}
+
 export interface OpenViewerContext {
   readonly file: File;
   readonly relativePath?: string;
@@ -119,6 +126,8 @@ export interface OpenViewerContext {
   readonly reportPreview?: (result: ViewerPreviewResult) => void;
   /** Explicit user action only; never autoplay or file-derived values. */
   readonly reportInteraction?: (interaction: ViewerInteraction) => void;
+  /** Optional host callback to preview a file embedded inside this container using the host's viewer stack. */
+  readonly openNestedFile?: (request: OpenNestedFileRequest) => void;
 }
 
 export interface CaptureImageOptions {
@@ -346,6 +355,7 @@ async function probeCandidates<T extends ViewerRegistryEntry>(
   candidates: readonly T[],
   signal: AbortSignal,
   requireBytes: boolean,
+  onProbeError?: (registration: T) => void,
 ): Promise<ResolvedViewerRegistration<T>[]> {
   const resolved = await Promise.all(candidates.map(async (registration, registrationIndex) => {
     let supportLevel: ViewerSupportLevel = 1;
@@ -357,6 +367,7 @@ async function probeCandidates<T extends ViewerRegistryEntry>(
         supportLevel = isViewerSupportLevel(result) && (!tracked || tracked.read()) ? result : 0;
       } catch (error: unknown) {
         if (signal.aborted || isViewerAbortError(error)) throw abortError();
+        onProbeError?.(registration);
         supportLevel = 0;
       }
     }
@@ -385,21 +396,22 @@ export async function resolveViewerRegistrations<T extends ViewerRegistryEntry>(
     readonly signal: AbortSignal;
     readonly workspace?: WorkspaceReader;
     readonly magicFallback?: boolean;
+    readonly onProbeError?: (registration: T) => void;
   },
 ): Promise<ResolvedViewerRegistration<T>[]> {
-  const { signal, workspace } = options;
+  const { signal, workspace, onProbeError } = options;
   if (signal.aborted) throw abortError();
   const usable = (registration: T) => registration.manifest.workspaceAccess !== "required" || Boolean(workspace);
 
   const candidates = findViewerRegistrations(file.name, registrations).filter(usable);
-  const resolved = await probeCandidates(file, candidates, signal, false);
+  const resolved = await probeCandidates(file, candidates, signal, false, onProbeError);
   if (!options.magicFallback || resolved.some(({ registration }) => !isCatchAll(registration))) return resolved;
 
   const tried = new Set<T>(candidates);
   const others = registrations.filter((registration) => (
     registration.probe && !tried.has(registration) && !isCatchAll(registration) && usable(registration)
   ));
-  const magic = await probeCandidates(file, others, signal, true);
+  const magic = await probeCandidates(file, others, signal, true, onProbeError);
   return [...magic.map((candidate) => ({ ...candidate, matchedBy: "magic" as const })), ...resolved];
 }
 

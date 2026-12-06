@@ -8,12 +8,10 @@ const MAX_LINES = 1000;
 const MAX_FILE_BYTES = 2 * 1024 * 1024;
 const LINE_CHECKED = /\.(ts|tsx|mts|mjs|cjs|js|css|md|py|sh|c|cc|cpp|h|go)$/;
 const UNCHECKED_PATHS = /^(third_party|licenses|\.agents|public)\/|\/(examples|fixtures|validation)\//;
-// Large tracked files that predate this check. Do not add to this list; keep samples small.
-const LARGE_FILE_ALLOWLIST = new Set(["docs/ebooks/fixtures/huge-binary.fb2"]);
 // Plugins that predate the real-sample rule. Remove an entry once the plugin gains examples/.
 const PLUGINS_WITHOUT_SAMPLES = new Set([
   "cad-dwg", "cad-exchange", "code", "dji-osmo", "ffmpeg-video",
-  "gopro-max", "hex", "insta360", "mobi", "pixelmator-pxd",
+  "gopro-max", "hex", "insta360", "pixelmator-pxd",
 ]);
 // Registered plugins without a site page in src/content/manifests.ts.
 // The FFmpeg viewers are fallbacks behind an unpublished extension set.
@@ -25,10 +23,11 @@ const INLINE_WASM_URL = /new\s+URL\s*\([^)]*\.wasm["'`][^)]*import\.meta\.url/;
 const BUNDLER_IGNORE_COMMENT = /webpackIgnore|turbopackIgnore|@vite-ignore/;
 const RAW_DOM_PARSER = /\bnew\s+DOMParser\s*\(/;
 
-function stripComments(source) {
-  return source
-    .replace(/\/\*[\s\S]*?\*\//g, "")
-    .replace(/(^|[^:\\])\/\/[^\n]*/g, "$1");
+function stripCommentsAndStrings(source) {
+  return source.replace(
+    /\/\*[\s\S]*?\*\/|\/\/[^\n]*|"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'|`(?:\\[\s\S]|[^`\\$]|\$(?!\{))*`/g,
+    (match) => (match.startsWith("/") ? "" : '""'),
+  );
 }
 
 const errors = [];
@@ -42,7 +41,7 @@ const tracked = execFileSync("git", ["ls-files", "-z", "--cached", "--others", "
 for (const path of tracked) {
   if (path.startsWith("third_party/") || path.startsWith(".agents/")) continue;
   const { size } = statSync(path);
-  if (size > MAX_FILE_BYTES && !LARGE_FILE_ALLOWLIST.has(path)) {
+  if (size > MAX_FILE_BYTES) {
     fail(`${path} is ${(size / 1048576).toFixed(1)} MiB; tracked files must stay under 2 MiB (use a smaller sample or third_party/)`);
   }
   if (LINE_CHECKED.test(path) && !UNCHECKED_PATHS.test(path)) {
@@ -70,6 +69,7 @@ for (const [index, line] of read("ROADMAP.md").split("\n").entries()) {
 // Plugin wiring.
 try { loadGlobalPluginPolicy("."); } catch (error) { fail(error.message); }
 const rootDependencies = readJson("package.json").dependencies;
+const registryDependencies = readJson("viewer/registry/package.json").dependencies ?? {};
 const browserRegistrations = read("src/lib/viewer-registrations.ts");
 const registryDir = "viewer/registry/src";
 const registrySource = existsSync(registryDir)
@@ -102,6 +102,7 @@ for (const name of pluginDirectories) {
   else seenManifestIds.set(manifestId, name);
   if (pkg.exports?.["./manifest"] !== "./src/manifest.ts") fail(`${where}: package.json must export ./manifest from ./src/manifest.ts`);
   if (rootDependencies[pkg.name] !== "workspace:*") fail(`${where}: root package.json must depend on ${pkg.name}`);
+  if (registryDependencies[pkg.name] !== "workspace:*") fail(`${where}: viewer/registry/package.json must depend on ${pkg.name}`);
   if (!browserRegistrations.includes(`"${pkg.name}"`)) fail(`${where}: no browser loader in src/lib/viewer-registrations.ts`);
   if (!registrySource.includes(`"${pkg.name}/manifest"`)) fail(`${where}: not registered in @anyfile/viewer-registry (viewer/registry/src/)`);
   if (pkg.exports?.["./probe"] && !registrySource.includes(`"${pkg.name}/probe"`)) fail(`${where}: probe not registered in @anyfile/viewer-registry`);
@@ -143,7 +144,7 @@ for (const name of pluginDirectories) {
 
   const probePath = join(root, "src/probe.ts");
   if (existsSync(probePath)) {
-    const probeMatch = stripComments(read(probePath)).match(PROBE_BROWSER_GLOBALS);
+    const probeMatch = stripCommentsAndStrings(read(probePath)).match(PROBE_BROWSER_GLOBALS);
     if (probeMatch) {
       fail(`${probePath}: probes must not access browser-only global "${probeMatch[1]}"`);
     }
@@ -163,7 +164,7 @@ for (const name of pluginDirectories) {
     if (!isTest && INLINE_WASM_URL.test(source)) {
       fail(`${path}: do not inline .wasm via new URL(..., import.meta.url); load from /vendor/<pkg>/<version>/`);
     }
-    if (!isTest && RAW_DOM_PARSER.test(stripComments(source))) {
+    if (!isTest && RAW_DOM_PARSER.test(stripCommentsAndStrings(source))) {
       fail(`${path}: do not call new DOMParser() directly; use @anyfile/runtime-assets/xml`);
     }
   }
@@ -184,7 +185,7 @@ for (const entry of readdirSync("viewer", { withFileTypes: true })) {
     if (!isTest && INLINE_WASM_URL.test(source)) {
       fail(`${path}: do not inline .wasm via new URL(..., import.meta.url); load from /vendor/<pkg>/<version>/`);
     }
-    if (!isTest && RAW_DOM_PARSER.test(stripComments(source))) {
+    if (!isTest && RAW_DOM_PARSER.test(stripCommentsAndStrings(source))) {
       fail(`${path}: do not call new DOMParser() directly; use @anyfile/runtime-assets/xml`);
     }
   }

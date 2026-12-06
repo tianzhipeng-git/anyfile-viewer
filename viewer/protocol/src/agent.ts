@@ -177,6 +177,15 @@ export interface ExtractContext {
   readonly signal: AbortSignal;
 }
 
+export interface ExtractedEntryFile {
+  /** Base filename used for format routing (e.g. "report.pdf"). */
+  readonly name: string;
+  /** Complete raw bytes of the embedded file. */
+  readonly bytes: Uint8Array;
+  /** Optional MIME type hint. */
+  readonly mimeType?: string;
+}
+
 export interface StructuredExtractor {
   inspect(context: ExtractContext): Promise<InspectPayload>;
   read(context: ExtractContext, params: ReadParams): Promise<ReadResult>;
@@ -185,4 +194,12 @@ export interface StructuredExtractor {
     context: ExtractContext,
     params: { readonly target?: string; readonly maxDimension: number },
   ): Promise<RgbaImage>;
+  /**
+   * Optional: extracts one embedded file (e.g. an archive member or email attachment)
+   * bounded by `maxBytes` so the Agent host can recursively inspect, read, query, or render it.
+   */
+  openEntry?(
+    context: ExtractContext,
+    params: { readonly entry: string; readonly maxBytes: number },
+  ): Promise<ExtractedEntryFile>;
 }

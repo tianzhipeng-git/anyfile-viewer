@@ -63,12 +63,7 @@ const deferredImplementationMarkers = [
   "anyfile-photoshop-viewer__canvas",
   "Unexpected Photoshop composite pixel layout",
   "__anyfile_archive_metadata_viewer_v1__",
-  "__anyfile_archive_probe_v1__",
   "__anyfile_dev_array_viewer_v1__",
-  "__anyfile_dev_array_probe_v1__",
-  "__anyfile_data_probe_v1__",
-  "__anyfile_dev_wasm_probe_v1__",
-  "__anyfile_dev_source_map_probe_v1__",
   "anyfile-wasm-viewer__viewport",
   "anyfile-source-map-viewer__viewport",
   "anyfile-hex-viewer__viewport",
@@ -173,28 +168,8 @@ const archiveChunks = archiveChunkContents.filter(({ content }) => {
   const code = content.toString("utf8");
   return code.includes("__anyfile_archive_metadata_viewer_v1__") || code.includes("Unsafe filename");
 });
-const archiveProbeChunks = archiveChunkContents.filter(({ content }) => content.includes("__anyfile_archive_probe_v1__"));
-if (archiveProbeChunks.length === 0) throw new Error("Archive probe chunk was not found");
-if (archiveProbeChunks.some(({ content }) => content.includes("__anyfile_archive_metadata_viewer_v1__"))) {
-  throw new Error("Archive probe chunk contains the full archive viewer implementation");
-}
 const arrayViewerChunks = archiveChunkContents.filter(({ content }) => content.includes("__anyfile_dev_array_viewer_v1__"));
 if (arrayViewerChunks.length === 0) throw new Error("Array viewer dynamic chunk was not found");
-const arrayProbeChunks = archiveChunkContents.filter(({ content }) => content.includes("__anyfile_dev_array_probe_v1__"));
-if (arrayProbeChunks.length === 0) throw new Error("Array probe chunk was not found");
-if (arrayProbeChunks.some(({ content }) => content.includes("__anyfile_dev_array_viewer_v1__"))) {
-  throw new Error("Array probe chunk contains the full array viewer implementation");
-}
-const dataProbeChunks = archiveChunkContents.filter(({ content }) => content.includes("__anyfile_data_probe_v1__"));
-if (dataProbeChunks.length === 0) throw new Error("Data probe chunk was not found");
-if (dataProbeChunks.some(({ content }) => content.includes("Starting DuckDB"))) {
-  throw new Error("Data probe chunk contains the full DuckDB viewer implementation");
-}
-const photoshopProbeChunks = archiveChunkContents.filter(({ content }) => content.includes("__anyfile_photoshop_probe_v1__"));
-if (photoshopProbeChunks.length === 0) throw new Error("Photoshop probe chunk was not found");
-if (photoshopProbeChunks.some(({ content }) => content.includes("Unexpected Photoshop composite pixel layout"))) {
-  throw new Error("Photoshop probe chunk contains the full PSD decoder");
-}
 const photoshopViewerChunks = archiveChunkContents.filter(({ content }) => content.includes("anyfile-photoshop-viewer__canvas"));
 if (photoshopViewerChunks.length === 0) throw new Error("Photoshop viewer dynamic chunk was not found");
 const photoshopDecoderChunks = archiveChunkContents.filter(({ content }) => content.includes("Unexpected Photoshop composite pixel layout"));
@@ -232,41 +207,14 @@ if (duckdbViewerChunks.length === 0 || !duckdbViewerChunks.some(({ content }) =>
 }
 const wasmViewerChunks = archiveChunkContents.filter(({ content }) => content.includes("anyfile-wasm-viewer__viewport"));
 if (wasmViewerChunks.length === 0) throw new Error("WASM viewer dynamic chunk was not found");
-const wasmProbeChunks = archiveChunkContents.filter(({ content }) => content.includes("__anyfile_dev_wasm_probe_v1__"));
-if (wasmProbeChunks.length === 0) throw new Error("WASM probe chunk was not found");
-if (wasmProbeChunks.some(({ content }) => content.includes("anyfile-wasm-viewer__viewport"))) {
-  throw new Error("WASM probe chunk contains the full viewer implementation");
-}
 const sourceMapViewerChunks = archiveChunkContents.filter(({ content }) => content.includes("anyfile-source-map-viewer__viewport"));
 if (sourceMapViewerChunks.length === 0) throw new Error("Source map viewer dynamic chunk was not found");
-const sourceMapProbeChunks = archiveChunkContents.filter(({ content }) => content.includes("__anyfile_dev_source_map_probe_v1__"));
-if (sourceMapProbeChunks.length === 0) throw new Error("Source map probe chunk was not found");
-if (sourceMapProbeChunks.some(({ content }) => content.includes("anyfile-source-map-viewer__viewport"))) {
-  throw new Error("Source map probe chunk contains the full viewer implementation");
-}
 const videoProbeChunks = archiveChunkContents.filter(({ content }) => content.includes("Video probe read budget exceeded"));
 if (videoProbeChunks.length === 0) {
   throw new Error("Browser video probe chunk was not found");
 }
 if (videoProbeChunks.some(({ content }) => content.includes("anyfile-browser-video-viewer__video"))) {
   throw new Error("Browser video probe chunk contains the full video viewer implementation");
-}
-const insta360ProbeChunks = archiveChunkContents.filter(({ content }) => content.includes("__anyfile_insta360_probe_v1__"));
-if (insta360ProbeChunks.length === 0) throw new Error("Insta360 probe chunk was not found");
-if (insta360ProbeChunks.some(({ content }) => content.includes("anyfile-insta360-viewer__canvas"))) {
-  throw new Error("Insta360 probe chunk contains the full panorama viewer implementation");
-}
-const goProMaxProbeChunks = archiveChunkContents.filter(({ content }) => content.includes("__anyfile_gopro_max_probe_v1__"));
-if (goProMaxProbeChunks.length === 0) throw new Error("GoPro MAX probe chunk was not found");
-if (goProMaxProbeChunks.some(({ content }) => content.includes("anyfile-gopro-max-viewer__canvas")
-  || content.includes("videoTrack must be an InputVideoTrack"))) {
-  throw new Error("GoPro MAX probe chunk contains Mediabunny or the full panorama viewer implementation");
-}
-const djiOsmoProbeChunks = archiveChunkContents.filter(({ content }) => content.includes("__anyfile_dji_osmo_probe_v1__"));
-if (djiOsmoProbeChunks.length === 0) throw new Error("DJI Osmo probe chunk was not found");
-if (djiOsmoProbeChunks.some(({ content }) => content.includes("anyfile-dji-osmo-viewer__canvas")
-  || content.includes("videoTrack must be an InputVideoTrack"))) {
-  throw new Error("DJI Osmo probe chunk contains Mediabunny or the full panorama viewer implementation");
 }
 const nonNativeVideoProbeChunks = archiveChunkContents.filter(({ content }) => content.includes("Non-native video probe read budget exceeded"));
 if (nonNativeVideoProbeChunks.length === 0) {

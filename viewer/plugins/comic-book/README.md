@@ -43,7 +43,7 @@ CBR/CB7 额外使用源码构建的 libarchive Worker/WASM；ZIP 和图片能力
 
 - [格式声明](src/manifest.ts)、[内容探测](src/probe.ts)、[打开入口](src/index.ts)。
 - 扩展名用于收集候选，实际选择按探测等级及同级注册顺序确定；MIME 仅作说明，详见[插件协议](../../../docs/viewer-plugin-protocol.md)。
-- 真实样例见 [examples/](examples/README.md)；CBR/CB7/CBT 与异常归档用例在 `docs/ebooks/fixtures/`。
+- 真实样例（CBZ/CBR/CB7/CBT）见 [examples/](examples/README.md)；异常归档与边界用例在测试中内存构造。
 
 在仓库根目录运行插件测试：
 

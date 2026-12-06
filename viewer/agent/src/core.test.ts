@@ -1,12 +1,14 @@
 // @vitest-environment node
-import { mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { createTestZip } from "@anyfile/viewer-test";
+import { AgentService } from "./agent-core";
 import { normalizeMaxBytes, trimInspectPayload, trimReadResult } from "./budget";
 import { parseFlags } from "./cli-main";
 import { DiskBinarySource } from "./disk-io";
-import { createDiskWorkspaceReader, isWithinAllowedRoots, resolveAllowedFile } from "./security";
+import { createDiskWorkspaceReader, isWithinAllowedRoots, listAllowedDirectory, resolveAllowedFile } from "./security";
 
 describe("@anyfile/agent core guards", () => {
   let rootDir = "";
@@ -39,6 +41,21 @@ describe("@anyfile/agent core guards", () => {
       listed.push(entry);
     }
     expect(listed).toEqual([]);
+  });
+
+  it("lists an allowed directory's immediate files while skipping symlink escapes and rejecting outside dirs", async () => {
+    const { entries } = await listAllowedDirectory(rootDir, [rootDir]);
+    const names = entries.map((entry) => entry.name);
+    expect(names).toContain("ok.txt");
+    // escape.txt is a symlink to a file outside the root; it must be filtered out.
+    expect(names).not.toContain("escape.txt");
+    expect(entries.find((entry) => entry.name === "ok.txt")).toMatchObject({ kind: "file", size: 11 });
+
+    await expect(listAllowedDirectory(outsideDir, [rootDir])).rejects.toMatchObject({ code: "access-denied" });
+    // Listing a file path (not a directory) is rejected.
+    await expect(listAllowedDirectory(join(rootDir, "ok.txt"), [rootDir])).rejects.toMatchObject({
+      code: "access-denied",
+    });
   });
 
   it("rejects post-close reads on DiskBinarySource instead of re-opening fd", async () => {
@@ -85,5 +102,28 @@ describe("@anyfile/agent core guards", () => {
 
     expect(() => parseFlags(["file.plist", "--out"])).toThrow(/Missing value for option: --out/);
     expect(resolve(rootDir)).toBeTruthy();
+  });
+
+  it("reports the embedded entry size when inspecting a nested file routed to a viewer without ./extract", async () => {
+    const oraPath = resolve(__dirname, "../../plugins/ora-krita/examples/smallimage.ora");
+    const oraBytes = new Uint8Array(await readFile(oraPath));
+    const zipBytes = createTestZip([
+      { name: "art/smallimage.ora", data: oraBytes },
+      { name: "padding.txt", data: new TextEncoder().encode("x".repeat(4096)) },
+    ]);
+    const zipPath = join(rootDir, "bundle.zip");
+    await writeFile(zipPath, zipBytes);
+
+    const service = new AgentService({ allowedRoots: [rootDir], persistent: false });
+    try {
+      const inspected = await service.inspectFile(zipPath, { entries: ["art/smallimage.ora"] });
+      expect(inspected.pluginId).toBe("ora-krita");
+      expect(inspected.capabilities).toEqual([]);
+      expect(inspected.metadata.sizeBytes).toBe(oraBytes.byteLength);
+      expect(inspected.metadata.sizeBytes).not.toBe(zipBytes.byteLength);
+      expect("targetSizeBytes" in inspected).toBe(false);
+    } finally {
+      await service.dispose();
+    }
   });
 });

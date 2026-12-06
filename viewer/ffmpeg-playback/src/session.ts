@@ -10,6 +10,7 @@ export class PlaybackSession {
   #gain: GainNode | null = null;
   #drawing: CanvasRenderingContext2D | null = null;
   #position = 0;
+  #seekFloor = 0;
   #duration: number;
   #clockMedia = 0;
   #clockWall = 0;
@@ -40,7 +41,11 @@ export class PlaybackSession {
     }
     this.#primed = await this.#prime(0, this.#generation);
     if (this.#disposed) throw new DOMException("Disposed", "AbortError");
-    const first = this.#primed.find(frame => frame.kind === "video"); if (first) this.#draw(first);
+    const first = this.#primed.find(frame => frame.kind === "video");
+    if (first) {
+      this.#draw(first);
+      if (first.timestamp > 0) this.#seekFloor = Math.ceil(first.timestamp * 1e6) / 1e6;
+    }
     this.#listen(this.elements.play, "click", () => {
       if (this.#wantedPlaying) this.pause();
       else void this.play().catch(error => this.#fail(error));
@@ -114,7 +119,7 @@ export class PlaybackSession {
       if (this.#disposed) return;
       if (generation !== this.#generation) continue;
       if (position >= this.#duration - 0.001) { this.#wantedPlaying = false; this.elements.play.textContent = this.copy.replay; this.elements.status.textContent = ""; return; }
-      await this.client.seek(Math.min(position, this.info.duration));
+      await this.client.seek(Math.min(Math.max(position, this.#seekFloor), this.info.duration));
       if (this.#disposed) return;
       if (generation !== this.#generation) continue;
       const frames = await this.#prime(position, generation);

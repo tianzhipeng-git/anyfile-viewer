@@ -106,6 +106,9 @@ importers:
       '@anyfile/gopro-max-viewer':
         specifier: workspace:*
         version: link:viewer/plugins/gopro-max
+      '@anyfile/gpu-texture-viewer':
+        specifier: workspace:*
+        version: link:viewer/plugins/gpu-texture
       '@anyfile/har-viewer':
         specifier: workspace:*
         version: link:viewer/plugins/har
@@ -130,6 +133,9 @@ importers:
       '@anyfile/legacy-office-viewer':
         specifier: workspace:*
         version: link:viewer/plugins/legacy-office
+      '@anyfile/medical-volume-viewer':
+        specifier: workspace:*
+        version: link:viewer/plugins/medical-volume
       '@anyfile/mesh-3d-viewer':
         specifier: workspace:*
         version: link:viewer/plugins/mesh-3d
@@ -157,6 +163,9 @@ importers:
       '@anyfile/ofd-viewer':
         specifier: workspace:*
         version: link:viewer/plugins/ofd
+      '@anyfile/ora-krita-viewer':
+        specifier: workspace:*
+        version: link:viewer/plugins/ora-krita
       '@anyfile/pdf-viewer':
         specifier: workspace:*
         version: link:viewer/plugins/pdf
@@ -187,6 +196,9 @@ importers:
       '@anyfile/safe-svg-viewer':
         specifier: workspace:*
         version: link:viewer/plugins/svg
+      '@anyfile/scene-3d-viewer':
+        specifier: workspace:*
+        version: link:viewer/plugins/scene-3d
       '@anyfile/scientific-data-viewer':
         specifier: workspace:*
         version: link:viewer/plugins/scientific-data
@@ -848,6 +860,28 @@ importers:
         specifier: workspace:*
         version: link:../../testing
 
+  viewer/plugins/gpu-texture:
+    dependencies:
+      '@anyfile/runtime-assets':
+        specifier: workspace:*
+        version: link:../../runtime-assets
+      '@anyfile/viewer-protocol':
+        specifier: workspace:*
+        version: link:../../protocol
+      '@anyfile/viewer-rendering':
+        specifier: workspace:*
+        version: link:../../rendering
+      fflate:
+        specifier: 0.8.3
+        version: 0.8.3
+      fzstd:
+        specifier: 0.1.1
+        version: 0.1.1
+    devDependencies:
+      '@anyfile/viewer-test':
+        specifier: workspace:*
+        version: link:../../testing
+
   viewer/plugins/har:
     dependencies:
       '@anyfile/viewer-protocol':
@@ -970,6 +1004,19 @@ importers:
       '@anyfile/viewer-protocol':
         specifier: workspace:*
         version: link:../../protocol
+    devDependencies:
+      '@anyfile/viewer-test':
+        specifier: workspace:*
+        version: link:../../testing
+
+  viewer/plugins/medical-volume:
+    dependencies:
+      '@anyfile/viewer-protocol':
+        specifier: workspace:*
+        version: link:../../protocol
+      '@anyfile/viewer-rendering':
+        specifier: workspace:*
+        version: link:../../rendering
     devDependencies:
       '@anyfile/viewer-test':
         specifier: workspace:*
@@ -1125,6 +1172,31 @@ importers:
         version: link:../../testing
 
   viewer/plugins/ofd:
+    dependencies:
+      '@anyfile/archive-metadata-viewer':
+        specifier: workspace:*
+        version: link:../archive
+      '@anyfile/runtime-assets':
+        specifier: workspace:*
+        version: link:../../runtime-assets
+      '@anyfile/viewer-protocol':
+        specifier: workspace:*
+        version: link:../../protocol
+      '@anyfile/viewer-rendering':
+        specifier: workspace:*
+        version: link:../../rendering
+      '@zip.js/zip.js':
+        specifier: 2.8.60
+        version: 2.8.60
+    devDependencies:
+      '@anyfile/viewer-test':
+        specifier: workspace:*
+        version: link:../../testing
+      fflate:
+        specifier: 0.8.3
+        version: 0.8.3
+
+  viewer/plugins/ora-krita:
     dependencies:
       '@anyfile/archive-metadata-viewer':
         specifier: workspace:*
@@ -1307,6 +1379,28 @@ importers:
       '@anyfile/viewer-test':
         specifier: workspace:*
         version: link:../../testing
+
+  viewer/plugins/scene-3d:
+    dependencies:
+      '@anyfile/rendering-3d':
+        specifier: workspace:*
+        version: link:../../rendering-3d
+      '@anyfile/viewer-protocol':
+        specifier: workspace:*
+        version: link:../../protocol
+      fflate:
+        specifier: 0.8.3
+        version: 0.8.3
+      three:
+        specifier: 0.185.1
+        version: 0.185.1(patch_hash=b60505f94b3d37d9e549caeff4baf49188fa77f68e5a8ac1971df398eedf3aec)
+    devDependencies:
+      '@anyfile/viewer-test':
+        specifier: workspace:*
+        version: link:../../testing
+      '@types/three':
+        specifier: 0.185.4
+        version: 0.185.4
 
   viewer/plugins/scientific-data:
     dependencies:
@@ -1570,6 +1664,9 @@ importers:
       '@anyfile/gopro-max-viewer':
         specifier: workspace:*
         version: link:../plugins/gopro-max
+      '@anyfile/gpu-texture-viewer':
+        specifier: workspace:*
+        version: link:../plugins/gpu-texture
       '@anyfile/har-viewer':
         specifier: workspace:*
         version: link:../plugins/har
@@ -1591,6 +1688,9 @@ importers:
       '@anyfile/legacy-office-viewer':
         specifier: workspace:*
         version: link:../plugins/legacy-office
+      '@anyfile/medical-volume-viewer':
+        specifier: workspace:*
+        version: link:../plugins/medical-volume
       '@anyfile/mesh-3d-viewer':
         specifier: workspace:*
         version: link:../plugins/mesh-3d
@@ -1618,6 +1718,9 @@ importers:
       '@anyfile/ofd-viewer':
         specifier: workspace:*
         version: link:../plugins/ofd
+      '@anyfile/ora-krita-viewer':
+        specifier: workspace:*
+        version: link:../plugins/ora-krita
       '@anyfile/pdf-viewer':
         specifier: workspace:*
         version: link:../plugins/pdf
@@ -1648,6 +1751,9 @@ importers:
       '@anyfile/safe-svg-viewer':
         specifier: workspace:*
         version: link:../plugins/svg
+      '@anyfile/scene-3d-viewer':
+        specifier: workspace:*
+        version: link:../plugins/scene-3d
       '@anyfile/scientific-data-viewer':
         specifier: workspace:*
         version: link:../plugins/scientific-data

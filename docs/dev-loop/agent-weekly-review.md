@@ -82,7 +82,7 @@ pnpm audit:content  # 依赖第 1 节 pnpm build 产物，输出 docs/tasks/seo-
 - 只将涉及产品/架构决策、架构升级方案选择以及真正的阻塞点留待与用户协商。
 
 在提出待确认问题前, 使用如下命令通知用户: 
-`lark-cli im +messages-send --user-id ou_a943cca571fcd87db12f30a8289a3e6b --text "你好" --as bot --json`
+`lark-cli im +messages-send --user-id ou_a943cca571fcd87db12f30a8289a3e6b --text "<简明说明需要确认的事项>" --as bot --json`
 
 ## 10. 合并与上线
 

@@ -7,15 +7,6 @@
     "node": "24.x"
   },
   "packageManager": "pnpm@10.32.1",
-  "pnpm": {
-    "ignoredBuiltDependencies": [
-      "unrs-resolver"
-    ],
-    "patchedDependencies": {
-      "openskp@1.3.0": "patches/openskp@1.3.0.patch",
-      "three@0.185.1": "patches/three@0.185.1.patch"
-    }
-  },
   "scripts": {
     "audit:content": "node scripts/seo/audit.mjs",
     "test:seo-audit": "node --test scripts/seo/similarity.test.mjs",
@@ -27,7 +18,7 @@
     "prepare:ogv": "node scripts/prepare-ogv-assets.mjs",
     "prepare:licenses": "node scripts/prepare-license-assets.mjs",
     "prepare:vendor-manifest": "node scripts/vendor-manifest.mjs generate",
-    "prepare:assets": "pnpm prepare:pdfjs && pnpm prepare:heif && pnpm prepare:jxl && pnpm prepare:stet && pnpm prepare:ogv && pnpm prepare:laz && pnpm prepare:occt && pnpm prepare:dwg && pnpm prepare:djvu && pnpm prepare:ebooks && pnpm prepare:licenses && pnpm prepare:ffmpeg && pnpm prepare:mpp && pnpm prepare:visio && pnpm prepare:ifc && pnpm prepare:readstat && pnpm prepare:h5wasm && pnpm prepare:duckdb && pnpm prepare:sqljs && pnpm prepare:vendor-manifest",
+    "prepare:assets": "node scripts/prepare-assets.mjs",
     "dev": "pnpm prepare:assets && next dev",
     "build": "pnpm generate:agent && pnpm prepare:assets && next build --webpack && pnpm check:bundle",
     "check:bundle": "node scripts/check-view-bundle.mjs && node scripts/check-plugin-bundles.mjs && node scripts/check-plugin-assets.mjs && node scripts/check-ffmpeg-bundles.mjs",
@@ -43,10 +34,7 @@
     "test": "pnpm generate:agent && vitest run",
     "prepare:laz": "node scripts/prepare-laz-assets.mjs",
     "prepare:occt": "node scripts/prepare-occt-assets.mjs",
-    "test:ebooks:browser": "node scripts/verify-ebook-browser.mjs",
-    "fixtures:ebooks": "python3 scripts/generate-ebook-fixtures.py",
     "prepare:ebooks": "node scripts/prepare-ebook-assets.mjs",
-    "test:ebooks:phase45": "node scripts/verify-ebook-phase45-browser.mjs",
     "prepare:ffmpeg": "node scripts/prepare-ffmpeg-assets.mjs",
     "prepare:dwg": "node scripts/prepare-dwg-assets.mjs",
     "prepare:djvu": "node scripts/prepare-djvu-assets.mjs",
@@ -78,21 +66,25 @@
     "@anyfile/font-viewer": "workspace:*",
     "@anyfile/general-raster-viewer": "workspace:*",
     "@anyfile/gopro-max-viewer": "workspace:*",
+    "@anyfile/gpu-texture-viewer": "workspace:*",
     "@anyfile/har-viewer": "workspace:*",
     "@anyfile/hex-viewer": "workspace:*",
     "@anyfile/insta360-viewer": "workspace:*",
     "@anyfile/iwork-viewer": "workspace:*",
     "@anyfile/legacy-office-viewer": "workspace:*",
+    "@anyfile/medical-volume-viewer": "workspace:*",
     "@anyfile/ml-weights-viewer": "workspace:*",
     "@anyfile/modern-raster-viewer": "workspace:*",
     "@anyfile/non-native-video-viewer": "workspace:*",
     "@anyfile/non-native-audio-viewer": "workspace:*",
+    "@anyfile/ora-krita-viewer": "workspace:*",
     "@anyfile/pdf-viewer": "workspace:*",
     "@anyfile/photoshop-viewer": "workspace:*",
     "@anyfile/pixelmator-pxd-viewer": "workspace:*",
     "@anyfile/postscript-viewer": "workspace:*",
     "@anyfile/powerpoint-viewer": "workspace:*",
     "@anyfile/safe-svg-viewer": "workspace:*",
+    "@anyfile/scene-3d-viewer": "workspace:*",
     "@anyfile/sqlite-viewer": "workspace:*",
     "@anyfile/stat-data-viewer": "workspace:*",
     "@anyfile/viewer-protocol": "workspace:*",

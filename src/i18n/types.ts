@@ -5,7 +5,7 @@ export type AppDictionary = {
     message: string; messagePlaceholder: string; featurePlaceholder: string;
     format: string; email: string; emailHelp: string; privacy: string;
     submit: string; sending: string; success: string; receipt: string; another: string;
-    invalid: string; rateLimited: string; failed: string; unavailable: string;
+    invalid: string; rateLimited: string; failed: string; unavailable: string; sorry: string;
   };
   metadata: { siteTitle: string; siteDescription: string; viewerTitle: string; viewerDescription: string };
   common: {
@@ -40,8 +40,10 @@ export type AppDictionary = {
     detecting: string; detectionFailed: string; loadingViewer: string; loadingNamedViewer: string;
     workspaceRequired: string; openFailedFallback: string; offlineUncached: string; viewerLabel: string; supportLevelLabel: string;
     supportLevelDescriptions: readonly [string, string, string, string, string, string]; fallbackTitle: string;
-    fallbackDescription: string; openingTitle: string; failedTitle: string; noViewerTitle: string;
+    fallbackDescription: string; failureInvite: string; fallbackInvite: string;
+    openingTitle: string; failedTitle: string; noViewerTitle: string;
     selectTitle: string; noPlugin: string; selectDescription: string;
+    nestedBack: string; nestedBreadcrumbLabel: string;
   };
   pwa: {
     installApp: string;

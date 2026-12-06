@@ -8,7 +8,7 @@ import { assertExtractorCompliance, createBufferBinarySource } from "@anyfile/vi
 import extractor from "./extract";
 
 const EXAMPLE = resolve(process.cwd(), "examples/little-square.cbz");
-const FIXTURES = resolve(process.cwd(), "../../../docs/ebooks/fixtures/phase45");
+const FIXTURES = resolve(process.cwd(), "examples");
 
 function contextFor(path: string, name = path.split("/").pop()!): ExtractContext {
   const bytes = new Uint8Array(readFileSync(path));

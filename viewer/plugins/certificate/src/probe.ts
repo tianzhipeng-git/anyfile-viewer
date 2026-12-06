@@ -13,16 +13,16 @@ function latin1(bytes: Uint8Array): string {
 }
 
 export async function inspectCertificate({ file, signal }: ProbeViewerContext): Promise<ViewerSupportLevel> {
-  if (signal.aborted) throw new DOMException("__anyfile_certificate_probe_v1__: aborted", "AbortError");
+  if (signal.aborted) throw new DOMException("Aborted", "AbortError");
   if (file.size < 64 || file.size > MAX_FILE_BYTES) return 0;
   let head: Uint8Array;
   try {
     head = new Uint8Array(await file.slice(0, Math.min(file.size, PROBE_BYTES)).arrayBuffer());
   } catch {
-    if (signal.aborted) throw new DOMException("__anyfile_certificate_probe_v1__: aborted", "AbortError");
+    if (signal.aborted) throw new DOMException("Aborted", "AbortError");
     return 0;
   }
-  if (signal.aborted) throw new DOMException("__anyfile_certificate_probe_v1__: aborted", "AbortError");
+  if (signal.aborted) throw new DOMException("Aborted", "AbortError");
 
   const text = latin1(head);
   if (text.includes("-----BEGIN ")) {

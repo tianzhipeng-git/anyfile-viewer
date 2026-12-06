@@ -63,6 +63,38 @@ export class DiskBinarySource implements BinarySource {
   }
 }
 
+/** Read-only in-memory `BinarySource` for extracted nested entries (archives, email attachments). */
+export class MemoryBinarySource implements BinarySource {
+  readonly name: string;
+  readonly size: number;
+
+  constructor(
+    name: string,
+    private readonly bytes: Uint8Array,
+  ) {
+    this.name = name;
+    this.size = bytes.byteLength;
+  }
+
+  async read(offset: number, length: number, signal?: AbortSignal): Promise<Uint8Array> {
+    if (signal?.aborted) throw abortError();
+    const start = Math.max(0, Math.min(offset, this.size));
+    const end = Math.max(start, Math.min(start + length, this.size));
+    return this.bytes.subarray(start, end);
+  }
+
+  readSync(offset: number, target: Uint8Array): number {
+    if (offset < 0 || offset >= this.size || target.byteLength === 0) return 0;
+    const count = Math.min(target.byteLength, this.size - offset);
+    target.set(this.bytes.subarray(offset, offset + count));
+    return count;
+  }
+
+  close(): void {
+    // Nothing to release for in-memory buffers.
+  }
+}
+
 /** Lazy read-only `File` over a disk path: a real Blob, so `slice()` reads only the bytes asked for. */
 export async function openDiskFile(filePath: string, name: string, lastModified = 0): Promise<File> {
   return new File([await openAsBlob(filePath)], name, { lastModified });

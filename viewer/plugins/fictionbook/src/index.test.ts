@@ -1,12 +1,54 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { createViewerTestContext } from "@anyfile/viewer-test";
+import { createTestPng, createTestZip, createViewerTestContext } from "@anyfile/viewer-test";
 import { parseFictionBook, FB2_LIMITS } from "./publication";
 import { fictionBookViewer } from "./index";
 import { probeFictionBook } from "./probe";
 const signal = () => new AbortController().signal;
-const bytes = (name: string) => new Uint8Array(readFileSync(resolve(process.cwd(), "../../../docs/ebooks/fixtures", name)));
+const EXAMPLE_FILES = new Set(["normal.fb2", "normal.fb2.zip", "cp1251.fb2"]);
+const normalFb2Text = readFileSync(resolve(process.cwd(), "examples/normal.fb2"), "utf8");
+const FB2_NS = "http://www.gribuser.ru/xml/fictionbook/2.0";
+
+function encodeUtf16(text: string, bigEndian: boolean): Uint8Array<ArrayBuffer> {
+  const out = new Uint8Array(new ArrayBuffer(2 + text.length * 2));
+  const view = new DataView(out.buffer);
+  out[0] = bigEndian ? 0xfe : 0xff;
+  out[1] = bigEndian ? 0xff : 0xfe;
+  for (let i = 0; i < text.length; i += 1) view.setUint16(2 + i * 2, text.charCodeAt(i), !bigEndian);
+  return out;
+}
+
+const bytes = (name: string): Uint8Array<ArrayBuffer> => {
+  if (EXAMPLE_FILES.has(name)) {
+    return new Uint8Array(readFileSync(resolve(process.cwd(), "examples", name)));
+  }
+  const enc = new TextEncoder();
+  switch (name) {
+    case "utf16.fb2":
+      return encodeUtf16(`<?xml version="1.0" encoding="UTF-16"?>${normalFb2Text}`, false);
+    case "utf16be.fb2":
+      return encodeUtf16(`<?xml version="1.0" encoding="UTF-16"?>${normalFb2Text}`, true);
+    case "single-fb2.zip":
+      return createTestZip([{ name: "nested/book.fb2", data: normalFb2Text }, { name: "readme.txt", data: "Original CC0 fixture" }]);
+    case "multiple-fb2.zip":
+      return createTestZip([{ name: "one.fb2", data: normalFb2Text }, { name: "two.fb2", data: normalFb2Text }]);
+    case "pages.cbz":
+      return createTestZip([{ name: "volume1/1.png", data: createTestPng(8, 8) }]);
+    case "malicious.fb2":
+      return enc.encode(normalFb2Text.replace("Local reading.", '<script>parent.__ebookAttack=1</script><image l:href="https://ebook.invalid/image"/><a l:href="javascript:alert(1)">Bad link</a><p onclick="alert(1)">Safe text</p>')) as Uint8Array<ArrayBuffer>;
+    case "entity.fb2":
+      return enc.encode('<!DOCTYPE FictionBook [<!ENTITY x SYSTEM "https://ebook.invalid/entity">]><FictionBook>&x;</FictionBook>') as Uint8Array<ArrayBuffer>;
+    case "deep.fb2":
+      return enc.encode(`<FictionBook xmlns="${FB2_NS}"><body>${"<section>".repeat(80)}<p>Deep</p>${"</section>".repeat(80)}</body></FictionBook>`) as Uint8Array<ArrayBuffer>;
+    case "invalid.fb2":
+      return enc.encode(`<FictionBook xmlns="${FB2_NS}"><body></FictionBook>`) as Uint8Array<ArrayBuffer>;
+    case "huge-binary.fb2":
+      return enc.encode(normalFb2Text.replace("</FictionBook>", `<binary id="huge" content-type="image/png">${"A".repeat(12 * 1024 * 1024)}</binary></FictionBook>`)) as Uint8Array<ArrayBuffer>;
+    default:
+      throw new Error(`Unknown fixture: ${name}`);
+  }
+};
 const file = (name: string) => new File([bytes(name)], name);
 const contexts: ReturnType<typeof createViewerTestContext>[] = [];
 beforeEach(() => {

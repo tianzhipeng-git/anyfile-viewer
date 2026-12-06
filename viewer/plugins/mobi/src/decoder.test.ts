@@ -12,7 +12,7 @@ it.each(["mobi7.mobi", "uncompressed.mobi", "huffman.mobi", "kf8.azw3", "joint.m
   const worker = { postMessage, onmessage: undefined as unknown as (event: { data: object }) => Promise<void> };
   vi.stubGlobal("self", worker);
   await import("./decoder.worker");
-  const file = new File([readFileSync(resolve("../../../docs/ebooks/fixtures/phase45", name))], name);
+  const file = new File([readFileSync(resolve("examples", name))], name);
   const runtime = pathToFileURL(resolve("../../../third_party/libmobi/0.12-anyfile.2/mobi.js")).href;
   await worker.onmessage({ data: { id: 1, type: "open", file, runtime } });
   const reply = postMessage.mock.calls[0][0];

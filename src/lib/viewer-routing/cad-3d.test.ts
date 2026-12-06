@@ -29,6 +29,21 @@ describe("CAD and 3D routing", () => {
       .toEqual([["mesh-3d", 3], ["hex-viewer", 1]]);
   });
 
+  it.each([
+    ["cube-scene.usda", [["scene-3d", 3], ["hex-viewer", 1]]],
+    ["prism-scene.usdz", [["scene-3d", 3], ["archive-metadata-viewer", 2], ["hex-viewer", 1]]],
+    ["color-cloud.splat", [["scene-3d", 3], ["hex-viewer", 1]]],
+    ["color-cloud.spz", [["scene-3d", 3], ["hex-viewer", 1]]],
+  ])("routes %s to scene-3d", async (name, expected) => {
+    const bytes = readFileSync(join(process.cwd(), "viewer/plugins/scene-3d/examples", name));
+    const result = await resolveViewerRegistrations(
+      new File([bytes], name.toUpperCase()),
+      viewerRegistrations,
+      { signal: new AbortController().signal },
+    );
+    expect(result.map(({ registration, supportLevel }) => [registration.manifest.id, supportLevel])).toEqual(expected);
+  });
+
   it("orders CAD and 3D candidates consistently", () => {
     expect(findViewerRegistrations("drawing.dxf", viewerRegistrations).map(({ manifest }) => manifest.id))
       .toEqual(["cad-2d", "hex-viewer"]);

@@ -155,4 +155,31 @@ describe("RenderAssetServer (127.0.0.1 isolated server)", () => {
     const tampered = await fetch(`${server!.origin}/vendor/remotepkg/2.0.0/tampered.js`);
     expect(tampered.status).toBe(502);
   });
+
+  it("serves in-memory fileBytes sessions with HTTP Range support", async () => {
+    const payload = new TextEncoder().encode("ABCDEFGHIJKLMNOP");
+    const grant = server!.registerSession({
+      fileBytes: payload,
+      fileName: "nested.bin",
+    });
+    try {
+      const full = await fetch(`${server!.origin}${grant.filePathUrl}`);
+      expect(full.status).toBe(200);
+      expect(await full.text()).toBe("ABCDEFGHIJKLMNOP");
+
+      const partial = await fetch(`${server!.origin}${grant.filePathUrl}`, {
+        headers: { Range: "bytes=2-5" },
+      });
+      expect(partial.status).toBe(206);
+      expect(partial.headers.get("content-range")).toBe("bytes 2-5/16");
+      expect(await partial.text()).toBe("CDEF");
+
+      const bad = await fetch(`${server!.origin}${grant.filePathUrl}`, {
+        headers: { Range: "bytes=50-60" },
+      });
+      expect(bad.status).toBe(416);
+    } finally {
+      grant.revoke();
+    }
+  });
 });

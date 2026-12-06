@@ -4,8 +4,11 @@ import { designSourceManifest } from "@anyfile/design-source-viewer/manifest";
 import { dicomManifest } from "@anyfile/dicom-viewer/manifest";
 import { fontManifest } from "@anyfile/font-viewer/manifest";
 import { generalRasterManifest } from "@anyfile/general-raster-viewer/manifest";
+import { gpuTextureManifest } from "@anyfile/gpu-texture-viewer/manifest";
 import { hdrImageManifest } from "@anyfile/hdr-image-viewer/manifest";
+import { medicalVolumeManifest } from "@anyfile/medical-volume-viewer/manifest";
 import { modernRasterManifest } from "@anyfile/modern-raster-viewer/manifest";
+import { oraKritaManifest } from "@anyfile/ora-krita-viewer/manifest";
 import { photoshopManifest } from "@anyfile/photoshop-viewer/manifest";
 import { pixelmatorPxdManifest } from "@anyfile/pixelmator-pxd-viewer/manifest";
 import { safeSvgManifest } from "@anyfile/safe-svg-viewer/manifest";
@@ -15,6 +18,10 @@ export const imageRegistryEntries: readonly ViewerRegistryEntry[] = [
   {
     manifest: dicomManifest,
     async probe(context) { return (await import("@anyfile/dicom-viewer/probe")).probeDicom(context); },
+  },
+  {
+    manifest: medicalVolumeManifest,
+    async probe(context) { return (await import("@anyfile/medical-volume-viewer/probe")).probeMedicalVolume(context); },
   },
   {
     manifest: fontManifest,
@@ -41,6 +48,10 @@ export const imageRegistryEntries: readonly ViewerRegistryEntry[] = [
     async probe(context) { return (await import("@anyfile/hdr-image-viewer/probe")).probeHdrImage(context); },
   },
   {
+    manifest: gpuTextureManifest,
+    async probe(context) { return (await import("@anyfile/gpu-texture-viewer/probe")).probeGpuTexture(context); },
+  },
+  {
     manifest: pixelmatorPxdManifest,
     async probe(context) { return (await import("@anyfile/pixelmator-pxd-viewer/probe")).probePixelmatorPxd(context); },
   },
@@ -51,6 +62,10 @@ export const imageRegistryEntries: readonly ViewerRegistryEntry[] = [
   {
     manifest: photoshopManifest,
     async probe(context) { return (await import("@anyfile/photoshop-viewer/probe")).probePhotoshop(context); },
+  },
+  {
+    manifest: oraKritaManifest,
+    async probe(context) { return (await import("@anyfile/ora-krita-viewer/probe")).probeOraKrita(context); },
   },
   {
     manifest: designSourceManifest,

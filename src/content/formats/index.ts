@@ -6,6 +6,7 @@ import { ifcFormat } from "./ifc";
 import { visioFormats } from "./visio";
 import { mppFormat } from "./mpp";
 import { dicomFormat } from "./dicom";
+import { niiFormat, nrrdFormat } from "./medical-volume";
 import { dwgFormat } from "./dwg";
 import { mobiFormats, comicArchiveFormats } from "./ebook-archives";
 import { fb2Format } from "./fb2";
@@ -59,6 +60,7 @@ import { gifFormat } from "./gif";
 import { gzFormat } from "./gz";
 import { harFormat } from "./har";
 import { exrFormat, hdrFormat } from "./hdr-image";
+import { ddsFormat, ktxFormat } from "./gpu-texture";
 import { figFormat, sketchFormat } from "./design-source";
 import { torrentFormat } from "./torrent";
 import { plistFormat } from "./plist";
@@ -80,6 +82,7 @@ import { jsonlFormat } from "./jsonl";
 import { jxlFormat } from "./jxl";
 import { keyFormat } from "./key";
 import { kmzFormat } from "./kmz";
+import { kraFormat } from "./kra";
 import { lz4Format } from "./lz4";
 import { lrvFormat } from "./lrv";
 import { m2tsFormat } from "./m2ts";
@@ -105,6 +108,7 @@ import { oggFormat } from "./ogg";
 import { ogvFormat } from "./ogv";
 import { omeTiffFormat } from "./ome-tiff";
 import { opusFormat } from "./opus";
+import { oraFormat } from "./ora";
 import { orfFormat } from "./orf";
 import { osvFormat } from "./osv";
 import { pagesFormat } from "./pages";
@@ -129,6 +133,7 @@ import { rtfFormat } from "./rtf";
 import { rwlFormat } from "./rwl";
 import { rw2Format } from "./rw2";
 import { slkFormat } from "./slk";
+import { scene3dFormats } from "./scene-3d";
 import { snupkgFormat } from "./snupkg";
 import { sqliteFormat } from "./sqlite";
 import { dtaFormat, porFormat, sas7bdatFormat, savFormat, xptFormat } from "./stat-data";
@@ -213,6 +218,8 @@ export const formatContents: readonly FormatContent[] = [
   harFormat,
   exrFormat,
   hdrFormat,
+  ddsFormat,
+  ktxFormat,
   h5Format,
   ncFormat,
   matFormat,
@@ -235,6 +242,7 @@ export const formatContents: readonly FormatContent[] = [
   jxlFormat,
   keyFormat,
   kmzFormat,
+  kraFormat,
   lz4Format,
   lrvFormat,
   m2tsFormat,
@@ -248,8 +256,10 @@ export const formatContents: readonly FormatContent[] = [
   mp4Format,
   mppFormat,
   nefFormat,
+  niiFormat,
   npyFormat,
   npzFormat,
+  nrrdFormat,
   numbersFormat,
   nupkgFormat,
   odfFormat,
@@ -261,6 +271,7 @@ export const formatContents: readonly FormatContent[] = [
   ogvFormat,
   omeTiffFormat,
   opusFormat,
+  oraFormat,
   orfFormat,
   osvFormat,
   pagesFormat,
@@ -302,6 +313,7 @@ export const formatContents: readonly FormatContent[] = [
   ttfFormat,
   txtFormat,
   usdzFormat,
+  ...scene3dFormats,
   vsixFormat,
   wasmFormat,
   ...nativeBinaryFormats,

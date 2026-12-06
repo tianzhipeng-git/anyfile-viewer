@@ -15,7 +15,7 @@ function skipUtf8Continuation(bytes: Uint8Array): Uint8Array {
 }
 
 export async function probeDevSourceMap({ file, signal }: ProbeViewerContext): Promise<ViewerSupportLevel> {
-  if (signal.aborted) throw new DOMException("__anyfile_dev_source_map_probe_v1__: aborted", "AbortError");
+  if (signal.aborted) throw new DOMException("Aborted", "AbortError");
   if (file.size < 2 || file.size > MAX_FILE_BYTES) return 0;
   const decoder = new TextDecoder("utf-8", { fatal: true });
   try {
@@ -44,7 +44,7 @@ export async function probeDevSourceMap({ file, signal }: ProbeViewerContext): P
     }
     return 0;
   } catch {
-    if (signal.aborted) throw new DOMException("__anyfile_dev_source_map_probe_v1__: aborted", "AbortError");
+    if (signal.aborted) throw new DOMException("Aborted", "AbortError");
     return 0;
   }
 }

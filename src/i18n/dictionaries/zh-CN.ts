@@ -11,6 +11,7 @@ const dictionary = {
     submit: "提交反馈", sending: "提交中…", success: "感谢反馈，我们已收到。", receipt: "反馈编号", another: "再提交一条",
     invalid: "请检查描述和邮箱是否填写正确。", rateLimited: "提交过于频繁，请等待一分钟后重试。",
     failed: "暂时无法提交，输入已保留在本页面中，请重试或联系我们的邮箱。", unavailable: "当前环境尚未连接反馈服务，请通过邮箱联系：",
+    sorry: "十分抱歉我们的服务出现了问题，没能帮到您。站长十分乐意直接和您沟通、为您提供帮助，完全不会觉得打扰。请联系",
   },
   metadata: {
     siteTitle: "免费在线文件查看器 — 无需上传", siteDescription: "免费的在线文件查看器：快速、私密地打开文档、图片、音视频、代码与数据文件，无需上传、注册账户或安装软件。",
@@ -86,9 +87,12 @@ const dictionary = {
       "可以完整查看主要内容，并提供理解该格式所需的专业导航或交互。",
     ],
     fallbackTitle: "暂不支持此文件类型的专用预览",
-    fallbackDescription: "当前以十六进制展示文件的原始内容。", openingTitle: "正在打开文件", failedTitle: "查看器打开失败",
+    fallbackDescription: "当前以十六进制展示文件的原始内容。",
+    failureInvite: "十分抱歉这个文件没能打开。站长十分乐意直接和您沟通、帮您解决问题，完全不会觉得打扰。欢迎把情况告诉我们。",
+    fallbackInvite: "如果您希望这个格式能得到真正的预览，我们非常乐意听到您的想法。完全不会觉得打扰，站长十分乐意直接和您交流。", openingTitle: "正在打开文件", failedTitle: "查看器打开失败",
     noViewerTitle: "没有匹配的查看器", selectTitle: "选择本地文件", noPlugin: "当前没有支持 {extension} 格式的插件。",
     selectDescription: "选择此设备上的文件或将文件拖到这里，即可预览。文件留在你的设备上，不会上传。",
+    nestedBack: "返回上级", nestedBreadcrumbLabel: "内嵌文件路径",
   },
   pwa: {
     installApp: "安装应用",

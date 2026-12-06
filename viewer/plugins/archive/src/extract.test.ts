@@ -80,4 +80,36 @@ describe("archive ./extract", () => {
       code: "encrypted-file",
     });
   });
+
+  it("extracts complete unencrypted members via openEntry and enforces size/encryption/format guards", async () => {
+    const opened = await extractor.openEntry!(context("archive.zip"), {
+      entry: "entry:资料/说明.txt",
+      maxBytes: 1024 * 1024,
+    });
+    expect(opened.name).toBe("说明.txt");
+    expect(new TextDecoder().decode(opened.bytes)).toBe("unicode ZIP payload\n");
+
+    const bare = await extractor.openEntry!(context("archive.tar"), {
+      entry: "payload/README.txt",
+      maxBytes: 1024 * 1024,
+    });
+    expect(bare.name).toBe("README.txt");
+    expect(bare.bytes.byteLength).toBeGreaterThan(0);
+
+    await expect(
+      extractor.openEntry!(context("archive.zip"), { entry: "资料/说明.txt", maxBytes: 4 }),
+    ).rejects.toMatchObject({ code: "resource-limit" });
+
+    await expect(
+      extractor.openEntry!(context("locked.zip", encryptedEntryZipFixture()), { entry: "../unsafe.txt", maxBytes: 1024 }),
+    ).rejects.toMatchObject({ code: "encrypted-file" });
+
+    await expect(
+      extractor.openEntry!(context("archive.rar"), { entry: "资料/说明.txt", maxBytes: 1024 }),
+    ).rejects.toMatchObject({ code: "unsupported-capability" });
+
+    await expect(
+      extractor.openEntry!(context("archive.zip"), { entry: "missing.pdf", maxBytes: 1024 }),
+    ).rejects.toMatchObject({ code: "target-not-found" });
+  });
 });

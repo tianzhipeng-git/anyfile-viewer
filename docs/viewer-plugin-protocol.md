@@ -130,6 +130,7 @@ interface OpenViewerContext {
   readonly reportProgress: (progress: ViewerOpenProgress) => void;
   readonly reportPreview?: (result: ViewerPreviewResult) => void;
   readonly reportInteraction?: (interaction: ViewerInteraction) => void;
+  readonly openNestedFile?: (request: { readonly file: File; readonly label?: string }) => void;
 }
 
 interface ViewerOpenProgress {
@@ -272,6 +273,7 @@ interface StructuredExtractor {
   read(context: ExtractContext, params: ReadParams): Promise<ReadResult>;
   query?(context: ExtractContext, params: QueryParams): Promise<ReadResult>;
   renderImage?(context: ExtractContext, params: { target?: string; maxDimension: number }): Promise<RgbaImage>;
+  openEntry?(context: ExtractContext, params: { entry: string; maxBytes: number }): Promise<ExtractedEntryFile>;
 }
 ```
 

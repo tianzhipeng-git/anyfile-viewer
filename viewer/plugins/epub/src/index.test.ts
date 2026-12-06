@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createViewerTestContext } from "@anyfile/viewer-test";
+import { createTestPng, createTestZip, createViewerTestContext, type ZipFixtureEntry } from "@anyfile/viewer-test";
 import { openBookZip } from "@anyfile/archive-metadata-viewer/zip-source";
 import { parsePublication, localReference, parseXml } from "./publication";
 import { prepareChapter } from "./safe-content";
@@ -9,11 +9,51 @@ import { epubViewer } from "./index";
 import { probeEpub } from "./probe";
 const contexts: ReturnType<typeof createViewerTestContext>[] = [];
 const signal = () => new AbortController().signal;
+const EXAMPLE_FILES = new Set(["epub2.epub", "epub3.epub", "drm.epub"]);
+const PNG = createTestPng(8, 8);
+
+function buildEpubEntries(options: { rtl?: boolean; malicious?: boolean } = {}): ZipFixtureEntry[] {
+  const ns = "http://www.w3.org/1999/xhtml";
+  const chapters: ZipFixtureEntry[] = [];
+  for (let i = 1; i <= 5; i += 1) {
+    let body = `<h1 id="start">Chapter ${i}</h1><p id="p12">Local reading fixture.</p><img src="images/page.png" alt="Page"/><a href="chapter2.xhtml#p12">Chapter two</a>`;
+    if (options.rtl) body += '<p dir="rtl">مرحبا بالعالم</p>';
+    if (options.malicious) {
+      body += `<script>parent.__ebookAttack=1;fetch('https://ebook.invalid/script')</script><img src="https://ebook.invalid/image" onerror="parent.__ebookAttack=2"/><iframe src="https://ebook.invalid/frame"/><form action="https://ebook.invalid/form"><button>Send</button></form><object data="https://ebook.invalid/object"/><a href="javascript:parent.__ebookAttack=3">Bad</a><svg xmlns="http://www.w3.org/2000/svg" onload="parent.__ebookAttack=4"><foreignObject><iframe src="https://ebook.invalid/nested"/></foreignObject></svg>`;
+    }
+    chapters.push({
+      name: `OPS/chapter${i}.xhtml`,
+      data: `<html xmlns="${ns}"><head><title>Chapter ${i}</title><link rel="stylesheet" href="style.css"/></head><body>${body}</body></html>`,
+    });
+  }
+  const items = [1, 2, 3, 4, 5].map((i) => `<item id="c${i}" href="chapter${i}.xhtml" media-type="application/xhtml+xml"/>`).join("");
+  const spine = [1, 2, 3, 4, 5].map((i) => `<itemref idref="c${i}"/>`).join("");
+  const opf = `<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="id">fixture</dc:identifier><dc:title>Local reading fixture</dc:title><dc:creator>Anyfile tests</dc:creator></metadata><manifest>${items}<item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/><item id="style" href="style.css" media-type="text/css"/><item id="image" href="images/page.png" media-type="image/png"/></manifest><spine page-progression-direction="${options.rtl ? "rtl" : "ltr"}">${spine}</spine></package>`;
+  const nav = `<html xmlns="${ns}" xmlns:epub="http://www.idpf.org/2007/ops"><body><nav epub:type="toc"><ol>${[1, 2, 3, 4, 5].map((i) => `<li><a href="chapter${i}.xhtml#start">Chapter ${i}</a></li>`).join("")}</ol></nav></body></html>`;
+  const css = "h1{color:#164e63}" + (options.malicious ? '@import "https://ebook.invalid/import";p{background-image:url(https://ebook.invalid/css)}' : "");
+  return [
+    { name: "mimetype", data: "application/epub+zip", store: true },
+    { name: "META-INF/container.xml", data: '<container xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OPS/book.opf" media-type="application/oebps-package+xml"/></rootfiles></container>' },
+    { name: "OPS/book.opf", data: opf },
+    ...chapters,
+    { name: "OPS/images/page.png", data: PNG },
+    { name: "OPS/style.css", data: css },
+    { name: "OPS/nav.xhtml", data: nav },
+  ];
+}
+
 function file(name: string) {
-  return new File(
-    [readFileSync(resolve(process.cwd(), "../../../docs/ebooks/fixtures", name))],
-    name,
-  );
+  if (EXAMPLE_FILES.has(name)) {
+    return new File([readFileSync(resolve(process.cwd(), "examples", name))], name);
+  }
+  const entries =
+    name === "rtl.epub" ? buildEpubEntries({ rtl: true })
+    : name === "malicious.epub" ? buildEpubEntries({ malicious: true })
+    : name === "missing-spine.epub" ? buildEpubEntries().filter((e) => e.name !== "OPS/chapter3.xhtml")
+    : name === "entity.epub" ? buildEpubEntries().map((e) => e.name === "META-INF/container.xml" ? { ...e, data: '<!DOCTYPE x [<!ENTITY leak SYSTEM "https://ebook.invalid/entity">]><container>&leak;</container>' } : e)
+    : name === "large-chapter.epub" ? buildEpubEntries().map((e) => e.name === "OPS/chapter1.xhtml" ? { ...e, data: "x".repeat(2 * 1024 * 1024 + 1) } : e)
+    : (() => { throw new Error(`Unknown fixture: ${name}`); })();
+  return new File([createTestZip(entries)], name);
 }
 afterEach(() => {
   for (const context of contexts.splice(0)) context.cleanup();

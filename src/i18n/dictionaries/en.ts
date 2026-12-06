@@ -11,6 +11,7 @@ const dictionary = {
     submit: "Send feedback", sending: "Sending…", success: "Thank you. Your feedback has been received.", receipt: "Reference", another: "Send another",
     invalid: "Please check your description and email.", rateLimited: "Too many attempts. Please wait a minute and try again.",
     failed: "Unable to send. Your text is saved in this page; try again or email us.", unavailable: "Feedback is not connected in this environment. Please email us:",
+    sorry: "We are very sorry our service did not work for you. The site owner would gladly talk with you directly and help — it is never a bother. Please email",
   },
   metadata: {
     siteTitle: "Free Online File Viewer — No Upload",
@@ -90,9 +91,12 @@ const dictionary = {
       "The main content is fully viewable, with domain-specific navigation or interaction needed to understand the format.",
     ],
     fallbackTitle: "No dedicated preview for this file type", fallbackDescription: "The raw file contents are shown in hexadecimal.",
+    failureInvite: "We are sorry this file did not open. The site owner would gladly talk with you directly and help you get it working — it is never a bother. Please tell us about it.",
+    fallbackInvite: "If you would like a real preview for this format, we would love to hear from you. It is never a bother — the site owner would gladly talk with you directly.",
     openingTitle: "Opening file", failedTitle: "Viewer failed to open", noViewerTitle: "No matching viewer",
     selectTitle: "Choose a local file", noPlugin: "No plugin currently supports the {extension} format.",
     selectDescription: "Choose files from this device or drag them here to preview. Files stay on your device and are never uploaded.",
+    nestedBack: "Back", nestedBreadcrumbLabel: "Embedded file path",
   },
   pwa: {
     installApp: "Install app",

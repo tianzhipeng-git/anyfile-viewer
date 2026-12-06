@@ -9,7 +9,9 @@ import {
   resolveViewerRegistrations,
   type AgentCapability,
   type AgentFileError,
+  type BinarySource,
   type ExtractContext,
+  type ExtractedEntryFile,
   type InspectPayload,
   type InspectResult,
   type QueryParams,
@@ -21,7 +23,7 @@ import {
 } from "@anyfile/viewer-protocol";
 import { createNodeVendorAssets } from "@anyfile/runtime-assets/node";
 import { normalizeMaxBytes, toAgentFileError, trimInspectPayload, trimReadResult } from "./budget";
-import { DiskBinarySource, openDiskFile } from "./disk-io";
+import { DiskBinarySource, MemoryBinarySource, openDiskFile } from "./disk-io";
 import { extractorLoaders } from "./generated/extractors";
 import { encodePng, normalizeMaxDimension, readPngDimensions } from "./png";
 import { createDiskWorkspaceReader } from "./security";
@@ -34,11 +36,13 @@ export interface WorkerInitData {
 
 export interface WorkerRequest {
   readonly id: number;
-  readonly op: "route" | "inspect" | "read" | "query" | "render" | "cancel";
+  readonly op: "route" | "inspect" | "read" | "query" | "render" | "extract-entry" | "cancel";
   readonly pluginId?: string;
   readonly filePath?: string;
   readonly size?: number;
   readonly mtimeMs?: number;
+  /** Optional chain of embedded entry ids (archive member paths or email attachment ids) to open recursively. */
+  readonly entryChain?: readonly string[];
   /** Directory sibling files may be read from; omitted when it lies outside the allowed roots. */
   readonly workspaceRoot?: string;
   readonly readParams?: ReadParams;
@@ -62,6 +66,7 @@ export interface RouteResult {
   readonly matchedBy: InspectResult["matchedBy"];
   readonly candidates: InspectResult["candidates"];
   readonly capabilities: readonly AgentCapability[];
+  readonly targetSizeBytes: number;
 }
 
 export interface WorkerResponse {
@@ -202,7 +207,69 @@ async function route(file: File, workspace: WorkspaceReader | undefined, signal:
     matchedBy: primary.matchedBy ?? "extension",
     candidates: resolved.map(({ registration, supportLevel }) => ({ pluginId: registration.manifest.id, supportLevel })),
     capabilities: await capabilitiesOf(pluginId),
+    targetSizeBytes: file.size,
   };
+}
+
+const MAX_NESTED_DEPTH = 4;
+const MAX_NESTED_ENTRY_BYTES = 64 * 1024 * 1024;
+
+interface ResolvedTarget {
+  readonly file: File;
+  readonly source: BinarySource & { close(): void };
+  readonly workspace?: WorkspaceReader;
+  readonly extracted?: ExtractedEntryFile;
+}
+
+async function resolveEntryChain(
+  initial: ResolvedTarget,
+  entryChain: readonly string[],
+  signal: AbortSignal,
+): Promise<ResolvedTarget> {
+  if (entryChain.length > MAX_NESTED_DEPTH) {
+    throw new AgentError(
+      "resource-limit",
+      `Nested entry depth (${entryChain.length}) exceeds the maximum supported depth (${MAX_NESTED_DEPTH}).`,
+    );
+  }
+  let current = initial;
+  try {
+    for (const entryId of entryChain) {
+      if (!entryId.trim()) {
+        throw new AgentError("invalid-argument", "Nested entry id must not be empty.");
+      }
+      const containerRoute = await route(current.file, current.workspace, signal);
+      const extractor = await loadExtractor(containerRoute.pluginId);
+      if (typeof extractor.openEntry !== "function") {
+        throw new AgentError(
+          "unsupported-capability",
+          `Plugin "${containerRoute.pluginId}" does not support reading embedded entries.`,
+          { pluginId: containerRoute.pluginId },
+        );
+      }
+      const extracted = await extractor.openEntry(
+        {
+          source: current.source,
+          file: current.file,
+          vendor,
+          ...(current.workspace ? { workspace: current.workspace, relativePath: current.file.name } : {}),
+          signal,
+        },
+        { entry: entryId, maxBytes: MAX_NESTED_ENTRY_BYTES },
+      );
+      current.source.close();
+      const copied = new Uint8Array(extracted.bytes);
+      current = {
+        file: new File([copied], extracted.name, { type: extracted.mimeType ?? "" }),
+        source: new MemoryBinarySource(extracted.name, copied),
+        extracted: { ...extracted, bytes: copied },
+      };
+    }
+    return current;
+  } catch (error) {
+    current.source.close();
+    throw error;
+  }
 }
 
 async function handleRequest(req: WorkerRequest): Promise<unknown> {
@@ -217,20 +284,47 @@ async function handleRequest(req: WorkerRequest): Promise<unknown> {
     const name = basename(req.filePath);
     const file = await openDiskFile(req.filePath, name, req.mtimeMs);
     const workspace = workspaceOf(req);
-    if (req.op === "route") return await route(file, workspace, controller.signal);
+    const entryChain = req.entryChain ?? [];
 
-    const extractor = await loadExtractor(pluginId);
-    const source = new DiskBinarySource(req.filePath, req.size, name);
+    if (entryChain.length === 0) {
+      if (req.op === "route") return await route(file, workspace, controller.signal);
+      if (req.op === "extract-entry") {
+        throw new AgentError("invalid-argument", "Missing entryChain for extract-entry operation.");
+      }
+
+      const extractor = await loadExtractor(pluginId);
+      const source = new DiskBinarySource(req.filePath, req.size, name);
+      try {
+        return await runExtractor(req, extractor, {
+          source,
+          file,
+          vendor,
+          ...(workspace ? { workspace, relativePath: name } : {}),
+          signal: controller.signal,
+        });
+      } finally {
+        source.close();
+      }
+    }
+
+    const resolved = await resolveEntryChain(
+      { file, source: new DiskBinarySource(req.filePath, req.size, name), workspace },
+      entryChain,
+      controller.signal,
+    );
     try {
+      if (req.op === "route") return await route(resolved.file, resolved.workspace, controller.signal);
+      if (req.op === "extract-entry") return resolved.extracted!;
+
+      const extractor = await loadExtractor(pluginId);
       return await runExtractor(req, extractor, {
-        source,
-        file,
+        source: resolved.source,
+        file: resolved.file,
         vendor,
-        ...(workspace ? { workspace, relativePath: name } : {}),
         signal: controller.signal,
       });
     } finally {
-      source.close();
+      resolved.source.close();
     }
   } finally {
     activeControllers.delete(req.id);

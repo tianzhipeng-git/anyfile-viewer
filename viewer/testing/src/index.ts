@@ -195,6 +195,12 @@ export {
   type IoStats,
   type IoTracker,
 } from "./io-compliance";
+export {
+  createTestPng,
+  createTestZip,
+  type ZipFixtureEntry,
+  type ZipFixtureOptions,
+} from "./zip-fixture";
 
 export type ViewerPreviewSuccessKind =
   | "static"

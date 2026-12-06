@@ -7,6 +7,7 @@ common=(-hide_banner -loglevel error -y -f lavfi -i "sine=frequency=997:sample_r
 
 "$ffmpeg_bin" "${common[@]}" -ac 2 -c:a libmp3lame -b:a 128k -id3v2_version 3 -write_id3v1 1 -metadata title="Fixed synthetic tone" mp3-cbr.mp3
 "$ffmpeg_bin" "${common[@]}" -ac 2 -c:a libmp3lame -q:a 2 -write_xing 1 mp3-vbr-xing.mp3
+"$ffmpeg_bin" -hide_banner -loglevel error -y -f lavfi -i "sine=frequency=997:sample_rate=24000:duration=3" -map_metadata -1 -ac 1 -c:a libmp3lame -b:a 64k -id3v2_version 4 mp3-mpeg2-l3.mp3
 "$ffmpeg_bin" -hide_banner -loglevel error -y -f lavfi -i "color=c=royalblue:size=32x32:duration=1" -frames:v 1 -update 1 cover.png
 "$ffmpeg_bin" -hide_banner -loglevel error -y -f lavfi -i "sine=frequency=997:sample_rate=48000:duration=3" -i cover.png -map 0:a -map 1:v -map_metadata -1 -ac 2 -c:a libmp3lame -b:a 128k -c:v png -id3v2_version 3 -metadata:s:v title="Cover" -metadata:s:v comment="Cover (front)" -disposition:v attached_pic mp3-id3-apic.mp3
 "$ffmpeg_bin" "${common[@]}" -ac 2 -c:a pcm_s16le wave-s16le.wav

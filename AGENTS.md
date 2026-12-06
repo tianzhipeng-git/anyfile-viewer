@@ -21,7 +21,7 @@
 | `viewer/agent/` | `@anyfile/agent`：AI Agent 本地宿主（CLI、MCP stdio、`worker_threads` 执行池、单一 Vite `renderer-host`）；构建产物 `dist/` 即 npm 包 `anyfile-cli`，发布流程见其 README |
 | `skills/anyfile/` | 对外 Agent Skill 唯一源文件；随构建复制进 `dist/`，用 `pnpm sync:skills` 同步到 `anyfile-skills` 仓库（`npx skills add` 与 Claude Code 插件市场的安装源，本仓库体积过大不适合作安装源） |
 | `viewer/*`（protocol、ui、rendering*、runtime-assets、testing…） | 共享包，不注册为插件 |
-| `src/lib/viewer-registrations.ts`、`src/lib/registrations/*.ts` | Web 宿主按领域绑定浏览器动态 `load()` |
+| `src/lib/viewer-registrations.ts` | Web 宿主按领域绑定浏览器动态 `load()` |
 | `src/content/` | 站点格式页、插件页、SEO 文案 |
 | `viewer/plugin-policies.json` | 全局 bundle / 运行时资产预算（按插件策略在各插件 `policy.json`） |
 | `scripts/` | 资产准备、`/vendor/` 清单、门禁检查；`tools/` 自建 WASM 配方；`third_party/` 审核后的二进制产物 |
@@ -54,7 +54,9 @@
 |---|---|
 | 新增格式或插件、补充样例与测试、判断完成标准 | `docs/plugin-development.md` |
 | Agent执行每日自动开发 | `docs/dev-loop/agent-daily-dev.md` |
+| Agent执行每周需求评估与 ROADMAP 扩展 | `docs/dev-loop/agent-weekly-demand.md` |
 | Agent执行或协助每周 dev → main review | `docs/dev-loop/agent-weekly-review.md` |
+| Agent执行月度复盘与优化建议 | `docs/dev-loop/agent-monthly-si.md` |
 | 发版、版本号递增、`anyfile-cli` npm 自动发布或 Skill 同步 | `docs/release.md` |
 | 领取每日任务或调研补充需求池 | `ROADMAP.md` |
 | 新增或修改查看器插件、Manifest、插件注册与选择、`open()` 上下文、工作区读取、生命周期、错误码、协议版本或协议合规测试 | `docs/viewer-plugin-protocol.md` |
@@ -65,6 +67,8 @@
 | 查询领域架构边界、支持矩阵与安全/依赖审计结论 | `docs/domains/{3d,audio,images,videos,ebooks,developer}.md` |
 | 修改站点格式/类别/插件页、i18n 或内容相似度审计 | `docs/seo/content-pages.md`、`docs/seo/i18n.md` |
 | 修改 PWA 安装、Web App Manifest、系统文件关联（File Handling API / `launchQueue`）或 Service Worker 离线缓存 | `docs/pwa-desktop-app.md` |
+| 修改产品埋点、GA4 事件定义或隐私采集边界 | `docs/product-measurement.md` |
+| 修改公开 URL 文件加载（`#file=`）或 `/embed` 跨源嵌入 | `docs/public-file-embedding.md` |
 
 # 注意
 尽量不要使用内置无头浏览器进行真实测试验收, 可能它无法支持文件选择器和WebGL的能力.

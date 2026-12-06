@@ -6,7 +6,9 @@ import { dirname, join, resolve } from "node:path";
 import { PassThrough } from "node:stream";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
+import { crc32 } from "node:zlib";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { AgentService } from "./agent-core";
 import { runCli as runCliInProcess } from "./cli-main";
 import { runMcpServer } from "./mcp";
 import { readPngDimensions } from "./png";
@@ -242,7 +244,58 @@ describe("@anyfile/agent CLI & MCP end-to-end", { timeout: 60_000 }, () => {
 
       const tools = await rpc("tools/list", {});
       const toolNames = ((tools.result as { tools: { name: string }[] }).tools).map((t) => t.name);
-      expect(toolNames).toEqual(["inspect_file", "read_file", "query_file", "render_file"]);
+      expect(toolNames).toEqual(["list_directory", "inspect_file", "read_file", "query_file", "render_file"]);
+
+      // list_directory enumerates an allowed root's entries; file entries carry a full path.
+      const listed = await rpc("tools/call", {
+        name: "list_directory",
+        arguments: { path: allowedDir },
+      });
+      const listedResult = listed.result as { isError?: boolean; content: { text: string }[] };
+      expect(listedResult.isError).toBeUndefined();
+      const listedPayload = JSON.parse(listedResult.content[0].text) as {
+        path: string;
+        entries: { name: string; path: string; kind: string; size?: number }[];
+      };
+      const sampleEntry = listedPayload.entries.find((entry) => entry.name === "sample.sqlite");
+      expect(sampleEntry).toMatchObject({ kind: "file" });
+      expect(typeof sampleEntry!.size).toBe("number");
+
+      // list_directory outside every allowed root is denied.
+      const listDenied = await rpc("tools/call", {
+        name: "list_directory",
+        arguments: { path: tempDir },
+      });
+      const listDeniedResult = listDenied.result as { isError?: boolean; content: { text: string }[] };
+      expect(listDeniedResult.isError).toBe(true);
+      expect(listDeniedResult.content[0].text).toContain("access-denied");
+
+      // Batch inspect via `paths`: returns a per-path result array.
+      const batch = await rpc("tools/call", {
+        name: "inspect_file",
+        arguments: { paths: [SQLITE_SAMPLE, PSD_SAMPLE, PLIST_SAMPLE] },
+      });
+      const batchResult = batch.result as { isError?: boolean; content: { text: string }[] };
+      expect(batchResult.isError).toBeUndefined();
+      const batchPayload = JSON.parse(batchResult.content[0].text) as Array<{
+        path: string;
+        result?: { pluginId: string };
+        error?: { code: string };
+      }>;
+      expect(batchPayload).toHaveLength(3);
+      expect(batchPayload[0].result?.pluginId).toBe("sqlite-database");
+      expect(batchPayload[1].result?.pluginId).toBe("photoshop-document");
+      // PLIST_SAMPLE is outside the allowed roots, so its per-item error is captured inline.
+      expect(batchPayload[2].error?.code).toBe("access-denied");
+
+      // `path` and `paths` together are rejected.
+      const conflicting = await rpc("tools/call", {
+        name: "inspect_file",
+        arguments: { path: SQLITE_SAMPLE, paths: [SQLITE_SAMPLE] },
+      });
+      const conflictingResult = conflicting.result as { isError?: boolean; content: { text: string }[] };
+      expect(conflictingResult.isError).toBe(true);
+      expect(conflictingResult.content[0].text).toContain("invalid-argument");
 
       const rendered = await rpc("tools/call", {
         name: "render_file",
@@ -379,4 +432,166 @@ describe("@anyfile/agent CLI & MCP end-to-end", { timeout: 60_000 }, () => {
     expect(process.listenerCount("SIGINT")).toBe(sigintBefore);
     expect(process.listenerCount("SIGTERM")).toBe(sigtermBefore);
   });
+
+  it("supports recursive --entry inspection, reading, SQL query, and MCP calls on nested archives without disk extraction", async () => {
+    const createStoredZip = (entries: ReadonlyArray<{ readonly name: string; readonly data: Uint8Array }>): Uint8Array => {
+      const localParts: Uint8Array[] = [];
+      const centralParts: Uint8Array[] = [];
+      let offset = 0;
+      for (const { name, data } of entries) {
+        const nameBytes = Buffer.from(name, "utf8");
+        const sum = crc32(data) >>> 0;
+        const local = Buffer.alloc(30 + nameBytes.length);
+        local.writeUInt32LE(0x04034b50, 0);
+        local.writeUInt16LE(20, 4);
+        local.writeUInt16LE(0x0800, 6);
+        local.writeUInt32LE(sum, 14);
+        local.writeUInt32LE(data.byteLength, 18);
+        local.writeUInt32LE(data.byteLength, 22);
+        local.writeUInt16LE(nameBytes.length, 26);
+        nameBytes.copy(local, 30);
+        localParts.push(local, data);
+
+        const central = Buffer.alloc(46 + nameBytes.length);
+        central.writeUInt32LE(0x02014b50, 0);
+        central.writeUInt16LE(20, 4);
+        central.writeUInt16LE(20, 6);
+        central.writeUInt16LE(0x0800, 8);
+        central.writeUInt32LE(sum, 16);
+        central.writeUInt32LE(data.byteLength, 20);
+        central.writeUInt32LE(data.byteLength, 24);
+        central.writeUInt16LE(nameBytes.length, 28);
+        central.writeUInt32LE(offset, 42);
+        nameBytes.copy(central, 46);
+        centralParts.push(central);
+        offset += local.byteLength + data.byteLength;
+      }
+      const centralSize = centralParts.reduce((sum, part) => sum + part.byteLength, 0);
+      const eocd = Buffer.alloc(22);
+      eocd.writeUInt32LE(0x06054b50, 0);
+      eocd.writeUInt16LE(entries.length, 8);
+      eocd.writeUInt16LE(entries.length, 10);
+      eocd.writeUInt32LE(centralSize, 12);
+      eocd.writeUInt32LE(offset, 16);
+      return Buffer.concat([...localParts, ...centralParts, eocd]);
+    };
+
+    const sqliteBytes = new Uint8Array(await readFile(SQLITE_SAMPLE));
+    const plistBytes = new Uint8Array(await readFile(PLIST_SAMPLE));
+    const innerZip = createStoredZip([{ name: "nested/app.plist", data: plistBytes }]);
+    const outerZip = createStoredZip([
+      { name: "db/sample.sqlite", data: sqliteBytes },
+      { name: "bundles/inner.zip", data: innerZip },
+    ]);
+    const outerZipPath = join(tempDir, "bundle.zip");
+    await writeFile(outerZipPath, outerZip);
+
+    // 1. CLI: inspect & SQL query a SQLite DB directly inside a ZIP.
+    const inspectDb = await runCli(["inspect", outerZipPath, "--entry", "db/sample.sqlite"]);
+    expect(inspectDb.exitCode).toBe(0);
+    expect(JSON.parse(inspectDb.stdout)).toMatchObject({
+      pluginId: "sqlite-database",
+      capabilities: expect.arrayContaining(["read", "query"]),
+    });
+
+    const queryDb = await runCli([
+      "query",
+      outerZipPath,
+      "--entry",
+      "entry:db/sample.sqlite",
+      "--sql",
+      "SELECT name FROM users WHERE role = 'admin' ORDER BY id",
+    ]);
+    expect(queryDb.exitCode).toBe(0);
+    expect(queryDb.stdout).toContain("Alice");
+
+    // 2. CLI: 2-level nested ZIP -> inner.zip -> nested/app.plist.
+    const readNestedPlist = await runCli([
+      "read",
+      outerZipPath,
+      "--entry",
+      "bundles/inner.zip",
+      "--entry",
+      "nested/app.plist",
+    ]);
+    expect(readNestedPlist.exitCode).toBe(0);
+    expect(readNestedPlist.stdout).toContain("com.example.demo");
+
+    // 3. AgentService error guards: depth limit & unsupported container.
+    const service = new AgentService({ allowedRoots: [tempDir], persistent: false });
+    try {
+      await expect(
+        service.inspectFile(outerZipPath, { entries: ["a", "b", "c", "d", "e"] }),
+      ).rejects.toMatchObject({ code: "resource-limit" });
+      await expect(
+        service.inspectFile(outerZipPath, { entries: ["db/sample.sqlite", "anything"] }),
+      ).rejects.toMatchObject({ code: "unsupported-capability" });
+    } finally {
+      await service.dispose();
+    }
+
+    // 4. MCP: inspect_file & read_file with `entries` array.
+    const input = new PassThrough();
+    const output = new PassThrough();
+    const responses: Record<string, unknown>[] = [];
+    let buffer = "";
+    output.setEncoding("utf8");
+    output.on("data", (chunk: string) => {
+      buffer += chunk;
+      let idx = buffer.indexOf("\n");
+      while (idx !== -1) {
+        const line = buffer.slice(0, idx).trim();
+        buffer = buffer.slice(idx + 1);
+        if (line) responses.push(JSON.parse(line));
+        idx = buffer.indexOf("\n");
+      }
+    });
+    input.write(`${JSON.stringify({
+      jsonrpc: "2.0",
+      id: 1,
+      method: "tools/call",
+      params: { name: "inspect_file", arguments: { path: outerZipPath, entry: "db/sample.sqlite" } },
+    })}\n`);
+    input.write(`${JSON.stringify({
+      jsonrpc: "2.0",
+      id: 2,
+      method: "tools/call",
+      params: {
+        name: "read_file",
+        arguments: { path: outerZipPath, entries: ["bundles/inner.zip", "nested/app.plist"] },
+      },
+    })}\n`);
+    input.end();
+
+    const mcpExit = await runMcpServer({ allowedRoots: [tempDir], input, output });
+    expect(mcpExit).toBe(0);
+    expect(responses).toHaveLength(2);
+    const mcpInspectText = ((responses[0].result as { content: { text: string }[] }).content[0]).text;
+    expect(JSON.parse(mcpInspectText).pluginId).toBe("sqlite-database");
+    const mcpReadText = ((responses[1].result as { content: { text: string }[] }).content[0]).text;
+    expect(mcpReadText).toContain("com.example.demo");
+  }, 30_000);
+
+  it("emits structured read output with --json and lists formats and doctor diagnostics", async () => {
+    const readJson = await runCli(["read", PLIST_SAMPLE, "--json"]);
+    expect(readJson.exitCode).toBe(0);
+    const readPayload = JSON.parse(readJson.stdout);
+    expect(readPayload.pluginId).toBe("apple-plist");
+    expect(readPayload.content).toContain("com.example.demo");
+    expect(readPayload.truncated).toBe(false);
+
+    const formats = await runCli(["formats", "--json"]);
+    expect(formats.exitCode).toBe(0);
+    const listings = JSON.parse(formats.stdout) as { id: string; extensions: string[] }[];
+    const plist = listings.find((entry) => entry.id === "apple-plist");
+    expect(plist?.extensions).toContain(".plist");
+
+    const doctor = await runCli(["doctor", "--json"]);
+    expect(doctor.exitCode).toBe(0);
+    const report = JSON.parse(doctor.stdout);
+    expect(typeof report.version).toBe("string");
+    expect(typeof report.node).toBe("string");
+    expect(typeof report.vendorCacheRoot).toBe("string");
+    expect(report.pluginCount).toBeGreaterThan(0);
+  }, 30_000);
 });

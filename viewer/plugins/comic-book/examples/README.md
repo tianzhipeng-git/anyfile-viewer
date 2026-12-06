@@ -8,4 +8,4 @@ Regenerate from the repository root:
 python3 viewer/plugins/comic-book/examples/make-little-square.py viewer/plugins/comic-book/examples/little-square.cbz
 ```
 
-Format edge cases (CBR/CB7/CBT, encryption, bombs, traversal) live in `docs/ebooks/fixtures/`.
+- `pages.cbt` / `pages.cb7` / `rar4.cbr` / `rar5.cbr` / `encrypted.cbr`: synthetic container fixtures (TAR, 7z, RAR 4/5, encrypted RAR 4) for multi-container and encryption tests. Other edge cases (bombs, traversal, ZIP64) are generated in memory during tests.

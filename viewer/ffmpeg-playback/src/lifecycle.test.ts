@@ -54,3 +54,32 @@ it("active decode failure closes audio while retaining a stable error, then disp
   expect(close).toHaveBeenCalled(); expect(stop).toHaveBeenCalled(); expect(client.dispose).toHaveBeenCalled();
   await opened.dispose(); expect(input.container.childElementCount).toBe(0);
 });
+it("clamps seeks to the first video keyframe timestamp when audio precedes video", async () => {
+  const videoInfo = { video: true, audio: true, videoCodec: "flv1", audioCodec: "mp3", sampleRate: 48000, channels: 2, duration: 4.023, width: 320, height: 240 };
+  const videoFrame = (timestamp: number) => ({ kind: "video", timestamp, duration: 0.04, data: new Uint8Array(320 * 240 * 3 / 2).buffer, width: 320, height: 240 });
+  const audioFrame = (timestamp: number) => ({ kind: "audio", timestamp, duration: 0.024, data: new Float32Array(1152 * 2).buffer, samples: 1152, channels: 2, sampleRate: 48000 });
+  vi.stubGlobal("VideoFrame", class { close = vi.fn(); });
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({ drawImage: vi.fn() } as unknown as CanvasRenderingContext2D);
+  vi.stubGlobal("AudioContext", class {
+    state = "running"; currentTime = 0; destination = {};
+    resume = vi.fn().mockResolvedValue(undefined); close = vi.fn().mockResolvedValue(undefined);
+    createGain() { return { gain: { value: 1 }, connect: vi.fn(), disconnect: vi.fn() }; }
+    createBuffer(channels: number, length: number) { return { length, numberOfChannels: channels, getChannelData: () => new Float32Array(length) }; }
+    createBufferSource() { return { connect: vi.fn(), start: vi.fn(), stop: vi.fn(), disconnect: vi.fn(), buffer: null, onended: null }; }
+  });
+  const seek = vi.fn(async (target: number) => { if (target < 0.023) throw new Error("seek before first video keyframe"); });
+  const next = vi.fn()
+    .mockResolvedValueOnce(audioFrame(0))
+    .mockResolvedValueOnce(videoFrame(0.023))
+    .mockResolvedValueOnce(videoFrame(0.023))
+    .mockResolvedValueOnce(audioFrame(0.024))
+    .mockResolvedValue({ kind: "eof" });
+  const client = { open: vi.fn().mockResolvedValue(videoInfo), seek, next, dispose: vi.fn() };
+  mocks.initialize.mockResolvedValue(client); const input = context();
+  const opened = await openFfmpeg(input, true, () => true);
+  input.container.querySelector("button")!.click();
+  await vi.waitFor(() => expect(seek).toHaveBeenCalledWith(0.023));
+  await vi.waitFor(() => expect(input.container.querySelector("button")?.textContent).toBe("Pause"));
+  expect(input.container.querySelector('[role="alert"]')).toBeNull();
+  await opened.dispose();
+});
