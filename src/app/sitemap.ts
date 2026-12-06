@@ -9,6 +9,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
   const paths = [
     "/",
     "/view",
+    "/formats",
     "/integrations",
     "/agent",
     ...SITE_INFO_SLUGS.map((slug) => `/${slug}`),
