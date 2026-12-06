@@ -12,7 +12,7 @@
 按 [MS-PST] 的三层结构自研，全部为纯 TypeScript，经 `Blob.slice` 随机读取：
 
 1. `src/header.ts`：文件头（`!BDN` 魔数、`SM`/`SO` 客户端魔数、版本 14/15/23/36、加密方式、NBT/BBT 根）。probe 只依赖此文件，读取前 564 字节。
-2. `src/ndb.ts`（NDB 层）：NBT/BBT B-tree 页查找（512 B 与 4K 页两种布局，页/块 LRU 缓存）、数据块读取（permute 解码、4K 格式 `cb≠cbInflated` 时用 `DecompressionStream("deflate")` 解压）、XBLOCK/XXBLOCK 展开、SLBLOCK/SIBLOCK 子节点树。
+2. `src/ndb.ts`（NDB 层）：NBT/BBT B-tree 页查找（512 B 与 4K 页两种布局，页/块 LRU 缓存）、数据块读取（permute 解码、4K 格式 `cb≠cbInflated` 时用 `DecompressionStream("deflate")` 解压，并按下标声明的 `cbInflated` 有界解压以拦截解压炸弹）、XBLOCK/XXBLOCK 展开、SLBLOCK/SIBLOCK 子节点树。
 3. `src/ltp.ts`（LTP 层）：Heap-on-Node（按页懒加载）、BTH、属性上下文 PC、表上下文 TC。TC 行按块按需读取，只解码请求的列；OST 内容表中指向表结构或与其他列共享的未缓存字符串单元视为缺失。
 4. `src/messaging.ts`（消息层）：消息存储、层级表（nid 类型 0x0D）、内容表（0x0E）分页、邮件 PC、收件人表（0x692）、附件表（0x671）与附件数据；打开时有界广度优先选择默认文件夹（优先有邮件的 Inbox）。
 5. `src/rtf.ts`：PidTagRtfCompressed 的 LZFu 解压，RTF 转纯文本或还原 `\fromhtml1` 封装的 HTML。

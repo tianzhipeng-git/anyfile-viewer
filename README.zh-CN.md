@@ -4,7 +4,7 @@
 
 [English](README.md) · 简体中文
 
-[打开查看器](https://www.anyfile.top/zh-CN/view) · [浏览文件格式](https://www.anyfile.top/zh-CN) · [AI Agent 接入（Skill / MCP）](https://www.anyfile.top/zh-CN/agent) · [报告问题](https://github.com/tianzhipeng-git/anyfile-viewer/issues)
+[打开查看器](https://www.anyfile.top/zh-CN/view) · [浏览文件格式](https://www.anyfile.top/zh-CN/formats) · [能力矩阵](docs/format-matrix.md) · [AI Agent 接入（Skill / MCP）](https://www.anyfile.top/zh-CN/agent) · [报告问题](https://github.com/tianzhipeng-git/anyfile-viewer/issues)
 
 Anyfile Viewer 是一个免费、开源的文件查看器，在你的设备上读取和预览本地文件。无需安装桌面软件，无需注册账号，也无需上传文件进行预览。
 
@@ -31,7 +31,7 @@ Anyfile Viewer 是一个免费、开源的文件查看器，在你的设备上�
 
 以上仅为示例，并非完整兼容列表。不同格式的预览深度不同：有些支持完整页面或交互式模型，有些提供内嵌预览、结构或元数据。音视频能否播放取决于容器中的编码及浏览器能力；大文件仍受设备内存和浏览器限制。
 
-各格式的具体能力与限制请查看[格式目录](https://www.anyfile.top/zh-CN)。
+各格式的具体能力与限制请查看[可检索格式目录](https://www.anyfile.top/zh-CN/formats)或仓库内的 [Web/Agent 能力矩阵](docs/format-matrix.md)。
 
 ## 开始使用
 

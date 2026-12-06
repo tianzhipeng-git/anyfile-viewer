@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { DownloadIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import type { AppDictionary } from "@/i18n/types";
@@ -105,11 +104,10 @@ export function PwaInstallButton({ dictionary }: { dictionary: AppDictionary["pw
           type="button"
           size="sm"
           variant="ghost"
-          className="text-background hover:bg-background/10 hover:text-background"
+          className="hidden h-8 rounded-full px-3 text-sm font-medium text-background/75 hover:bg-background/10 hover:text-background lg:inline-flex"
           aria-disabled={installing ? "true" : undefined}
           onClick={() => void handleInstall()}
         >
-          <DownloadIcon data-icon="inline-start" />
           {installing ? dictionary.installingApp : dictionary.installApp}
         </Button>
       )}

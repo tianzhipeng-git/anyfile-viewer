@@ -143,6 +143,7 @@ describe("archive metadata viewer", () => {
       for (const payload of zipPayloadRanges(bytes)) expect(overlaps(read, payload)).toBe(false);
     }
     expect(test.progress.at(-1)?.stage).toBe("ready");
+    expect(test.previews).toEqual([{ outcome: "success", kind: "structure" }]);
     await controller.dispose();
     await controller.dispose();
     expect(test.container.childElementCount).toBe(0);

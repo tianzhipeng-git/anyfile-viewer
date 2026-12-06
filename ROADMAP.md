@@ -12,26 +12,49 @@
 - 每周 review：`docs/dev-loop/agent-weekly-review.md`
 
 ## 需求
-- [ ] 低 | 修复 `pst` 4K 压缩数据块的无界 `new Response(stream).arrayBuffer()` 解压 | `viewer/plugins/pst/src/ndb.ts` 中 `inflate(bytes, expected)` 先全量 `new Response(stream).arrayBuffer()` 解压再校验 `out.length !== expected`，存在解压炸弹风险；改用 `@anyfile/viewer-protocol` 的 `readStreamBounded(stream, expected)` 并在超限时立即中止
+- [ ] 中 | 排查并提升 `mesh-3d`（`viewer/plugins/mesh-3d`）对大体积 `.skp` 模型的解析容量与版本兼容 | GA4 近 7 天 `skp` 失败率 100%（4/4，3 名独立用户），其中 3 次在 `100mb_1gb` 触发 `resource-limit`，1 次在 `10_100mb` 触发 `invalid-file`
+- [ ] 中 | 排查 `insta360`（`viewer/plugins/insta360`，`.insv` / `.lrv` / `.insp`）高比例探测降级为 `hex-viewer` 的原因并补齐机型/变体兼容 | GA4 近 7 天 `insv` 降级 10/30（33.3%，4 用户）、`lrv` 降级 5/11（45.5%）、`insp` 降级 3/4（75%，2 用户），`viewers_insta360` 入口降级 16 次 vs 成功 6 次
+- [x] 低 | 修复 `archive-metadata-viewer`（`viewer/plugins/archive`）缺少预览完成信号上报并优化大体积 `.aab`/ZIP 归档元数据解析耗时 | 已在 `viewer/plugins/archive/src/index.ts` 挂载视图后上报 `reportPreview({ outcome: "success", kind: "structure" })`，消除 `unmeasured`/`no-preview-signal`；`zip-adapter.ts` 单次遍历同时累计路径字节，去掉每条目重复 `TextEncoder` 编码开销。新增 `index.test.ts` 覆盖上报。提交 `agent/2026-12-06-archive-preview-signal`
+- [x] 低 | 修复 `pst` 4K 压缩数据块的无界 `new Response(stream).arrayBuffer()` 解压 | 已改用 `@anyfile/viewer-protocol` 的 `readStreamBounded(stream, expected)`，超过声明的 `cbInflated` 即取消并抛 `invalid-file`，杜绝解压炸弹；新增 `ndb.test.ts` 覆盖正常/超限/过短/中止。提交 `agent/2026-12-06-pst-bounded-inflate`
 - [ ] 中 | 优化容器类插件子项流式解压与前置校验 | `ml-weights`（Safetensors/GGUF 改为流式/分片解析张量头而非整块读入）、`iwork`（补充流式解压上限防炸弹）、`ofd`/`xps`（XML part 按需/流式解析）、`scientific-data`（MAT v4/v5 改为范围读头）、`mind-map`（`.mm` 前置大小校验）、`sqlite`（无 `filePath` 回退路径补充流式/分片校验）；不通过简单砍小正常大文件上限降低能力
+- [x] 中 | 重构站点顶部导航与首页布局：顶部合并为 Formats 与能力入口、精简首页首屏并新增 AI Agent 区块 | 已收敛顶部 4 组格式分类下拉为 Formats（含 `/formats` 入口与分组）+ AI Agent + Integrations，保留 Install App / Feedback / 语言 / 打开文件；精简首页首屏并新增 AI Agent 接入区块引流至 `/agent`。提交 `agent/2026-12-06-nav-home-formats`
+- [x] 低 | 在网站新增可检索的支持格式清单页（`src/app/[locale]/formats/page.tsx`）与仓库能力矩阵 | 已新增 `src/lib/format-matrix.ts`、`src/app/[locale]/formats/page.tsx`、`src/components/formats-directory.tsx` 及自动生成脚本 `scripts/generate-format-matrix.mjs` → `docs/format-matrix.md`，支持按扩展名/别名/类别/Web 与 Agent 能力检索。提交 `agent/2026-12-06-nav-home-formats`
+- [ ] 低 | 为 `pdfjs-pdf`（`viewer/plugins/pdf`）启用文本层以支持 PDF 文本选择与复制 | `viewer/plugins/pdf/README.md` 记录当前未启用文本层，PDF 为最高频查看场景
+- [ ] 低 | 为 `ace-code-text`（`viewer/plugins/code`）支持常见非 UTF-8 文本编码切换（GBK / Shift-JIS / Latin-1） | `viewer/plugins/code/README.md` 记录仅 UTF-8 解码导致 GBK 等本地文本文件乱码
+- [ ] 低 | 为 CLI `anyfile inspect` 补齐多文件批量探测并在 `inspect` 明确 Chromium 渲染能力（`viewer/agent/src/cli-main.ts`、`viewer/agent/src/worker.ts`） | MCP `inspect_file` 已支持多路径但 CLI 仅收单路径，且 `capabilitiesOf()` 仅对 `node-pixel` 返回 `"render"`，未告知 Agent Chromium 渲染能力与可用渲染目标
+- [ ] 低 | 为 MCP `list_directory` 增加分页、条数上限与名称过滤（`viewer/agent/src/security.ts`、`viewer/agent/src/mcp.ts`） | 当前无截断地全量返回目录条目，大目录易撑爆 Agent 上下文
 - [ ] 中 | 让 Agent 宿主的 DuckDB 侧也支持 Parquet / JSON | Web 侧联网从 R2/同源 `custom_extension_repository` 动态 `LOAD parquet`，但 Agent 必须离线且 `public/vendor/duckdb/1.32.0/extensions/` 不存在导致 `read_parquet` 报 `runtime-unavailable`；在 `prepare-duckdb-assets.mjs` 下载 `v1.4.3 wasm_eh` 的 `parquet.duckdb_extension.wasm`（约 2.9 MiB，写 `vendor/manifest.json` 校验）及可选 `json.duckdb_extension.wasm`（约 0.78 MiB），并在 `viewer/plugins/duckdb/policy.json` 纳入 extensions pattern
-- [ ] 中 | 补齐 Excel、Word、PowerPoint、Legacy Office 等插件按 `target` 渲染支持 | 当前 Excel 等插件 `render --target` 仅返回 `targetIgnored: true`，需让按 sheet/页/幻灯片渲染生效并在 `inspect` 明确可渲染目标
-- [ ] 中 | 新增邮件查看器（`.eml` / `.msg`） | 解析 RFC 5322 MIME 与 Outlook CFBF `.msg`，展示安全清理正文与附件清单；无 Outlook 打开 `.msg` 搜索痛点极强，邮件高度隐私敏感不愿上传
-- [ ] 中 | 新增 Microsoft Access 数据库查看器（`.mdb` / `.accdb`） | `open mdb/accdb online` 与 macOS 查看 Access 搜索痛点极强（Mac/Linux 无原生软件，数据库高度机密）；支持表结构与分页数据查看
-- [ ] 中 | `archive-metadata-viewer` 补齐 `.7z` 归档目录查看 | macOS 与浏览器原生打不开 `.7z`，搜索需求高；同时完善 Agent 对 `.7z` 归档列表的读取能力
-- [ ] 中 | 新增 JPEG 2000 图像支持（`.jp2` / `.j2k` / `.jpx`） | 标准 JP2 图像当前降级为 hex viewer；GIS、医学影像与档案数字化高频使用，非 Safari 浏览器原生不支持
-- [ ] 中 | 新增网络抓包查看器（`.pcap` / `.pcapng`） | 解析包头与常见 TCP/UDP/DNS/HTTP 摘要、筛选与载荷检查；排查问题常需安装 Wireshark，流量数据极度敏感不愿上传
-- [ ] 中 | 新增地理轨迹与矢量数据查看器（`.geojson` / `.gpx` / `.kml` / `.shp`） | 纯本地 2D 坐标投影与属性表展示（不请求在线地图瓦片）；替代 QGIS / Google Earth，符合 `选格式.md` 地理数据免上传场景
+- [ ] 中 | 补齐未支持按 `target` 渲染的表格、文档与设计类插件的渲染目标支持 | 核实 `word-document`/`powerpoint-presentation`/`legacy-office` 已支持；剩余 `excel-workbook`、`xps-reader`、`visio`、`iwork`、`design-source`、`mind-map`、`comic-book-reader`、`microsoft-project` 及电子书插件（`epub-reader`/`mobi-reader`/`fictionbook-reader`/`chm-reader`）仍返回 `targetIgnored: true`，且需统一 `word-document`/`legacy-office` 的 `section:N` 与 `page:N` 目标命名
 - [ ] 中 | 支持文件内跨 target 全文关键字搜索 | 当前 `--filter` 仅限单 target，面对多页 PDF、多 sheet Excel 或多文件夹 PST 需逐个轮询，跨 target 搜索可大幅减少 Agent 轮次与 token
 - [ ] 中 | 为表格类文件（Excel / CSV / TSV）增加只读筛选与列投影/查询能力 | 大型表格仅靠分页 Markdown 读取极易触发字节截断，补齐只读筛选或 SQL 查询可大幅提升 Agent 数据分析效率
-- [ ] 中 | 为 CAD / 3D 插件（DXF / DWG / STEP / 网格 / 点云）补齐结构化 `./extract` | Agent 处理工程图纸与模型时除截图外，常需直接读取图层、文字标注、装配树、包围盒与网格统计
-- [ ] 中 | 为音视频插件补齐容器元数据与内嵌字幕 `./extract` | 目前音视频插件均无 `./extract`，Agent 无法低成本获取时长、编码、音轨/字幕轨清单或内嵌文本字幕
+- [ ] 中 | 为 CAD / 3D 插件（`cad-2d`、`cad-dwg`、`cad-exchange`、`mesh-3d`、`point-cloud`、`print-3d`）补齐结构化 `./extract` | Agent 处理 `.dxf`/`.dwg`/`.step`/网格/点云/`.3mf`/`.amf` 等工程图纸与模型时除截图外，常需直接读取图层、文字标注、装配树、包围盒与网格统计
+- [ ] 中 | 为音视频插件（`browser-audio`、`browser-video`、`non-native-audio`、`non-native-video`、`ffmpeg-audio`、`ffmpeg-video`）补齐容器元数据与内嵌字幕 `./extract` | 目前音视频插件均无 `./extract`，Agent 无法低成本获取时长、编码、音轨/字幕轨清单或内嵌文本字幕
+- [ ] 中 | 为 `postscript-document`（`.eps`/`.epsf`/`.epsi`/`.ps`/`.ai`，`viewer/plugins/postscript`）补齐 `./extract` | 已有按页渲染但无 `./extract`，Agent 无法免 Chromium 读取 DSC 元数据（页数、尺寸、标题）与内嵌文本
+- [ ] 中 | 为分层设计插件 `ora-krita`（`.ora`/`.kra`）与 `pixelmator-pxd`（`.pxd`）补齐 `./extract` 与 Node 侧 `renderImage` | 补齐图层树/画布元数据提取与免浏览器合图预览，与 `photoshop-document` 能力对齐
+- [ ] 低 | 为 `x509-certificate`（`viewer/plugins/certificate`）扩展 CSR（`.csr`）与 PKCS#7（`.p7b`/`.p7c`）只读结构检查 | `viewer/plugins/certificate/README.md` 列为缺失，可复用现有 ASN.1/PEM/DER 解析能力
+- [ ] 低 | 为 `ffmpeg-audio`（`viewer/plugins/ffmpeg-audio`）补齐 M4A ALAC 与 WAV IMA/MS ADPCM 音频播放 | `docs/domains/audio.md` 标记 ALAC 为 planned、ADPCM 为 candidate
+- [ ] 中 | 为 `mesh-3d`（`viewer/plugins/mesh-3d`）补齐 glTF/GLB 的 Draco、Meshopt 与 KTX2 压缩扩展支持 | `docs/domains/3d.md` 与 `viewer/plugins/mesh-3d/README.md` 列为缺口，现代 glTF/GLB 普遍启用压缩
+- [ ] 中 | 为 `sqlite-database`（`viewer/plugins/sqlite`）与 `duckdb-data`（`viewer/plugins/duckdb`）Web 端增加只读 SQL 查询控制台 | 两者 README 均记录 Web 端仅支持内置分页，不支持自定义只读 SQL 查询
+- [ ] 中 | 新增邮件查看器（`.eml` / `.msg`） | 解析 RFC 5322 MIME 与 Outlook CFBF `.msg`，展示安全清理正文与附件清单；无 Outlook 打开 `.msg` 搜索痛点极强，邮件高度隐私敏感不愿上传
+- [ ] 中 | 新增 Microsoft Access 数据库查看器（`.mdb` / `.accdb`） | `open mdb/accdb online` 与 macOS 查看 Access 搜索痛点极强（Mac/Linux 无原生软件，数据库高度机密）；支持表结构与分页数据查看
+- [ ] 中 | `archive-metadata-viewer` 补齐 `.7z` 归档目录查看与 `--entry` 子项读取 | macOS 与浏览器原生打不开 `.7z`，搜索需求高；同步在 `viewer/plugins/archive/src/extract.ts` 接入 `openEntry` 完善 Agent 读取能力
+- [ ] 中 | 新增 JPEG 2000 图像支持（`.jp2` / `.j2k` / `.jpx`） | 标准 JP2 图像当前降级为 hex viewer；GIS、医学影像与档案数字化高频使用，非 Safari 浏览器原生不支持
+- [ ] 中 | 新增网络抓包查看器（`.pcap` / `.pcapng`） | 解析包头与常见 TCP/UDP/DNS/HTTP 摘要、筛选与载荷检查；排查问题常需安装 Wireshark，流量数据极度敏感不愿上传
+- [ ] 中 | 新增地理轨迹与矢量数据查看器（`.geojson` / `.gpx` / `.kml` / `.shp`） | 纯本地 2D 坐标投影与属性表展示（不请求在线地图瓦片）；替代 QGIS / Google Earth，符合地理数据免上传场景
+- [ ] 低 | 新增标准邮箱归档查看器（`.mbox`） | Google Takeout 与 Thunderbird 导出邮件归档痛点强（`open mbox without thunderbird`），邮件高度隐私敏感不愿上传，支持分片索引浏览与 Agent 检索
+- [ ] 低 | 新增 ISO 9660 光盘镜像目录查看器（`.iso`） | `open iso file online` 搜索需求高，无需系统挂载即可安全查看卷元数据与目录树，支持大文件范围读与 Agent 检查
+- [ ] 低 | 新增自描述二进制文档查看器（`.bson` / `.cbor` / `.msgpack`） | `mongodump`（`.bson`）与 IoT/RPC 序列化文件（`.cbor`/`.msgpack`）无需安装 CLI 且含生产敏感数据，便于 Web 浏览与 Agent 结构化读取
+- [ ] 中 | 新增 R 数据集查看器（`.rds` / `.rdata` / `.rda`） | 补齐统计数据格式缺口（已有 SPSS/Stata/SAS）；`open rds/rdata without R` 搜索需求高、科研/临床数据涉密，Agent 无法直接解析 R XDR/SEXP 二进制树
+- [ ] 中 | 新增 Windows 事件日志查看器（`.evtx`） | macOS/Linux 无原生查看工具且安全审计日志严禁上传；专有 BinXML 分块格式无法被 Agent 直接读取，适合结构化提取与事件筛选
+- [ ] 中 | 新增 Apache Avro 数据查看器（`.avro`） | 大数据/Kafka/数据仓库高频二进制导出格式，与 Parquet/Arrow 互补；本地常需 Java/Spark 工具且生产数据不便上传
+- [ ] 中 | 新增 ONNX 神经网络模型查看器（`.onnx`） | 扩展 `ml-weights` 覆盖跨框架模型标准，免安装 Python/Netron 即可查看网络拓扑、opset、输入输出张量与参数统计（涉密模型免上传）
+- [ ] 中 | 新增 GIMP 原生图像查看器（`.xcf`） | `docs/domains/images.md` 已记录；`open xcf without gimp` 搜索需求高，补齐与 PSD/Krita/PXD 对齐的图层图像覆盖
+- [ ] 高 | 新增 Microsoft Publisher 查看器（`.pub`） | Microsoft Publisher 已于 2026 年 10 月停止支持且无 macOS/Linux 版本，`open pub without publisher` 长期搜索痛点强
 - [ ] 高 | 新增 GB 级超大日志与结构化文本流式查看器 | 排查故障时打开数 GB `.log`/`.jsonl`/`.csv` 极易卡死浏览器与普通编辑器，且日志含敏感业务数据不能上传；需秒开、虚拟滚动、流式正则搜索过滤与日志级别高亮; 但是有个问题：插件探测能否自动把超大文件路由到这个插件;
 - [ ] 高 | 新增 CorelDRAW 矢量文件查看器（`.cdr`） | 印刷/设计行业搜 `open cdr without coreldraw` 痛点极强（软件昂贵且偏 Windows，设计稿涉密）；需渲染矢量页
 - [ ] 高 | 实现本地分屏文件对比（Side-by-Side Diff） | 法务/财务/研发/设计师高频需免上传对比两份敏感文件（PDF/DOCX 文档、表格、图片/PSD 卷帘与像素差值、代码/JSON）；跨插件复用现有渲染器，打造强差异化平台能力
-- [ ] 低 | 在仓库与网站增加可检索的支持格式与能力清单 | 自动汇总全站支持的扩展名与 Web/Agent 能力矩阵，便于用户和 Agent 检索
-- [ ] 低 | 为缺少真实样例的插件补 `examples/`，逐个移出 check-repo 的 PLUGINS_WITHOUT_SAMPLES | 先做 code、sqlite、hex、dev-wasm 等易获得样例的
-- [ ] 低 | 为 `ffmpeg-video` / `ffmpeg-audio` 补齐站点插件页与格式页，并移出 `scripts/check-repo.mjs` 的 UNPUBLISHED_PLUGINS | 两个回退插件当前仅注册未发布站点页面，补齐后完善插件目录与格式覆盖统计
+- [ ] 低 | 为缺少真实样例的插件补 `examples/`，逐个移出 `scripts/check-repo.mjs` 的 `PLUGINS_WITHOUT_SAMPLES` | 剩余 9 个：`code`、`hex`、`cad-dwg`、`cad-exchange`、`dji-osmo`、`ffmpeg-video`、`gopro-max`、`insta360`、`pixelmator-pxd`（优先补 `code`、`hex`）
+- [ ] 低 | 为 `ffmpeg-video` / `ffmpeg-audio` 补齐站点插件页与格式页，并移出 `scripts/check-repo.mjs` 的 `UNPUBLISHED_PLUGINS` | 两个回退插件当前仅注册未发布站点页面，补齐后完善插件目录与格式覆盖统计
 - [ ] 低 | 在 `@anyfile/runtime-assets` 新增一次性 Worker 执行器（`runWorkerTask`）并明确默认 Worker / `./extract` 规范 | 封装一次性请求、超时、`AbortSignal` 与 `ViewerError` 还原，替代 `scene-3d` 手写封装并迁移 `medical-volume` 大体数据解码至 Worker；在 `docs/plugin-development.md` 明确 Worker 与 `./extract` 的默认要求
 - [ ] 中 | 抽取共享有界 ZIP 与压缩原语（`@anyfile/viewer-protocol/compression` 或 `@anyfile/viewer-io`） | 统一 `isGzipMagic` / `gunzipBounded` / `gunzipPrefix` / `inflateBounded` 与带 EOCD 校验/防炸弹上限的随机访问 `openBoundedZip`，消除 `scene-3d`/`ora-krita`/`medical-volume`/`ofd`/`xps`/`iwork` 等 7+ 插件重复手写 ZIP 与 `DecompressionStream` 包装
 - [ ] 中 | 推进 Manifest 驱动的插件接线与能力代码生成 | 将领域/图标/PWA 元数据收口至插件 `manifest.ts` 或 `policy.json`，扩展构建期 codegen 生成 Web 注册表、PWA 映射与更完整的 Agent `anyfile formats` 能力清单（含 `./extract`/`sql`/`renderImage`），将单插件接线从 ~10 文件降至 ~3 文件
@@ -44,7 +67,7 @@
 - [ ] 中 | 重构 `har`（Web 与 Agent）为流式/分块条目索引与按需正文读取 | 当前整文件读取后全量 `JSON.parse`（128 MiB），大抓包在 Web 与 Agent 512 MiB Worker 易 OOM；改为流式扫描 `log.entries` 建轻量偏移索引，按需分片读取单条请求/响应正文
 - [ ] 中 | 重构 `dev-source-map`（Web 与 Agent）为流式/分块索引与按需 `sourcesContent`/VLQ 解码 | 当前整文件 `JSON.parse` 并一次性解码全部 VLQ 映射（128 MiB）；改为流式提取 `sources`/`names` 与按需解码目标行段/源文件内容，避免 512 MiB Worker OOM
 - [ ] 高 | 重构二进制/图像/漫画 `./extract` 的 128–256 MiB 全量读取为范围读与按需解码 | 覆盖 `photoshop`（256 MiB + 重复 `buffer.slice`）、`camera-raw`/`hdr-image`/`general-raster`（TGA/Netpbm 256 MiB）、`modern-raster`（HEIC 128 / JXL 256 MiB）、`comic-book`（CBR/CB7 128 MiB 且 `inspect` 解压全图）；改为范围读元数据与按需解码/流式解压，不通过砍小文件上限来拒读大文件
-- [ ] 高 | 重构 Office 与 WASM 数据类插件（Web 与 Agent）为按需范围读/流式/Worker | 覆盖 `excel`（128 MiB 全量 `xlsx.read`）、`duckdb`（128 MiB 内存注册→优先 `filePath`）、`djvu`/`mpp`/`visio`（128 MiB WASM 全量缓冲→`readSync`/`mountEmscripten`）及 Web 侧 `word`/`powerpoint`/`legacy-office`（128 MiB 主线程全量读→按需读 part/Worker）；暂无法流式化的保留大上限并按需加大内存预算，禁止硬砍至 16–32 MiB
+- [ ] 高 | 重构 Office 与 WASM 数据类插件（Web 与 Agent）为按需范围读/流式/Worker | 覆盖 `excel`（128 MiB 全量 `xlsx.read`，且 GA4 近 7 天 `xlsm` 在 `1_10mb` 触发 `resource-limit` 疑似稀疏空格式单元格误触上限）、`duckdb`（128 MiB 内存注册→优先 `filePath`）、`djvu`/`mpp`/`visio`（128 MiB WASM 全量缓冲→`readSync`/`mountEmscripten`）及 Web 侧 `word`/`powerpoint`/`legacy-office`（128 MiB 主线程全量读→按需读 part/Worker）；暂无法流式化的保留大上限并按需加大内存预算，禁止硬砍至 16–32 MiB
 
 ## 待处理建议
 在每日开发 Agent的执行过程中发现的问题, 更新在这个下方, 每周会经过评估和确认后加入需求池.

@@ -4,7 +4,7 @@
 
 English · [简体中文](README.zh-CN.md)
 
-[Open the viewer](https://www.anyfile.top/en/view) · [Explore formats](https://www.anyfile.top/en) · [AI Agent Skill & MCP](https://www.anyfile.top/en/agent) · [Report an issue](https://github.com/tianzhipeng-git/anyfile-viewer/issues)
+[Open the viewer](https://www.anyfile.top/en/view) · [Explore formats](https://www.anyfile.top/en/formats) · [Capability matrix](docs/format-matrix.md) · [AI Agent Skill & MCP](https://www.anyfile.top/en/agent) · [Report an issue](https://github.com/tianzhipeng-git/anyfile-viewer/issues)
 
 Anyfile Viewer is a free, open-source file viewer that reads and previews local files on your device. No desktop installation, no account, and no file uploads for previewing.
 
@@ -31,7 +31,7 @@ No file handy? [Open an original APNG sample](https://www.anyfile.top/en/view#fi
 
 These are examples, not a complete compatibility list. Preview depth varies by format: some viewers render full pages or interactive models, while others show embedded previews, structure, or metadata. Media playback depends on the codec inside the container and the browser. Large files remain subject to device memory and browser limits.
 
-See the [format catalog](https://www.anyfile.top/en) for individual capabilities and limitations.
+See the [searchable format directory](https://www.anyfile.top/en/formats) or the repository [Web/Agent capability matrix](docs/format-matrix.md) for individual capabilities and limitations.
 
 ## Use it
 
