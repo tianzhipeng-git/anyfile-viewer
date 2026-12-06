@@ -27,6 +27,7 @@
     "start": "next start",
     "lint": "eslint",
     "generate:agent": "node viewer/agent/scripts/generate-extractors.mjs && node viewer/agent/scripts/generate-renderer-loaders.mjs && node viewer/agent/scripts/generate-vendor-plugins.mjs",
+    "generate:format-matrix": "node scripts/generate-format-matrix.mjs",
     "typecheck": "pnpm generate:agent && tsc --noEmit",
     "check:repo": "node scripts/check-repo.mjs",
     "sync:skills": "node scripts/sync-skills-repo.mjs",

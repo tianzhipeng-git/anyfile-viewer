@@ -14,14 +14,33 @@ export type AppDictionary = {
     learnAndOpen: string; browseFormats: string; directOpen: string; language: string;
     about: string; privacy: string; contact: string; resources: string; email: string; sourceCode: string;
   };
-  nav: { media: string; reading: string; designEngineering: string; dataDevelopment: string };
+  nav: {
+    formats: string; allFormats: string; allFormatsDescription: string;
+    agent: string; integrations: string; menu: string;
+    media: string; reading: string; designEngineering: string; dataDevelopment: string;
+  };
   home: {
     localFirst: string; title: string; description: string; selectFile: string; browse: string; trust: string;
     privacyEyebrow: string; privacyTitle: string; privacyDescription: string;
     principles: readonly { title: string; description: string }[];
     formatsEyebrow: string; formatsTitle: string; formatsDescription: string; browseCount: string;
+    browseAllFormats: string;
+    agentEyebrow: string; agentTitle: string; agentDescription: string; agentCta: string;
+    agentQuickStartLabel: string;
+    agentPoints: readonly { title: string; description: string }[];
     openSourceEyebrow: string; openSourceTitle: string; openSourceDescription: string; openSourceCta: string;
     openSourcePrinciples: readonly { title: string; description: string }[];
+  };
+  formatsDirectory: {
+    eyebrow: string; title: string; description: string; metaTitle: string; metaDescription: string;
+    statFormats: string; statExtensions: string; statPlugins: string; statAgentExtract: string;
+    searchLabel: string; searchPlaceholder: string; allCategories: string; clearFilters: string;
+    capabilityLabel: string; capAll: string; capExtract: string; capQuery: string;
+    capNodeRender: string; capChromiumRender: string;
+    resultsCount: string; emptyTitle: string; emptyDescription: string; openAnyFile: string;
+    tableCaption: string; colFormat: string; colCategory: string; colWeb: string; colAgent: string; colActions: string;
+    badgeWeb: string; badgeExtract: string; badgeQuery: string; badgeNodeRender: string; badgeChromiumRender: string; badgeEntries: string;
+    viewGuide: string; viewPlugin: string; openViewer: string; agentGuideCta: string;
   };
   category: { home: string; viewerSuffix: string; formats: string; choose: string };
   format: {

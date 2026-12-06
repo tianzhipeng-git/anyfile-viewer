@@ -31,7 +31,7 @@ No file handy? [Open an original APNG sample](https://www.anyfile.top/en/view#fi
 
 These are examples, not a complete compatibility list. Preview depth varies by format: some viewers render full pages or interactive models, while others show embedded previews, structure, or metadata. Media playback depends on the codec inside the container and the browser. Large files remain subject to device memory and browser limits.
 
-See the [format catalog](https://www.anyfile.top/en) for individual capabilities and limitations.
+See the [searchable format directory](https://www.anyfile.top/en/formats) or the repository [Web/Agent capability matrix](docs/format-matrix.md) for individual capabilities and limitations.
 
 ## Use it
 
