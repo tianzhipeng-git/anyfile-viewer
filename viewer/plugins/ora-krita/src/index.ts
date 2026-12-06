@@ -44,7 +44,7 @@ function extensionOf(name: string): string {
 }
 
 /** Loads the flattened composite, falling back to thumbnails. */
-async function loadComposite(pkg: OraKritaPackage, name: string): Promise<ImageBitmap | undefined> {
+async function loadComposite(pkg: OraKritaPackage): Promise<ImageBitmap | undefined> {
   const candidates = ["mergedimage.png", "Thumbnails/thumbnail.png", "preview.png"];
   for (const path of candidates) {
     if (!pkg.has(path)) continue;
@@ -56,7 +56,7 @@ async function loadComposite(pkg: OraKritaPackage, name: string): Promise<ImageB
 }
 
 async function openOraKrita(context: OpenViewerContext): Promise<ViewerController> {
-  const { container, file, reportProgress, signal } = context;
+  const { file, reportProgress, signal } = context;
   const copy = selectMessages(context.locale, messages);
   const ext = extensionOf(file.name);
   let pkg: OraKritaPackage | undefined;
@@ -92,7 +92,7 @@ async function openOraKrita(context: OpenViewerContext): Promise<ViewerControlle
     const tree: LayerTree = layout === "ora" ? parseOraStackXml(xml) : parseKritaMaindoc(xml);
 
     reportProgress({ stage: "rendering", message: copy.decoding });
-    bitmap = await loadComposite(pkg, file.name);
+    bitmap = await loadComposite(pkg);
     if (signal.aborted) throw abortError();
 
     const elements = createOraKritaElements(file.name, tree, countLayers(tree.layers), context.locale);

@@ -69,6 +69,7 @@ for (const [index, line] of read("ROADMAP.md").split("\n").entries()) {
 // Plugin wiring.
 try { loadGlobalPluginPolicy("."); } catch (error) { fail(error.message); }
 const rootDependencies = readJson("package.json").dependencies;
+const registryDependencies = readJson("viewer/registry/package.json").dependencies ?? {};
 const browserRegistrations = read("src/lib/viewer-registrations.ts");
 const registryDir = "viewer/registry/src";
 const registrySource = existsSync(registryDir)
@@ -101,6 +102,7 @@ for (const name of pluginDirectories) {
   else seenManifestIds.set(manifestId, name);
   if (pkg.exports?.["./manifest"] !== "./src/manifest.ts") fail(`${where}: package.json must export ./manifest from ./src/manifest.ts`);
   if (rootDependencies[pkg.name] !== "workspace:*") fail(`${where}: root package.json must depend on ${pkg.name}`);
+  if (registryDependencies[pkg.name] !== "workspace:*") fail(`${where}: viewer/registry/package.json must depend on ${pkg.name}`);
   if (!browserRegistrations.includes(`"${pkg.name}"`)) fail(`${where}: no browser loader in src/lib/viewer-registrations.ts`);
   if (!registrySource.includes(`"${pkg.name}/manifest"`)) fail(`${where}: not registered in @anyfile/viewer-registry (viewer/registry/src/)`);
   if (pkg.exports?.["./probe"] && !registrySource.includes(`"${pkg.name}/probe"`)) fail(`${where}: probe not registered in @anyfile/viewer-registry`);

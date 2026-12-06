@@ -56,7 +56,7 @@
 | Agent执行每日自动开发 | `docs/dev-loop/agent-daily-dev.md` |
 | Agent执行每周需求评估与 ROADMAP 扩展 | `docs/dev-loop/agent-weekly-demand.md` |
 | Agent执行或协助每周 dev → main review | `docs/dev-loop/agent-weekly-review.md` |
-| Agent执行月度复盘与优化建议 | `docs/dev-loop/agent-monthly.md` |
+| Agent执行月度复盘与优化建议 | `docs/dev-loop/agent-monthly-si.md` |
 | 发版、版本号递增、`anyfile-cli` npm 自动发布或 Skill 同步 | `docs/release.md` |
 | 领取每日任务或调研补充需求池 | `ROADMAP.md` |
 | 新增或修改查看器插件、Manifest、插件注册与选择、`open()` 上下文、工作区读取、生命周期、错误码、协议版本或协议合规测试 | `docs/viewer-plugin-protocol.md` |

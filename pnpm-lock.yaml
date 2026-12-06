@@ -1718,6 +1718,9 @@ importers:
       '@anyfile/ofd-viewer':
         specifier: workspace:*
         version: link:../plugins/ofd
+      '@anyfile/ora-krita-viewer':
+        specifier: workspace:*
+        version: link:../plugins/ora-krita
       '@anyfile/pdf-viewer':
         specifier: workspace:*
         version: link:../plugins/pdf

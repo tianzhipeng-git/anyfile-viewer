@@ -1,4 +1,5 @@
 import { BlobReader, BlobWriter, Uint8ArrayWriter, ZipReader, type Entry, type FileEntry } from "@zip.js/zip.js/lib/zip-core-custom.js";
+import { readBlob } from "@anyfile/viewer-protocol";
 
 export const ORA_KRITA_LIMITS = {
   entries: 20_000,
@@ -14,6 +15,21 @@ export class PackageLimitError extends Error {}
 export class PackageEncryptedError extends Error {}
 
 const SUPPORTED_METHODS = new Set([0, 8]);
+const EOCD_SEARCH_BYTES = 22 + 0xffff + 20;
+
+/**
+ * Verifies the tail holds a ZIP end-of-central-directory record before handing the blob to
+ * `@zip.js/zip.js`, which otherwise falls back to an unbounded backward scan on malformed files.
+ */
+async function hasZipEndRecord(file: Blob, signal: AbortSignal): Promise<boolean> {
+  const offset = Math.max(0, file.size - EOCD_SEARCH_BYTES);
+  const tail = await readBlob(file.slice(offset, file.size), signal);
+  const view = new DataView(tail.buffer, tail.byteOffset, tail.byteLength);
+  for (let index = tail.byteLength - 22; index >= 0; index -= 1) {
+    if (view.getUint32(index, true) === 0x06054b50) return true;
+  }
+  return false;
+}
 
 /**
  * Read-only view over an OpenRaster / Krita ZIP container. Only the entries the
@@ -28,6 +44,7 @@ export class OraKritaPackage {
 
   static async open(file: Blob, signal: AbortSignal) {
     if (file.size > ORA_KRITA_LIMITS.archiveBytes) throw new PackageLimitError("Archive exceeds the size limit.");
+    if (!(await hasZipEndRecord(file, signal))) throw new Error("Missing ZIP end of central directory.");
     const pkg = new OraKritaPackage(signal);
     try {
       await pkg.mount(file);

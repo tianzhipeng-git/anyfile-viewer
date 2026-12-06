@@ -55,6 +55,7 @@
     "@anyfile/non-native-audio-viewer": "workspace:*",
     "@anyfile/non-native-video-viewer": "workspace:*",
     "@anyfile/ofd-viewer": "workspace:*",
+    "@anyfile/ora-krita-viewer": "workspace:*",
     "@anyfile/pdf-viewer": "workspace:*",
     "@anyfile/photoshop-viewer": "workspace:*",
     "@anyfile/pixelmator-pxd-viewer": "workspace:*",

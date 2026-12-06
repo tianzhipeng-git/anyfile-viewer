@@ -39,8 +39,8 @@ const STYLE_TEXT = `
   width: 100%;
   height: 100%;
   min-height: 360px;
-  background: var(--viewer-bg, #0f1217);
-  color: var(--viewer-fg, #e6edf3);
+  background: #0f1217;
+  color: #e6edf3;
   font-family: system-ui, -apple-system, sans-serif;
   font-size: 12px;
   overflow: hidden;
