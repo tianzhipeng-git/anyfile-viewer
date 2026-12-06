@@ -41,7 +41,7 @@ anyfile doctor                                     # diagnose Node, browser, and
 }
 ```
 
-Tools: `list_directory`, `inspect_file`, `read_file`, `query_file`, `render_file`. Use `list_directory` to discover file paths in a directory (including mixed or extension-less files), and pass a `paths` array to `inspect_file` to identify several files in one call. When `--allow-dir` is given, only those roots are readable; otherwise the process working directory is the sole readable root.
+Tools: `list_directory`, `inspect_file`, `read_file`, `query_file`, `render_file`. Use `list_directory` to discover file paths in a directory (including mixed or extension-less files); large directories are paginated via `limit`/`cursor` and can be narrowed with `filter`. Pass a `paths` array to `inspect_file` to identify several files in one call. When `--allow-dir` is given, only those roots are readable; otherwise the process working directory is the sole readable root.
 
 ## Offline use
 
