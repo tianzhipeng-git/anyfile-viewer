@@ -39,16 +39,18 @@ export function FeedbackProvider({ children, locale, dictionary, endpoint }: {
   );
 }
 
-export function FeedbackTrigger({ label, variant = "outline" }: {
+export function FeedbackTrigger({ label, variant = "outline", className, showIcon = true }: {
   label?: string;
   variant?: "outline" | "ghost";
+  className?: string;
+  showIcon?: boolean;
 }) {
   const feedback = useContext(FeedbackContext);
   if (!feedback) return null;
   return (
-    <Button type="button" variant={variant} size="sm" aria-haspopup="dialog"
+    <Button type="button" variant={variant} size="sm" aria-haspopup="dialog" className={className}
       onClick={(event) => feedback.open(event.currentTarget)}>
-      <MessageSquareIcon data-icon="inline-start" />
+      {showIcon && <MessageSquareIcon data-icon="inline-start" />}
       {label ?? feedback.label}
     </Button>
   );
