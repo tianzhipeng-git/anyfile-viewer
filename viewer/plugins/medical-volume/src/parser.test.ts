@@ -127,6 +127,43 @@ describe("medical-volume probe & parser", () => {
     const asciiVol = await parseVolumeBytes(new TextEncoder().encode(asciiText).slice(), signal);
     expect(asciiVol.dims).toEqual([2, 2, 2]);
     expect(getVoxelValue(asciiVol, 1, 1, 1)).toBe(80);
+
+    // ASCII NRRD int32 & uint32 preserve full 32-bit integer precision (> 2^24)
+    const int32Text = [
+      "NRRD0004",
+      "type: int32",
+      "dimension: 2",
+      "sizes: 2 1",
+      "encoding: ascii",
+      "",
+      "16777217 -16777217",
+    ].join("\n");
+    const int32Vol = await parseVolumeBytes(new TextEncoder().encode(int32Text).slice(), signal);
+    expect(int32Vol.voxels).toBeInstanceOf(Int32Array);
+    expect(getVoxelValue(int32Vol, 0, 0, 0)).toBe(16777217);
+    expect(getVoxelValue(int32Vol, 1, 0, 0)).toBe(-16777217);
+
+    const uint32Text = [
+      "NRRD0004",
+      "type: uint32",
+      "dimension: 2",
+      "sizes: 2 1",
+      "encoding: ascii",
+      "",
+      "16777217 4000000001",
+    ].join("\n");
+    const uint32Vol = await parseVolumeBytes(new TextEncoder().encode(uint32Text).slice(), signal);
+    expect(uint32Vol.voxels).toBeInstanceOf(Uint32Array);
+    expect(getVoxelValue(uint32Vol, 0, 0, 0)).toBe(16777217);
+    expect(getVoxelValue(uint32Vol, 1, 0, 0)).toBe(4000000001);
+  });
+
+  it("rejects NIfTI volumes with ndim > 4 instead of silently truncating higher axes", async () => {
+    const signal = new AbortController().signal;
+    const nii5d = loadFixture("brain-phantom.nii").slice();
+    const view = new DataView(nii5d.buffer, nii5d.byteOffset, nii5d.byteLength);
+    view.setInt16(40, 5, true); // ndim = 5
+    await expect(parseVolumeBytes(nii5d, signal)).rejects.toMatchObject({ code: "invalid-file" });
   });
 
   it("reports missing-related-file for detached .nhdr without workspace", async () => {

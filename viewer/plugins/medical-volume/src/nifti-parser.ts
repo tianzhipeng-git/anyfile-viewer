@@ -260,6 +260,9 @@ export function parseNiftiBytes(bytes: Uint8Array, compressed: boolean): VolumeD
   if (ndim < 1 || ndim > 7) {
     throw new ViewerError("invalid-file", `Invalid NIfTI dimension count: ${ndim}.`);
   }
+  if (ndim > 4) {
+    throw new ViewerError("invalid-file", `Unsupported NIfTI dimension count (${ndim}D); only 1D–4D volumes are supported.`);
+  }
 
   const { dataType, components } = mapNiftiDatatype(datatypeCode);
   const totalVoxels = validateVolumeDimensions(nx, ny, nz, nt, components);

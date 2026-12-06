@@ -66,6 +66,7 @@ export interface RouteResult {
   readonly matchedBy: InspectResult["matchedBy"];
   readonly candidates: InspectResult["candidates"];
   readonly capabilities: readonly AgentCapability[];
+  readonly targetSizeBytes: number;
 }
 
 export interface WorkerResponse {
@@ -206,6 +207,7 @@ async function route(file: File, workspace: WorkspaceReader | undefined, signal:
     matchedBy: primary.matchedBy ?? "extension",
     candidates: resolved.map(({ registration, supportLevel }) => ({ pluginId: registration.manifest.id, supportLevel })),
     capabilities: await capabilitiesOf(pluginId),
+    targetSizeBytes: file.size,
   };
 }
 

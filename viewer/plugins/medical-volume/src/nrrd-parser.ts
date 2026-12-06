@@ -108,6 +108,23 @@ function parseSpaceDirections(raw: string): (number[] | null)[] {
   return parts;
 }
 
+function allocateAsciiVoxels(dataType: VolumeDataType, totalScalars: number): VoxelTypedArray {
+  switch (dataType) {
+    case "int8": return new Int8Array(totalScalars);
+    case "uint8":
+    case "rgb24":
+    case "rgba32": return new Uint8Array(totalScalars);
+    case "int16": return new Int16Array(totalScalars);
+    case "uint16": return new Uint16Array(totalScalars);
+    case "int32": return new Int32Array(totalScalars);
+    case "uint32": return new Uint32Array(totalScalars);
+    case "float32": return new Float32Array(totalScalars);
+    case "float64":
+    case "int64":
+    case "uint64": return new Float64Array(totalScalars);
+  }
+}
+
 function parseAsciiVoxels(raw: Uint8Array, dataType: VolumeDataType, totalScalars: number): VoxelTypedArray {
   const text = new TextDecoder("latin1").decode(raw);
   const tokens = text.trim().split(/[\s,]+/);
@@ -117,11 +134,7 @@ function parseAsciiVoxels(raw: Uint8Array, dataType: VolumeDataType, totalScalar
       `NRRD ASCII voxel data is truncated (${tokens.length} values found, ${totalScalars} expected).`,
     );
   }
-  const out = dataType === "float64" || dataType === "int64" || dataType === "uint64"
-    ? new Float64Array(totalScalars)
-    : dataType === "uint8" || dataType === "rgb24" || dataType === "rgba32"
-      ? new Uint8Array(totalScalars)
-      : new Float32Array(totalScalars);
+  const out = allocateAsciiVoxels(dataType, totalScalars);
 
   for (let i = 0; i < totalScalars; i += 1) {
     const num = Number(tokens[i]);

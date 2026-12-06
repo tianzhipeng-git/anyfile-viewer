@@ -102,12 +102,13 @@ export class AgentService {
 
   async inspectFile(inputPath: string, options: EntryOptions = {}): Promise<InspectResult> {
     const { file, route } = await this.open(inputPath, options.entries);
-    const payload: InspectPayload = route.capabilities.length
-      ? await this.pool.call<InspectPayload>({ op: "inspect", pluginId: route.pluginId, ...file })
-      : { metadata: { sizeBytes: file.size ?? 0 }, targets: [] };
-    const routeOverhead = Buffer.byteLength(JSON.stringify(route), "utf8");
+    const { targetSizeBytes, ...publicRoute } = route;
+    const payload: InspectPayload = publicRoute.capabilities.length
+      ? await this.pool.call<InspectPayload>({ op: "inspect", pluginId: publicRoute.pluginId, ...file })
+      : { metadata: { sizeBytes: targetSizeBytes }, targets: [] };
+    const routeOverhead = Buffer.byteLength(JSON.stringify(publicRoute), "utf8");
     const bounded = trimInspectPayload(payload, Math.max(64, DEFAULT_INSPECT_MAX_BYTES - routeOverhead));
-    return { ...route, ...bounded };
+    return { ...publicRoute, ...bounded };
   }
 
   async readFile(

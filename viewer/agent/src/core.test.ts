@@ -1,8 +1,10 @@
 // @vitest-environment node
-import { mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { createTestZip } from "@anyfile/viewer-test";
+import { AgentService } from "./agent-core";
 import { normalizeMaxBytes, trimInspectPayload, trimReadResult } from "./budget";
 import { parseFlags } from "./cli-main";
 import { DiskBinarySource } from "./disk-io";
@@ -100,5 +102,28 @@ describe("@anyfile/agent core guards", () => {
 
     expect(() => parseFlags(["file.plist", "--out"])).toThrow(/Missing value for option: --out/);
     expect(resolve(rootDir)).toBeTruthy();
+  });
+
+  it("reports the embedded entry size when inspecting a nested file routed to a viewer without ./extract", async () => {
+    const oraPath = resolve(__dirname, "../../plugins/ora-krita/examples/smallimage.ora");
+    const oraBytes = new Uint8Array(await readFile(oraPath));
+    const zipBytes = createTestZip([
+      { name: "art/smallimage.ora", data: oraBytes },
+      { name: "padding.txt", data: new TextEncoder().encode("x".repeat(4096)) },
+    ]);
+    const zipPath = join(rootDir, "bundle.zip");
+    await writeFile(zipPath, zipBytes);
+
+    const service = new AgentService({ allowedRoots: [rootDir], persistent: false });
+    try {
+      const inspected = await service.inspectFile(zipPath, { entries: ["art/smallimage.ora"] });
+      expect(inspected.pluginId).toBe("ora-krita");
+      expect(inspected.capabilities).toEqual([]);
+      expect(inspected.metadata.sizeBytes).toBe(oraBytes.byteLength);
+      expect(inspected.metadata.sizeBytes).not.toBe(zipBytes.byteLength);
+      expect("targetSizeBytes" in inspected).toBe(false);
+    } finally {
+      await service.dispose();
+    }
   });
 });
