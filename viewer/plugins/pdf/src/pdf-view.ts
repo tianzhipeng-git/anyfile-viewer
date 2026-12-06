@@ -13,6 +13,8 @@ import type {
   RenderTask,
 } from "pdfjs-dist";
 
+import { extractPageText } from "./pdf-text";
+
 const MIN_SCALE = 0.375;
 const MAX_SCALE = 3;
 export const MAX_CANVAS_PIXELS = 16_000_000;
@@ -301,6 +303,18 @@ export function createPdfView(fileName: string, locale: Locale, copy: PdfCopy): 
               activeRenderTasks.delete(pageIndex);
             }
           }
+        },
+        async getPageText(pageIndex, signal) {
+          let page = loadedPages.get(pageIndex);
+          if (!page) {
+            page = await documentProxy.getPage(pageIndex + 1);
+            if (disposed || sourceDisposed || signal.aborted) {
+              page.cleanup();
+              return null;
+            }
+            loadedPages.set(pageIndex, page);
+          }
+          return extractPageText(page, signal);
         },
         async renderThumbnail(pageIndex, canvas, targetWidth, _targetHeight, signal) {
           const cached = loadedPages.get(pageIndex);
