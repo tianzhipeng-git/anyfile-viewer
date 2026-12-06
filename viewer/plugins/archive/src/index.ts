@@ -18,7 +18,7 @@ import { createArchiveView } from "./ui";
 const MAX_NESTED_PREVIEW_BYTES = 64 * 1024 * 1024;
 
 async function openArchive(context: OpenViewerContext): Promise<ViewerController> {
-  const { container, file, openNestedFile, reportProgress, signal } = context;
+  const { container, file, openNestedFile, reportPreview, reportProgress, signal } = context;
   const copy = selectMessages(context.locale, { "zh-CN": {
     empty: "空文件不包含可读取的归档元数据。", reading: "正在识别压缩格式…", ready: "归档元数据已打开",
     invalid: "文件已损坏，或不是受支持的压缩格式。", limit: "归档元数据超过浏览器安全上限。",
@@ -79,6 +79,7 @@ async function openArchive(context: OpenViewerContext): Promise<ViewerController
     container.append(view.root);
     signal.addEventListener("abort", abort, { once: true });
     reportProgress({ stage: "ready", message: copy.ready });
+    reportPreview?.({ outcome: "success", kind: "structure" });
     return { dispose };
   } catch (error) {
     dispose();
