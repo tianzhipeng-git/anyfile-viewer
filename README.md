@@ -4,7 +4,7 @@
 
 English · [简体中文](README.zh-CN.md)
 
-[Open the viewer](https://www.anyfile.top/en/view) · [Explore formats](https://www.anyfile.top/en) · [AI Agent Skill & MCP](https://www.anyfile.top/en/agent) · [Report an issue](https://github.com/tianzhipeng-git/anyfile-viewer/issues)
+[Open the viewer](https://www.anyfile.top/en/view) · [Explore formats](https://www.anyfile.top/en/formats) · [Capability matrix](docs/format-matrix.md) · [AI Agent Skill & MCP](https://www.anyfile.top/en/agent) · [Report an issue](https://github.com/tianzhipeng-git/anyfile-viewer/issues)
 
 Anyfile Viewer is a free, open-source file viewer that reads and previews local files on your device. No desktop installation, no account, and no file uploads for previewing.
 

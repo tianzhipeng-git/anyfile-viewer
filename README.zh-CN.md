@@ -4,7 +4,7 @@
 
 [English](README.md) · 简体中文
 
-[打开查看器](https://www.anyfile.top/zh-CN/view) · [浏览文件格式](https://www.anyfile.top/zh-CN) · [AI Agent 接入（Skill / MCP）](https://www.anyfile.top/zh-CN/agent) · [报告问题](https://github.com/tianzhipeng-git/anyfile-viewer/issues)
+[打开查看器](https://www.anyfile.top/zh-CN/view) · [浏览文件格式](https://www.anyfile.top/zh-CN/formats) · [能力矩阵](docs/format-matrix.md) · [AI Agent 接入（Skill / MCP）](https://www.anyfile.top/zh-CN/agent) · [报告问题](https://github.com/tianzhipeng-git/anyfile-viewer/issues)
 
 Anyfile Viewer 是一个免费、开源的文件查看器，在你的设备上读取和预览本地文件。无需安装桌面软件，无需注册账号，也无需上传文件进行预览。
 
