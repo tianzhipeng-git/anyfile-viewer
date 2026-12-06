@@ -48,3 +48,18 @@
 
 ## 待处理建议
 在每日开发 Agent的执行过程中发现的问题, 更新在这个下方, 每周会经过评估和确认后加入需求池.
+- 想要重新设计网站顶部导航和一些页面, 那些格式类别可以不放在上面, 而是将系统的一些能力放在上面 比如 Integrations, AI Agent, Install App, Feedback之类的, 但是这些名字和页面内容也可以优化一下; 
+  另外首页第一个section的这些
+  ```
+    FREE ONLINE FILE VIEWER
+    
+    Open files online without uploading.
+    Use a fast, private viewer for supported images, documents, media, code and data. It is free, and your files stay on your device.
+    
+    Local processing · No account · Free to use
+    
+    Received a file you cannot open? Start with its format.
+  ```
+  有点太多 太乱了. 
+  另外是否加一个section专门介绍Agent接入?
+- 弄一个所有格式的清单页 便于搜索?
