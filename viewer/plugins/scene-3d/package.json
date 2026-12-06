@@ -1,0 +1,22 @@
+{
+  "name": "@anyfile/scene-3d-viewer",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./manifest": "./src/manifest.ts",
+    "./probe": "./src/probe.ts",
+    "./extract": "./src/extract.ts"
+  },
+  "dependencies": {
+    "@anyfile/rendering-3d": "workspace:*",
+    "@anyfile/viewer-protocol": "workspace:*",
+    "fflate": "0.8.3",
+    "three": "0.185.1"
+  },
+  "devDependencies": {
+    "@anyfile/viewer-test": "workspace:*",
+    "@types/three": "0.185.4"
+  }
+}

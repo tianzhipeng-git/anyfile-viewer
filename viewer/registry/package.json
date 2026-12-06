@@ -65,6 +65,7 @@
     "@anyfile/print-3d-viewer": "workspace:*",
     "@anyfile/pst-viewer": "workspace:*",
     "@anyfile/safe-svg-viewer": "workspace:*",
+    "@anyfile/scene-3d-viewer": "workspace:*",
     "@anyfile/scientific-data-viewer": "workspace:*",
     "@anyfile/sqlite-viewer": "workspace:*",
     "@anyfile/stat-data-viewer": "workspace:*",

@@ -93,6 +93,7 @@
     "@anyfile/postscript-viewer": "workspace:*",
     "@anyfile/powerpoint-viewer": "workspace:*",
     "@anyfile/safe-svg-viewer": "workspace:*",
+    "@anyfile/scene-3d-viewer": "workspace:*",
     "@anyfile/sqlite-viewer": "workspace:*",
     "@anyfile/stat-data-viewer": "workspace:*",
     "@anyfile/viewer-protocol": "workspace:*",

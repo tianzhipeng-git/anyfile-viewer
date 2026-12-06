@@ -72,6 +72,7 @@ const browserViewerLoaders: Readonly<Record<string, () => Promise<FileViewerPlug
   "point-cloud": async () => (await import("@anyfile/point-cloud-viewer")).pointCloudViewer,
   "print-3d": async () => (await import("@anyfile/print-3d-viewer")).print3dViewer,
   "mesh-3d": async () => (await import("@anyfile/mesh-3d-viewer")).mesh3dViewer,
+  "scene-3d": async () => (await import("@anyfile/scene-3d-viewer")).scene3dViewer,
   "visio": async () => (await import("@anyfile/visio-viewer")).visioViewer,
   "hex-viewer": async () => (await import("@anyfile/hex-viewer")).hexViewer,
 };

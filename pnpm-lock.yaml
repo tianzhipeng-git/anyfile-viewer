@@ -196,6 +196,9 @@ importers:
       '@anyfile/safe-svg-viewer':
         specifier: workspace:*
         version: link:viewer/plugins/svg
+      '@anyfile/scene-3d-viewer':
+        specifier: workspace:*
+        version: link:viewer/plugins/scene-3d
       '@anyfile/scientific-data-viewer':
         specifier: workspace:*
         version: link:viewer/plugins/scientific-data
@@ -1377,6 +1380,28 @@ importers:
         specifier: workspace:*
         version: link:../../testing
 
+  viewer/plugins/scene-3d:
+    dependencies:
+      '@anyfile/rendering-3d':
+        specifier: workspace:*
+        version: link:../../rendering-3d
+      '@anyfile/viewer-protocol':
+        specifier: workspace:*
+        version: link:../../protocol
+      fflate:
+        specifier: 0.8.3
+        version: 0.8.3
+      three:
+        specifier: 0.185.1
+        version: 0.185.1(patch_hash=b60505f94b3d37d9e549caeff4baf49188fa77f68e5a8ac1971df398eedf3aec)
+    devDependencies:
+      '@anyfile/viewer-test':
+        specifier: workspace:*
+        version: link:../../testing
+      '@types/three':
+        specifier: 0.185.4
+        version: 0.185.4
+
   viewer/plugins/scientific-data:
     dependencies:
       '@anyfile/runtime-assets':
@@ -1723,6 +1748,9 @@ importers:
       '@anyfile/safe-svg-viewer':
         specifier: workspace:*
         version: link:../plugins/svg
+      '@anyfile/scene-3d-viewer':
+        specifier: workspace:*
+        version: link:../plugins/scene-3d
       '@anyfile/scientific-data-viewer':
         specifier: workspace:*
         version: link:../plugins/scientific-data

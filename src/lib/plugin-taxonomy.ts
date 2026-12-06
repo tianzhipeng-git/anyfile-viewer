@@ -104,6 +104,7 @@ export const PLUGIN_FILE_KINDS: readonly PluginFileKind[] = [
   { id: "ifc", kind: "model" },
   { id: "cad-exchange", kind: "model" },
   { id: "mesh-3d", kind: "model" },
+  { id: "scene-3d", kind: "model" },
   { id: "print-3d", kind: "model" },
   { id: "point-cloud", kind: "model" },
 

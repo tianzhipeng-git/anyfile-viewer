@@ -5,6 +5,7 @@ import { ifcManifest } from "@anyfile/ifc-viewer/manifest";
 import { mesh3dManifest } from "@anyfile/mesh-3d-viewer/manifest";
 import { pointCloudManifest } from "@anyfile/point-cloud-viewer/manifest";
 import { print3dManifest } from "@anyfile/print-3d-viewer/manifest";
+import { scene3dManifest } from "@anyfile/scene-3d-viewer/manifest";
 import { visioManifest } from "@anyfile/visio-viewer/manifest";
 import type { ViewerRegistryEntry } from "@anyfile/viewer-protocol";
 
@@ -36,6 +37,10 @@ export const cad3dRegistryEntries: readonly ViewerRegistryEntry[] = [
   {
     manifest: mesh3dManifest,
     async probe(context) { return (await import("@anyfile/mesh-3d-viewer/probe")).probeMesh3d(context); },
+  },
+  {
+    manifest: scene3dManifest,
+    async probe(context) { return (await import("@anyfile/scene-3d-viewer/probe")).probeScene3d(context); },
   },
   {
     manifest: visioManifest,
