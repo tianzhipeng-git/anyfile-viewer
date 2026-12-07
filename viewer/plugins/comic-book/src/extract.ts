@@ -11,7 +11,6 @@ import {
   markdownDocumentHeader,
   paginateLines,
   parsePositionCursor,
-  readBlob,
   renderMarkdownTablePage,
   type ExtractContext,
   type InspectPayload,
@@ -72,14 +71,15 @@ function loadArchiveModule(context: ExtractContext): Promise<ArchiveModule> {
   return archiveRuntime;
 }
 
-/** CBR/CB7 through the same libarchive WASM build the browser Worker loads, read from the local vendor cache. */
+/** CBR/CB7 through the same libarchive WASM build the browser Worker loads, listing entries without decompressing page images. */
 async function openCompressed(context: ExtractContext): Promise<BookSource> {
-  if (context.file.size > COMPRESSED_COMIC_LIMIT) throw new ViewerError("resource-limit", "Compressed comic size limit.");
-  const bytes = await readBlob(context.file, context.signal);
+  if (context.source.size > COMPRESSED_COMIC_LIMIT) throw new ViewerError("resource-limit", "Compressed comic size limit.");
+  const bytes = await context.source.read(0, context.source.size, context.signal);
+  if (context.signal.aborted) throw abortError();
   if (!comicArchiveKind(bytes)) throw new ViewerError("invalid-file", "Not a RAR or 7z archive.");
   const mod = await loadArchiveModule(context);
   if (context.signal.aborted) throw abortError();
-  const { entries, stored } = readCompressedArchive(bytes, mod);
+  const { entries, stored } = readCompressedArchive(bytes, mod, { metadataOnly: true });
   return {
     entries: new Map(entries.map((entry) => [entry.filename, entry])),
     async read(path, limit) {
@@ -93,9 +93,9 @@ async function openCompressed(context: ExtractContext): Promise<BookSource> {
 }
 
 async function openArchive(context: ExtractContext): Promise<{ readonly format: string; readonly source: BookSource }> {
-  const { file, signal } = context;
-  if (/\.cbt$/i.test(file.name)) return { format: "CBT (TAR)", source: await openComicTar(file, signal) };
-  const kind = comicArchiveKind(new Uint8Array(await file.slice(0, 8).arrayBuffer()));
+  const { file, source, signal } = context;
+  if (/\.cbt$/i.test(source.name)) return { format: "CBT (TAR)", source: await openComicTar(file, signal) };
+  const kind = comicArchiveKind(await source.read(0, 8, signal));
   if (kind) return { format: kind === 7 ? "CB7 (7z)" : `CBR (RAR ${kind})`, source: await openCompressed(context) };
   return { format: "CBZ (ZIP)", source: await openBookZip(file, signal) };
 }

@@ -120,4 +120,28 @@ describe("photoshop ./extract compliance & renderImage", () => {
       extractor.renderImage!(ctx, { maxDimension: -1 }),
     ).rejects.toMatchObject({ code: "invalid-argument" } satisfies Partial<AgentError>);
   });
+
+  it("inspects and reads PSD metadata via range reads without reading composite image data", async () => {
+    const psdBytes = new Uint8Array(readFileSync(resolve(EXAMPLES, SAMPLE_PSD_NAME)));
+    const baseSource = createBufferBinarySource(psdBytes, SAMPLE_PSD_NAME);
+    let bytesRead = 0;
+    const trackedSource: ExtractContext["source"] = {
+      ...baseSource,
+      async read(offset, length, signal) {
+        const chunk = await baseSource.read(offset, length, signal);
+        bytesRead += chunk.byteLength;
+        return chunk;
+      },
+    };
+    const ctx: ExtractContext = {
+      source: trackedSource,
+      file: new File([psdBytes], SAMPLE_PSD_NAME),
+      vendor: NOOP_VENDOR,
+      signal: new AbortController().signal,
+    };
+
+    const inspected = await extractor.inspect(ctx);
+    expect(inspected.metadata).toMatchObject({ format: "psd", width: 640, height: 426 });
+    expect(bytesRead).toBeLessThan(psdBytes.byteLength);
+  });
 });

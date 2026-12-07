@@ -16,7 +16,7 @@ import {
   type TargetEntry,
 } from "@anyfile/viewer-protocol";
 import { parseExifPayload, type ExifSummary } from "./exif";
-import { readHeifMetadata } from "./heif-meta";
+import { readHeifMetadataFromSource } from "./heif-meta";
 import { classifyHeifError } from "./heif-runtime";
 import { MAX_HEIF_SOURCE_BYTES, MAX_JXL_FRAMES, MAX_MODERN_RASTER_SOURCE_BYTES, PROBE_BYTES, checkDimensions } from "./limits";
 import { loadHeifDecoder, openJxl, renderJxlFrame, type JxlSession } from "./node-decode";
@@ -38,13 +38,22 @@ function mapError(error: unknown, fallback: string): never {
   fail("invalid-file", error instanceof Error && error.message ? error.message : fallback, error);
 }
 
-async function detect(context: ExtractContext): Promise<ModernFormat> {
+const INITIAL_PROBE_BYTES = 64 * 1024;
+
+async function detect(context: ExtractContext, enforceFullSizeLimit = false): Promise<ModernFormat> {
   if (context.signal.aborted) throw abortError();
   const { source, signal } = context;
-  if (source.size > MAX_MODERN_RASTER_SOURCE_BYTES) fail("resource-limit", "Image exceeds the 256 MiB input limit.");
-  const format = source.size > 0 ? inspectModernHeader(await source.read(0, PROBE_BYTES, signal), source.size) : undefined;
+  let format = source.size > 0
+    ? inspectModernHeader(await source.read(0, Math.min(INITIAL_PROBE_BYTES, source.size), signal), source.size)
+    : undefined;
+  if (!format && source.size > INITIAL_PROBE_BYTES) {
+    format = inspectModernHeader(await source.read(0, Math.min(PROBE_BYTES, source.size), signal), source.size);
+  }
   if (!format) fail("invalid-file", "Not a valid JPEG XL or HEVC-coded HEIF/HEIC image.");
-  if (format === "HEIC" && source.size > MAX_HEIF_SOURCE_BYTES) fail("resource-limit", "HEIF image exceeds the 128 MiB input limit.");
+  if (enforceFullSizeLimit) {
+    if (format === "HEIC" && source.size > MAX_HEIF_SOURCE_BYTES) fail("resource-limit", "HEIF image exceeds the 128 MiB input limit.");
+    if (source.size > MAX_MODERN_RASTER_SOURCE_BYTES) fail("resource-limit", "Image exceeds the 256 MiB input limit.");
+  }
   return format;
 }
 
@@ -54,10 +63,14 @@ async function readAll(context: ExtractContext) {
   return bytes;
 }
 
-async function withJxl<T>(context: ExtractContext, run: (session: JxlSession) => T | Promise<T>): Promise<T> {
+async function withJxl<T>(
+  context: ExtractContext,
+  options: { readonly metadataOnly?: boolean },
+  run: (session: JxlSession) => T | Promise<T>,
+): Promise<T> {
   let session: JxlSession | undefined;
   try {
-    session = await openJxl(context.source, context.vendor, context.signal);
+    session = await openJxl(context.source, context.vendor, context.signal, options);
     if (session.frameCount > MAX_JXL_FRAMES) fail("resource-limit", "JPEG XL animation exceeds the 4096 frame limit.");
     return await run(session);
   } catch (error) {
@@ -95,7 +108,7 @@ async function describe(context: ExtractContext): Promise<Described> {
   const format = await detect(context);
   const base = { format: format === "JXL" ? "JPEG XL" : "HEIC", sizeBytes: context.source.size };
   if (format === "HEIC") {
-    const meta = readHeifMetadata(await readAll(context));
+    const meta = await readHeifMetadataFromSource(context.source, context.signal);
     if (!meta || meta.width === undefined || meta.height === undefined) fail("invalid-file", "HEIF container has no readable primary image.");
     const turned = meta.rotation === 90 || meta.rotation === 270;
     const metadata: Record<string, JsonValue> = {
@@ -118,7 +131,7 @@ async function describe(context: ExtractContext): Promise<Described> {
     return { metadata, frameCount: 1 };
   }
   const exif = await readJxlExif(context);
-  return withJxl(context, (session) => {
+  return withJxl(context, { metadataOnly: true }, (session) => {
     // Render a 1x1 region only: jxl-oxide reports bit depth and alpha through its PNG output.
     session.image.renderingRegion = { left: 0, top: 0, width: 1, height: 1 };
     const probe = renderJxlFrame(session, 0);
@@ -204,9 +217,9 @@ const modernRasterExtractor: StructuredExtractor = {
     if (!Number.isFinite(params.maxDimension) || params.maxDimension < 1) {
       fail("invalid-argument", `maxDimension must be a positive number, received ${params.maxDimension}.`);
     }
-    const format = await detect(context);
+    const format = await detect(context, true);
     if (format === "JXL") {
-      return withJxl(context, (session) => {
+      return withJxl(context, {}, (session) => {
         const frame = renderJxlFrame(session, resolveFrame(params.target, session.frameCount));
         return downscaleRgba({ width: frame.width, height: frame.height, data: frame.rgba }, params.maxDimension, PLUGIN_ID);
       });
@@ -223,7 +236,8 @@ const modernRasterExtractor: StructuredExtractor = {
     try {
       const decoded = decoder.decodePrimary(bytes);
       checkDimensions(decoded.width, decoded.height);
-      return downscaleRgba({ width: decoded.width, height: decoded.height, data: new Uint8ClampedArray(decoded.rgba) }, params.maxDimension, PLUGIN_ID);
+      const rgba = decoded.rgba instanceof Uint8ClampedArray ? decoded.rgba : new Uint8ClampedArray(decoded.rgba);
+      return downscaleRgba({ width: decoded.width, height: decoded.height, data: rgba }, params.maxDimension, PLUGIN_ID);
     } catch (error) {
       return mapError(error, "HEIF primary image could not be decoded.");
     }

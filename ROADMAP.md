@@ -66,7 +66,7 @@
 - [ ] 中 | 重构 `print-3d`（`.amf` / `.3mf`）XML 解析为 Worker 流式解析 | 当前 `.amf` 与 `.3mf` 内 XML 条目在主线程全量 `DOMParser` 建树（128 MiB）；迁入 Worker 并改为流式 SAX/分块解析顶点与三角形，降低内存放大
 - [ ] 中 | 重构 `har`（Web 与 Agent）为流式/分块条目索引与按需正文读取 | 当前整文件读取后全量 `JSON.parse`（128 MiB），大抓包在 Web 与 Agent 512 MiB Worker 易 OOM；改为流式扫描 `log.entries` 建轻量偏移索引，按需分片读取单条请求/响应正文
 - [ ] 中 | 重构 `dev-source-map`（Web 与 Agent）为流式/分块索引与按需 `sourcesContent`/VLQ 解码 | 当前整文件 `JSON.parse` 并一次性解码全部 VLQ 映射（128 MiB）；改为流式提取 `sources`/`names` 与按需解码目标行段/源文件内容，避免 512 MiB Worker OOM
-- [ ] 高 | 重构二进制/图像/漫画 `./extract` 的 128–256 MiB 全量读取为范围读与按需解码 | 覆盖 `photoshop`（256 MiB + 重复 `buffer.slice`）、`camera-raw`/`hdr-image`/`general-raster`（TGA/Netpbm 256 MiB）、`modern-raster`（HEIC 128 / JXL 256 MiB）、`comic-book`（CBR/CB7 128 MiB 且 `inspect` 解压全图）；改为范围读元数据与按需解码/流式解压，不通过砍小文件上限来拒读大文件
+- [x] 高 | 重构二进制/图像/漫画 `./extract` 的 128–256 MiB 全量读取为范围读与按需解码 | 已重构 `photoshop`（`range-inspect.ts` 跳过 Section 5 合成图与 >32 MiB 图层通道数据，消除 `buffer.slice` 及 `Uint8ClampedArray` 重复拷贝）、`comic-book`（`readCompressedArchive` 新增 `metadataOnly` 跳过 CBR/CB7 全图解压）、`general-raster`（TGA/Netpbm `inspect`/`read` 仅读头不解码像素）、`hdr-image`（OpenEXR/Radiance HDR `inspect`/`read` 仅范围读文件头）、`modern-raster`（HEIC 范围读 `ftyp`/`meta`/`Exif` 跳过 `mdat`，JXL 渐进分块与早停）、`camera-raw`（TIFF 类 RAW 范围读 IFD 元数据免加载 LibRaw，非 TIFF 回退 LibRaw），各插件均补充范围读回归测试。提交 `agent/2026-12-07-extract-range-read`
 - [ ] 高 | 重构 Office 与 WASM 数据类插件（Web 与 Agent）为按需范围读/流式/Worker | 覆盖 `excel`（128 MiB 全量 `xlsx.read`，且 GA4 近 7 天 `xlsm` 在 `1_10mb` 触发 `resource-limit` 疑似稀疏空格式单元格误触上限）、`duckdb`（128 MiB 内存注册→优先 `filePath`）、`djvu`/`mpp`/`visio`（128 MiB WASM 全量缓冲→`readSync`/`mountEmscripten`）及 Web 侧 `word`/`powerpoint`/`legacy-office`（128 MiB 主线程全量读→按需读 part/Worker）；暂无法流式化的保留大上限并按需加大内存预算，禁止硬砍至 16–32 MiB
 
 ## 待处理建议

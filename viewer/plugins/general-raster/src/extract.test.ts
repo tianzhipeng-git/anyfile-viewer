@@ -79,4 +79,41 @@ describe("general-raster ./extract", () => {
     await expect(extractor.renderImage!(context("sample.tga"), { maxDimension: 0 }))
       .rejects.toMatchObject({ code: "invalid-argument" });
   });
+
+  it("inspects large TGA and Netpbm headers without reading pixel payloads", async () => {
+    // Synthetic 2048x1024 uncompressed 24-bit TGA (6 MiB virtual file): only the 64 KiB probe prefix should be read.
+    const tgaHeader = new Uint8Array(18);
+    tgaHeader[2] = 2;
+    tgaHeader[12] = 0; tgaHeader[13] = 8; // width = 2048
+    tgaHeader[14] = 0; tgaHeader[15] = 4; // height = 1024
+    tgaHeader[16] = 24;
+    const tgaSize = 18 + 2048 * 1024 * 3;
+    let tgaReads = 0;
+    const tgaCtx: ExtractContext = {
+      source: {
+        name: "large.tga",
+        size: tgaSize,
+        async read(offset, length) {
+          const end = Math.min(tgaSize, offset + length);
+          const out = new Uint8Array(Math.max(0, end - offset));
+          if (offset < tgaHeader.length) out.set(tgaHeader.subarray(offset, Math.min(tgaHeader.length, end)));
+          tgaReads += out.byteLength;
+          return out;
+        },
+        readSync(offset, target) {
+          const end = Math.min(tgaSize, offset + target.byteLength);
+          const written = Math.max(0, end - offset);
+          if (offset < tgaHeader.length) target.set(tgaHeader.subarray(offset, Math.min(tgaHeader.length, end)));
+          tgaReads += written;
+          return written;
+        },
+      },
+      file: new File([tgaHeader], "large.tga"),
+      vendor: NOOP_VENDOR,
+      signal: new AbortController().signal,
+    };
+    const inspected = await extractor.inspect(tgaCtx);
+    expect(inspected.metadata).toMatchObject({ format: "TGA", width: 2048, height: 1024, bitDepth: 24, hasAlpha: false });
+    expect(tgaReads).toBeLessThanOrEqual(64 * 1024);
+  });
 });

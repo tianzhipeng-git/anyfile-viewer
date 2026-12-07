@@ -1,4 +1,4 @@
-import { ViewerError } from "@anyfile/viewer-protocol";
+import { abortError, ViewerError, type BinarySource } from "@anyfile/viewer-protocol";
 import {
   decompressB44,
   decompressPiz,
@@ -84,6 +84,99 @@ function countSampledLines(chunkY: number, linesInChunk: number, ySampling: numb
   return count;
 }
 
+export interface ParsedExrHeaders {
+  readonly multiPart: boolean;
+  readonly parts: readonly ExrPartHeader[];
+  readonly offsetTableStart: number;
+}
+
+const INITIAL_EXR_HEADER_READ = 64 * 1024;
+const MAX_EXR_HEADER_READ = 8 * 1024 * 1024;
+
+export function buildExrPartSummaries(parts: readonly ExrPartHeader[]): HdrPartSummary[] {
+  return parts.map((part) => ({
+    index: part.index,
+    name: part.name,
+    width: part.width,
+    height: part.height,
+    compression: EXR_COMPRESSION_NAMES[part.compression] ?? `Code ${part.compression}`,
+    tiled: part.tiled,
+    envmap: part.envmap,
+    layers: part.layers.map((l) => l.info),
+    channelCount: part.channels.length,
+  }));
+}
+
+export function buildExrPartMetadata(part: ExrPartHeader): HdrMetadataEntry[] {
+  return [
+    { key: "compression", value: EXR_COMPRESSION_NAMES[part.compression] ?? `Code ${part.compression}` },
+    { key: "layout", value: part.tiled ? `Tiled (${part.tiles?.xSize}×${part.tiles?.ySize})` : "Scanline" },
+    { key: "channels", value: part.channels.map((c) => c.name).join(", ") },
+    ...(part.envmap ? [{ key: "envmap", value: part.envmap }] : []),
+    ...part.metadata,
+  ];
+}
+
+export function parseExrHeaderPrefix(bytes: Uint8Array): ParsedExrHeaders {
+  if (bytes.byteLength < 12) throw new ViewerError("invalid-file", "File is too short to be an OpenEXR image.");
+  if (bytes[0] !== EXR_MAGIC[0] || bytes[1] !== EXR_MAGIC[1] || bytes[2] !== EXR_MAGIC[2] || bytes[3] !== EXR_MAGIC[3]) {
+    throw new ViewerError("invalid-file", "Invalid OpenEXR magic signature.");
+  }
+
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const versionField = view.getUint32(4, true);
+  const version = versionField & 0xff;
+  if (version !== 2) throw new ViewerError("invalid-file", `Unsupported OpenEXR version ${version}.`);
+
+  const singleTiled = (versionField & 0x200) !== 0;
+  const longNames = (versionField & 0x400) !== 0;
+  const nonImage = (versionField & 0x800) !== 0;
+  const multiPart = (versionField & 0x1000) !== 0;
+  const maxNameLen = longNames ? 255 : 31;
+
+  if (nonImage && !multiPart) throw new ViewerError("invalid-file", "OpenEXR deep-data images are not supported.");
+
+  let offset = 8;
+  const parts: ExrPartHeader[] = [];
+
+  if (multiPart) {
+    while (offset < bytes.byteLength && bytes[offset] !== 0) {
+      if (parts.length >= MAX_EXR_PARTS) {
+        throw new ViewerError("resource-limit", `OpenEXR part count exceeds ${MAX_EXR_PARTS}.`);
+      }
+      const parsed = parseExrPartHeader(bytes, view, offset, parts.length, maxNameLen, false);
+      parts.push(parsed.header);
+      offset = parsed.nextOffset;
+    }
+    if (offset >= bytes.byteLength) throw new ViewerError("invalid-file", "Truncated OpenEXR multi-part header.");
+    if (bytes[offset] === 0) offset++;
+  } else {
+    const parsed = parseExrPartHeader(bytes, view, offset, 0, maxNameLen, singleTiled);
+    parts.push(parsed.header);
+    offset = parsed.nextOffset;
+  }
+
+  if (parts.length === 0) throw new ViewerError("invalid-file", "OpenEXR file contains no image parts.");
+  return { multiPart, parts, offsetTableStart: offset };
+}
+
+/** Reads only the OpenEXR header prefix via range reads, growing exponentially if multi-part headers exceed 64 KiB. */
+export async function readExrHeadersFromSource(source: BinarySource, signal: AbortSignal): Promise<ParsedExrHeaders> {
+  const maxRead = Math.min(source.size, MAX_EXR_HEADER_READ);
+  let length = Math.min(maxRead, INITIAL_EXR_HEADER_READ);
+  while (true) {
+    if (signal.aborted) throw abortError();
+    const prefix = await source.read(0, length, signal);
+    if (signal.aborted) throw abortError();
+    try {
+      return parseExrHeaderPrefix(prefix);
+    } catch (error) {
+      if (length >= maxRead || (error instanceof ViewerError && error.code === "resource-limit")) throw error;
+      length = Math.min(maxRead, length * 2);
+    }
+  }
+}
+
 export class ExrDocument {
   private readonly view: DataView;
 
@@ -97,44 +190,9 @@ export class ExrDocument {
   }
 
   static parse(bytes: Uint8Array): ExrDocument {
-    if (bytes.byteLength < 12) throw new ViewerError("invalid-file", "File is too short to be an OpenEXR image.");
-    if (bytes[0] !== EXR_MAGIC[0] || bytes[1] !== EXR_MAGIC[1] || bytes[2] !== EXR_MAGIC[2] || bytes[3] !== EXR_MAGIC[3]) {
-      throw new ViewerError("invalid-file", "Invalid OpenEXR magic signature.");
-    }
-
+    const { multiPart, parts, offsetTableStart } = parseExrHeaderPrefix(bytes);
     const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-    const versionField = view.getUint32(4, true);
-    const version = versionField & 0xff;
-    if (version !== 2) throw new ViewerError("invalid-file", `Unsupported OpenEXR version ${version}.`);
-
-    const singleTiled = (versionField & 0x200) !== 0;
-    const longNames = (versionField & 0x400) !== 0;
-    const nonImage = (versionField & 0x800) !== 0;
-    const multiPart = (versionField & 0x1000) !== 0;
-    const maxNameLen = longNames ? 255 : 31;
-
-    if (nonImage && !multiPart) throw new ViewerError("invalid-file", "OpenEXR deep-data images are not supported.");
-
-    let offset = 8;
-    const parts: ExrPartHeader[] = [];
-
-    if (multiPart) {
-      while (offset < bytes.byteLength && bytes[offset] !== 0) {
-        if (parts.length >= MAX_EXR_PARTS) {
-          throw new ViewerError("resource-limit", `OpenEXR part count exceeds ${MAX_EXR_PARTS}.`);
-        }
-        const parsed = parseExrPartHeader(bytes, view, offset, parts.length, maxNameLen, false);
-        parts.push(parsed.header);
-        offset = parsed.nextOffset;
-      }
-      if (offset < bytes.byteLength && bytes[offset] === 0) offset++;
-    } else {
-      const parsed = parseExrPartHeader(bytes, view, offset, 0, maxNameLen, singleTiled);
-      parts.push(parsed.header);
-      offset = parsed.nextOffset;
-    }
-
-    if (parts.length === 0) throw new ViewerError("invalid-file", "OpenEXR file contains no image parts.");
+    let offset = offsetTableStart;
 
     const offsetTables: number[][] = [];
     for (const part of parts) {
@@ -152,17 +210,7 @@ export class ExrDocument {
   }
 
   getPartSummaries(): HdrPartSummary[] {
-    return this.parts.map((part) => ({
-      index: part.index,
-      name: part.name,
-      width: part.width,
-      height: part.height,
-      compression: EXR_COMPRESSION_NAMES[part.compression] ?? `Code ${part.compression}`,
-      tiled: part.tiled,
-      envmap: part.envmap,
-      layers: part.layers.map((l) => l.info),
-      channelCount: part.channels.length,
-    }));
+    return buildExrPartSummaries(this.parts);
   }
 
   decodeLayer(partIndex: number, requestedLayerId?: string): HdrDecodedFrame {
@@ -201,13 +249,7 @@ export class ExrDocument {
       }
     }
 
-    const metadata: HdrMetadataEntry[] = [
-      { key: "compression", value: EXR_COMPRESSION_NAMES[part.compression] ?? `Code ${part.compression}` },
-      { key: "layout", value: part.tiled ? `Tiled (${part.tiles?.xSize}×${part.tiles?.ySize})` : "Scanline" },
-      { key: "channels", value: part.channels.map((c) => c.name).join(", ") },
-      ...(part.envmap ? [{ key: "envmap", value: part.envmap }] : []),
-      ...part.metadata,
-    ];
+    const metadata = buildExrPartMetadata(part);
 
     return {
       format: "openexr",
