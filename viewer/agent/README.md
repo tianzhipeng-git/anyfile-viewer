@@ -18,7 +18,8 @@ Requires **Node.js 24+**. Rendering documents, CAD, and 3D also needs a local Ch
 The skill tells the agent when to use `anyfile` and how to follow the inspect → read / query / render workflow. The agent runs the CLI through `npx -y anyfile-cli`, or you can install it globally with `npm i -g anyfile-cli`.
 
 ```bash
-anyfile inspect ./archive.pst                      # format, capabilities, metadata, target ids
+anyfile inspect ./archive.pst                      # format, capabilities, render engines, metadata, target ids
+anyfile inspect ./a.png ./b.pdf ./c.dwg            # batch-probe several files in one call
 anyfile read ./archive.pst --target <target-id>    # structured Markdown / JSON, paginated
 anyfile query ./data.duckdb --sql "SELECT * FROM items LIMIT 20"
 anyfile render ./drawing.dwg --out preview.png     # bounded PNG preview

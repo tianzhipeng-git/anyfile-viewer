@@ -57,7 +57,7 @@ const MCP_TOOLS = [
     name: "inspect_file",
     annotations: READ_ONLY_ANNOTATIONS,
     description:
-      "Inspect one local file (via `path`, or an embedded archive member / email attachment via `entry`/`entries`) or several files at once (via `paths`) to identify each file's format, supported capabilities (read/query/render), metadata, and readable targets.",
+      "Inspect one local file (via `path`, or an embedded archive member / email attachment via `entry`/`entries`) or several files at once (via `paths`) to identify each file's format, supported capabilities (read/query/render), render engines (`renderEngines`: `chromium` always, plus `node-pixel` for natively-rendered formats), metadata, and readable targets.",
     inputSchema: {
       type: "object",
       properties: {

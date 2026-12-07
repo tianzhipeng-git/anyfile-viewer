@@ -45,6 +45,7 @@ export {
 export type {
   AgentCapability,
   AgentErrorCode,
+  AgentRenderEngine,
   AgentFileError,
   BinarySource,
   EmscriptenFS,

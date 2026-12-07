@@ -120,6 +120,29 @@ describe("@anyfile/agent CLI & MCP end-to-end", { timeout: 60_000 }, () => {
     expect(JSON.parse(inspectLink.stdout).pluginId).toBe("apple-plist");
   });
 
+  it("reports render engines and batch-inspects several CLI paths in one call", async () => {
+    // Single inspect exposes renderEngines: chromium always, node-pixel only for native renderers.
+    const sqliteInfo = JSON.parse((await runCli(["inspect", SQLITE_SAMPLE])).stdout);
+    expect(sqliteInfo.renderEngines).toContain("chromium");
+
+    const psdInfo = JSON.parse((await runCli(["inspect", PSD_SAMPLE])).stdout);
+    expect(psdInfo.capabilities).toContain("render");
+    expect(psdInfo.renderEngines).toEqual(expect.arrayContaining(["chromium", "node-pixel"]));
+
+    // Multiple positional paths return a per-path array, mixing success and errors.
+    const missingPath = join(tempDir, "does-not-exist.sqlite");
+    const batch = await runCli(["inspect", SQLITE_SAMPLE, PLIST_SAMPLE, missingPath]);
+    expect(batch.exitCode).toBe(0);
+    const batchResults = JSON.parse(batch.stdout);
+    expect(Array.isArray(batchResults)).toBe(true);
+    expect(batchResults).toHaveLength(3);
+    expect(batchResults[0]).toMatchObject({ path: SQLITE_SAMPLE });
+    expect(batchResults[0].result.pluginId).toBe("sqlite-database");
+    expect(batchResults[1].result.pluginId).toBe("apple-plist");
+    expect(batchResults[2].path).toBe(missingPath);
+    expect(batchResults[2].error).toBeTruthy();
+  });
+
   it("falls back to magic bytes when file has no extension and writes --out file", async () => {
     const noExtPath = join(tempDir, "mystery-blob");
     await copyFile(SQLITE_SAMPLE, noExtPath);
