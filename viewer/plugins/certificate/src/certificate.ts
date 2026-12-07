@@ -132,13 +132,17 @@ function oidName(oid: string, map: Readonly<Record<string, string>>): string {
   return map[oid] ?? oid;
 }
 
-function readAlgorithm(bytes: Uint8Array, node: DerNode | undefined, budget: DerBudget): { oid: string; params?: DerNode } {
+export function signatureAlgorithmName(oid: string): string {
+  return oidName(oid, SIGNATURE_ALGORITHMS);
+}
+
+export function readAlgorithm(bytes: Uint8Array, node: DerNode | undefined, budget: DerBudget): { oid: string; params?: DerNode } {
   const oidNode = node ? child(bytes, node, 0, budget) : undefined;
   const oid = oidNode ? readOid(bytes, oidNode) : "";
   return { oid, params: node ? child(bytes, node, 1, budget) : undefined };
 }
 
-function parseName(bytes: Uint8Array, node: DerNode, budget: DerBudget): DistinguishedName {
+export function parseName(bytes: Uint8Array, node: DerNode, budget: DerBudget): DistinguishedName {
   const attributes: NameAttribute[] = [];
   for (const rdn of childNodes(bytes, node, budget)) {
     for (const attribute of childNodes(bytes, rdn, budget)) {
@@ -250,7 +254,7 @@ function decodeExtension(bytes: Uint8Array, value: Uint8Array, oid: string, budg
   return { summary: `${value.byteLength} bytes`, items: [] };
 }
 
-function publicKeyInfo(
+export function publicKeyInfo(
   bytes: Uint8Array,
   node: DerNode | undefined,
   budget: DerBudget,
@@ -279,7 +283,7 @@ function publicKeyInfo(
   return { algorithm, curve, bits: curve ? undefined : bits.byteLength * 8 };
 }
 
-function parseExtensions(
+export function parseExtensions(
   bytes: Uint8Array,
   node: DerNode,
   budget: DerBudget,
@@ -365,7 +369,7 @@ export function parseCertificate(der: Uint8Array): CertificateReport {
     issuer: parseName(der, issuerNode, budget),
     notBefore: validity[0] ? readTime(der, validity[0]) : undefined,
     notAfter: validity[1] ? readTime(der, validity[1]) : undefined,
-    signatureAlgorithm: oidName(signatureOid, SIGNATURE_ALGORITHMS),
+    signatureAlgorithm: signatureAlgorithmName(signatureOid),
     publicKeyAlgorithm: publicKey.algorithm,
     publicKeyBits: publicKey.bits,
     publicKeyCurve: publicKey.curve,
