@@ -8,7 +8,7 @@ Browse the searchable online directory at [`/en/formats`](https://www.anyfile.to
 | Metric | Count |
 | --- | ---: |
 | Registered viewer plugins | 67 |
-| Unique declared extensions | 449 |
+| Unique declared extensions | 452 |
 | Agent structured extraction (`inspect` / `read`) | 46 |
 | Agent read-only SQL (`query`) | 2 |
 | Agent fast Node PNG render (`renderImage`) | 8 |
@@ -83,5 +83,5 @@ Browse the searchable online directory at [`/en/formats`](https://www.anyfile.to
 | `statistical-data` | [`stat-data`](../viewer/plugins/stat-data/README.md) | `.dta`, `.por`, `.sas7bdat`, `.sav`, `.xpt`, `.zsav` | Yes | Yes | — | Chromium PNG | — | none |
 | `visio` | [`visio`](../viewer/plugins/visio/README.md) | `.vsd`, `.vsdx` | Yes | Yes | — | Chromium PNG | — | none |
 | `word-document` | [`word`](../viewer/plugins/word/README.md) | `.docx` | Yes | Yes | — | Chromium PNG | — | none |
-| `x509-certificate` | [`certificate`](../viewer/plugins/certificate/README.md) | `.cer`, `.crt`, `.der`, `.pem` | Yes | Yes | — | Chromium PNG | — | none |
+| `x509-certificate` | [`certificate`](../viewer/plugins/certificate/README.md) | `.cer`, `.crt`, `.csr`, `.der`, `.p7b`, `.p7c`, `.pem` | Yes | Yes | — | Chromium PNG | — | none |
 | `xps-reader` | [`xps`](../viewer/plugins/xps/README.md) | `.oxps`, `.xps` | Yes | Yes | — | Chromium PNG | — | none |

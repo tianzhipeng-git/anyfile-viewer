@@ -31,7 +31,7 @@
 - [ ] 中 | 为音视频插件（`browser-audio`、`browser-video`、`non-native-audio`、`non-native-video`、`ffmpeg-audio`、`ffmpeg-video`）补齐容器元数据与内嵌字幕 `./extract` | 目前音视频插件均无 `./extract`，Agent 无法低成本获取时长、编码、音轨/字幕轨清单或内嵌文本字幕
 - [ ] 中 | 为 `postscript-document`（`.eps`/`.epsf`/`.epsi`/`.ps`/`.ai`，`viewer/plugins/postscript`）补齐 `./extract` | 已有按页渲染但无 `./extract`，Agent 无法免 Chromium 读取 DSC 元数据（页数、尺寸、标题）与内嵌文本
 - [ ] 中 | 为分层设计插件 `ora-krita`（`.ora`/`.kra`）与 `pixelmator-pxd`（`.pxd`）补齐 `./extract` 与 Node 侧 `renderImage` | 补齐图层树/画布元数据提取与免浏览器合图预览，与 `photoshop-document` 能力对齐
-- [ ] 低 | 为 `x509-certificate`（`viewer/plugins/certificate`）扩展 CSR（`.csr`）与 PKCS#7（`.p7b`/`.p7c`）只读结构检查 | `viewer/plugins/certificate/README.md` 列为缺失，可复用现有 ASN.1/PEM/DER 解析能力
+- [x] 低 | 为 `x509-certificate`（`viewer/plugins/certificate`）扩展 CSR（`.csr`）与 PKCS#7（`.p7b`/`.p7c`）只读结构检查 | 已新增 `src/container.ts`：按外层结构区分证书/CSR/PKCS#7；CSR 解析使用者、公钥、签名算法与 `extensionRequest` 请求扩展，PKCS#7 从 `SignedData` 提取内嵌证书复用 `parseCertificate`；`probe` 按 PEM 标签与 DER 外层序列识别 CSR/P7B，Manifest 增加 `.csr`/`.p7b`/`.p7c`；UI 与 `./extract` 均支持 CSR 展示/提取。新增 `container.test.ts` 及 probe/index/extract 用例与 OpenSSL 生成的 CSR（PEM/DER）与 PKCS#7 样例。提交 `agent/2026-12-08-cert-csr`
 - [ ] 低 | 为 `ffmpeg-audio`（`viewer/plugins/ffmpeg-audio`）补齐 M4A ALAC 与 WAV IMA/MS ADPCM 音频播放 | `docs/domains/audio.md` 标记 ALAC 为 planned、ADPCM 为 candidate
 - [ ] 中 | 为 `mesh-3d`（`viewer/plugins/mesh-3d`）补齐 glTF/GLB 的 Draco、Meshopt 与 KTX2 压缩扩展支持 | `docs/domains/3d.md` 与 `viewer/plugins/mesh-3d/README.md` 列为缺口，现代 glTF/GLB 普遍启用压缩
 - [ ] 中 | 为 `sqlite-database`（`viewer/plugins/sqlite`）与 `duckdb-data`（`viewer/plugins/duckdb`）Web 端增加只读 SQL 查询控制台 | 两者 README 均记录 Web 端仅支持内置分页，不支持自定义只读 SQL 查询
