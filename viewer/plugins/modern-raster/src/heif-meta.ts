@@ -1,3 +1,4 @@
+import { abortError, type BinarySource } from "@anyfile/viewer-protocol";
 import { parseExifPayload, type ExifSummary } from "./exif";
 import { ascii, readBoxes, u16be, u32be, u64be, type Box } from "./probe-format";
 
@@ -25,6 +26,9 @@ interface Location { readonly method: number; readonly baseOffset: number; reado
 
 const MAX_ITEMS = 256;
 const MAX_EXIF_BYTES = 1024 * 1024;
+const MAX_TOP_BOXES = 256;
+const MAX_FTYP_BOX_BYTES = 64 * 1024;
+const MAX_META_BOX_BYTES = 16 * 1024 * 1024;
 const IMAGE_TYPES = new Set(["hvc1", "hev1", "av01", "grid", "iden", "iovl", "jpeg", "unci", "vvc1", "j2k1", "mski"]);
 
 function fullBoxChildren(bytes: Uint8Array, box: Box, skip: number, budget: { count: number }) {
@@ -152,37 +156,37 @@ function itemData(bytes: Uint8Array, location: Location | undefined, idat: Box |
   return joined;
 }
 
-/** Returns `undefined` when the bytes are not a parseable HEIF container. */
-export function readHeifMetadata(bytes: Uint8Array): HeifMetadata | undefined {
-  const budget = { count: 0 };
-  const top = readBoxes(bytes, 0, bytes.length, 0, budget);
-  const ftyp = top?.find((box) => box.type === "ftyp");
-  const meta = top?.find((box) => box.type === "meta");
-  if (!top || !ftyp || !meta) return undefined;
+function parseHeifBoxes(
+  ftypBytes: Uint8Array,
+  ftyp: Box,
+  metaBytes: Uint8Array,
+  meta: Box,
+  budget: { count: number },
+) {
   const brands: string[] = [];
   for (let at = ftyp.contentStart; at + 4 <= ftyp.end; at += 4) {
-    const brand = ascii(bytes, at, 4);
+    const brand = ascii(ftypBytes, at, 4);
     if (brand && at !== ftyp.contentStart + 4 && !brands.includes(brand)) brands.push(brand);
   }
-  const children = fullBoxChildren(bytes, meta, 4, budget);
+  const children = fullBoxChildren(metaBytes, meta, 4, budget);
   const find = (type: string) => children.find((child) => child.type === type);
   const pitm = find("pitm");
-  const primary = pitm ? (bytes[pitm.contentStart] === 0 ? u16be(bytes, pitm.contentStart + 4) : u32be(bytes, pitm.contentStart + 4)) : undefined;
+  const primary = pitm ? (metaBytes[pitm.contentStart] === 0 ? u16be(metaBytes, pitm.contentStart + 4) : u32be(metaBytes, pitm.contentStart + 4)) : undefined;
   const iinf = find("iinf");
-  const items = iinf ? parseItems(bytes, iinf, budget) : [];
+  const items = iinf ? parseItems(metaBytes, iinf, budget) : [];
   const iloc = find("iloc");
-  const locations = iloc ? parseLocations(bytes, iloc) : new Map<number, Location>();
+  const locations = iloc ? parseLocations(metaBytes, iloc) : new Map<number, Location>();
   const iref = find("iref");
-  const refs = iref ? parseReferences(bytes, iref, budget) : [];
+  const refs = iref ? parseReferences(metaBytes, iref, budget) : [];
   const iprp = find("iprp");
-  const props = iprp ? parseProperties(bytes, iprp, budget) : new Map<number, Box[]>();
+  const props = iprp ? parseProperties(metaBytes, iprp, budget) : new Map<number, Box[]>();
 
   const tiles = new Set(refs.filter((ref) => ref.type === "dimg").flatMap((ref) => ref.to));
   const aux = refs.filter((ref) => ref.type === "auxl").map((ref) => ref.from);
   const thumbnails = new Set(refs.filter((ref) => ref.type === "thmb").map((ref) => ref.from));
   const auxKinds = aux.map((id) => {
     const auxC = props.get(id)?.find((box) => box.type === "auxC");
-    return auxC ? new TextDecoder().decode(bytes.subarray(auxC.contentStart + 4, auxC.end)) : "";
+    return auxC ? new TextDecoder().decode(metaBytes.subarray(auxC.contentStart + 4, auxC.end)) : "";
   });
   const images = items.filter((item) => IMAGE_TYPES.has(item.type));
   const topLevel = images.filter((item) => !tiles.has(item.id) && !aux.includes(item.id) && !thumbnails.has(item.id));
@@ -200,21 +204,103 @@ export function readHeifMetadata(bytes: Uint8Array): HeifMetadata | undefined {
   const exifItem = items.find((item) => item.type === "Exif"
     && refs.some((ref) => ref.type === "cdsc" && ref.from === item.id && (primary === undefined || ref.to.includes(primary))))
     ?? items.find((item) => item.type === "Exif");
-  const exifBytes = exifItem ? itemData(bytes, locations.get(exifItem.id), find("idat")) : undefined;
 
-  return {
+  const base: Omit<HeifMetadata, "exif"> = {
     brands,
     ...(primaryItem ? { primaryCodec: primaryItem.type } : {}),
-    ...(ispe ? { width: u32be(bytes, ispe.contentStart + 4), height: u32be(bytes, ispe.contentStart + 8) } : {}),
-    ...(pixi && bytes[pixi.contentStart + 4] > 0 ? { bitDepth: bytes[pixi.contentStart + 5] } : {}),
-    ...(irot ? { rotation: (bytes[irot.contentStart] & 3) * 90 } : {}),
+    ...(ispe ? { width: u32be(metaBytes, ispe.contentStart + 4), height: u32be(metaBytes, ispe.contentStart + 8) } : {}),
+    ...(pixi && metaBytes[pixi.contentStart + 4] > 0 ? { bitDepth: metaBytes[pixi.contentStart + 5] } : {}),
+    ...(irot ? { rotation: (metaBytes[irot.contentStart] & 3) * 90 } : {}),
     mirrored: primaryProps.some((box) => box.type === "imir"),
-    ...(colr ? { colorProfile: ascii(bytes, colr.contentStart, 4) } : {}),
+    ...(colr ? { colorProfile: ascii(metaBytes, colr.contentStart, 4) } : {}),
     hasAlpha: auxKinds.some((kind) => /alpha|hevc:2015:auxid:1\b/.test(kind)),
     hasDepth: auxKinds.some((kind) => /depth|hevc:2015:auxid:2\b/.test(kind)),
     imageCount: topLevel.length,
     thumbnailCount: thumbnails.size,
     itemCount: items.length,
-    ...(exifBytes ? { exif: parseExifPayload(exifBytes) } : {}),
   };
+
+  return { base, exifLocation: exifItem ? locations.get(exifItem.id) : undefined, idat: find("idat") };
+}
+
+/** Returns `undefined` when the bytes are not a parseable HEIF container. */
+export function readHeifMetadata(bytes: Uint8Array): HeifMetadata | undefined {
+  const budget = { count: 0 };
+  const top = readBoxes(bytes, 0, bytes.length, 0, budget);
+  const ftyp = top?.find((box) => box.type === "ftyp");
+  const meta = top?.find((box) => box.type === "meta");
+  if (!top || !ftyp || !meta) return undefined;
+  const { base, exifLocation, idat } = parseHeifBoxes(bytes, ftyp, bytes, meta, budget);
+  const exifBytes = itemData(bytes, exifLocation, idat);
+  return { ...base, ...(exifBytes ? { exif: parseExifPayload(exifBytes) } : {}) };
+}
+
+async function readItemDataFromSource(
+  source: BinarySource,
+  metaBytes: Uint8Array,
+  location: Location | undefined,
+  idat: Box | undefined,
+  signal: AbortSignal,
+): Promise<Uint8Array | undefined> {
+  if (!location) return undefined;
+  if (location.method === 1) return itemData(metaBytes, location, idat);
+  if (location.method !== 0) return undefined;
+  const parts: Uint8Array[] = [];
+  let total = 0;
+  for (const extent of location.extents) {
+    const start = location.baseOffset + extent.offset;
+    const length = extent.length === 0 ? source.size - start : extent.length;
+    total += length;
+    if (start < 0 || length < 0 || start + length > source.size || total > MAX_EXIF_BYTES) return undefined;
+    if (signal.aborted) throw abortError();
+    parts.push(await source.read(start, length, signal));
+  }
+  if (parts.length === 1) return parts[0];
+  const joined = new Uint8Array(total);
+  let at = 0;
+  for (const part of parts) { joined.set(part, at); at += part.length; }
+  return joined;
+}
+
+/** Range-reads only `ftyp`, `meta`, and optional `Exif` extents from a HEIF container, skipping `mdat`. */
+export async function readHeifMetadataFromSource(
+  source: BinarySource,
+  signal: AbortSignal,
+): Promise<HeifMetadata | undefined> {
+  let ftypSlice: { bytes: Uint8Array; box: Box } | undefined;
+  let metaSlice: { bytes: Uint8Array; box: Box } | undefined;
+
+  for (let offset = 0, count = 0; offset + 8 <= source.size && count < MAX_TOP_BOXES; count++) {
+    if (signal.aborted) throw abortError();
+    const header = await source.read(offset, Math.min(16, source.size - offset), signal);
+    if (header.byteLength < 8) return undefined;
+    const size32 = u32be(header, 0);
+    const type = ascii(header, 4, 4);
+    if (size32 === undefined || !type) return undefined;
+    let headerSize = 8;
+    let size = size32 === 0 ? source.size - offset : size32;
+    if (size32 === 1) {
+      const size64 = u64be(header, 8);
+      if (size64 === undefined) return undefined;
+      headerSize = 16;
+      size = size64;
+    }
+    if (size < headerSize || offset + size > source.size) return undefined;
+
+    if (type === "ftyp" && !ftypSlice && size <= MAX_FTYP_BOX_BYTES) {
+      const bytes = await source.read(offset, size, signal);
+      ftypSlice = { bytes, box: { type, contentStart: headerSize, end: size } };
+    } else if (type === "meta" && !metaSlice && size <= MAX_META_BOX_BYTES) {
+      const bytes = await source.read(offset, size, signal);
+      metaSlice = { bytes, box: { type, contentStart: headerSize, end: size } };
+    }
+    if (ftypSlice && metaSlice) break;
+    offset += size;
+  }
+
+  if (!ftypSlice || !metaSlice) return undefined;
+  const budget = { count: 0 };
+  const { base, exifLocation, idat } = parseHeifBoxes(ftypSlice.bytes, ftypSlice.box, metaSlice.bytes, metaSlice.box, budget);
+  const exifBytes = await readItemDataFromSource(source, metaSlice.bytes, exifLocation, idat, signal);
+  return { ...base, ...(exifBytes ? { exif: parseExifPayload(exifBytes) } : {}) };
 }

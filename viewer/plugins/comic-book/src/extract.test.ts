@@ -2,9 +2,11 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
+import { importRuntime } from "@anyfile/runtime-assets";
 import { createNodeVendorAssets } from "@anyfile/runtime-assets/node";
 import { DEFAULT_READ_MAX_BYTES, type ExtractContext } from "@anyfile/viewer-protocol";
 import { assertExtractorCompliance, createBufferBinarySource } from "@anyfile/viewer-test";
+import { COMIC_ARCHIVE_RUNTIME, readCompressedArchive, type ArchiveModule } from "./compressed-archive";
 import extractor from "./extract";
 
 const EXAMPLE = resolve(process.cwd(), "examples/little-square.cbz");
@@ -66,4 +68,16 @@ describe("comic-book ./extract", () => {
   it("maps encrypted archives to encrypted-file", async () => {
     await expect(extractor.inspect(contextFor(resolve(FIXTURES, "encrypted.cbr")))).rejects.toMatchObject({ code: "encrypted-file" });
   });
+
+  it("skips decompressing page images in metadataOnly mode for CBR/CB7", async () => {
+    const vendor = createNodeVendorAssets();
+    const { default: create } = await importRuntime<{ default(options: Record<string, unknown>): Promise<ArchiveModule> }>(
+      await vendor.url(`${COMIC_ARCHIVE_RUNTIME}comic-archive.js`),
+    );
+    const mod = await create({ wasmBinary: await vendor.bytes(`${COMIC_ARCHIVE_RUNTIME}comic-archive.wasm`), print: () => {}, printErr: () => {} });
+    const bytes = new Uint8Array(readFileSync(resolve(FIXTURES, "pages.cb7")));
+    const result = readCompressedArchive(bytes, mod, { metadataOnly: true });
+    expect(result.entries.filter((e) => !e.directory)).toHaveLength(5);
+    expect(result.stored.size).toBe(0);
+  }, 30_000);
 });

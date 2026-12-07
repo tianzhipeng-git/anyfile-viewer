@@ -15,8 +15,16 @@ export const COMIC_ARCHIVE_RUNTIME = "comic-archive/3.8.9-anyfile.1/";
 export const COMPRESSED_COMIC_LIMIT = 128 * 1024 ** 2;
 /** Error messages are stable codes: protected, invalid-file, resource-limit, missing-related-file, unsupported-environment. */
 export const fail = (code: string): never => { throw new Error(code); };
-/** Lists a whole RAR/7z archive, keeping only page images and ComicInfo.xml in memory. */
-export function readCompressedArchive(bytes: Uint8Array, mod: ArchiveModule) {
+/**
+ * Lists a RAR/7z archive. By default keeps page images and ComicInfo.xml in memory (for Web viewer);
+ * when `metadataOnly` is true, skips decompressing image payloads and reads only `ComicInfo.xml`.
+ */
+export function readCompressedArchive(
+  bytes: Uint8Array,
+  mod: ArchiveModule,
+  options?: { readonly metadataOnly?: boolean },
+) {
+  const metadataOnly = options?.metadataOnly === true;
   const kind = comicArchiveKind(bytes);
   if (!kind) fail("invalid-file");
   const pointer = mod._malloc(bytes.length), buffer = mod._malloc(64 * 1024);
@@ -46,20 +54,24 @@ export function readCompressedArchive(bytes: Uint8Array, mod: ArchiveModule) {
       if (seen.size > 10000 || size < 0 || size > 32 * 1024 ** 2 || !Number.isSafeInteger(size)) fail("resource-limit");
       total += size;
       if (total > 128 * 1024 ** 2 || total > Math.max(bytes.length, 1024) * 1000) fail("resource-limit");
-      const wanted = /\.(jpe?g|png|gif|webp|avif)$/i.test(filename) || filename === "ComicInfo.xml";
+      const wanted = metadataOnly
+        ? filename === "ComicInfo.xml"
+        : /\.(jpe?g|png|gif|webp|avif)$/i.test(filename) || filename === "ComicInfo.xml";
       if (wanted && size > (filename === "ComicInfo.xml" ? 256 * 1024 : 16 * 1024 ** 2)) fail("resource-limit");
-      const output = wanted ? new Uint8Array(size) : undefined;
-      let offset = 0;
-      while (true) {
-        const length = mod._read_entry(buffer, 64 * 1024);
-        check(length);
-        if (!length) break;
-        if (offset + length > size) fail("invalid-file");
-        output?.set(mod.HEAPU8.subarray(buffer, buffer + length), offset);
-        offset += length;
+      if (!metadataOnly || wanted) {
+        const output = wanted ? new Uint8Array(size) : undefined;
+        let offset = 0;
+        while (true) {
+          const length = mod._read_entry(buffer, 64 * 1024);
+          check(length);
+          if (!length) break;
+          if (offset + length > size) fail("invalid-file");
+          output?.set(mod.HEAPU8.subarray(buffer, buffer + length), offset);
+          offset += length;
+        }
+        if (offset !== size) fail("invalid-file");
+        if (output) stored.set(filename, output);
       }
-      if (offset !== size) fail("invalid-file");
-      if (output) stored.set(filename, output);
       entries.push({ filename, directory, uncompressedSize: size });
     }
     return { entries, stored, heapBytes: mod.HEAPU8.byteLength, encodedBytes: total };

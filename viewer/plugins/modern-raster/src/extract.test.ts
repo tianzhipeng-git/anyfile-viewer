@@ -87,4 +87,33 @@ describe("modern-raster ./extract", () => {
     const read = await extractor.read(jxl, { target: "metadata", maxBytes: 4096 });
     expect(read.content).toContain("- **model**: Test Cam 1");
   }, 30_000);
+
+  it("inspects HEIC metadata via range reads without reading mdat payload", async () => {
+    const sample = example("sample.heic");
+    // Append a 512 KiB `mdat` box to simulate a large HEIC where metadata sits before media payload.
+    const padSize = 512 * 1024;
+    const padded = new Uint8Array(sample.byteLength + padSize);
+    padded.set(sample, 0);
+    const view = new DataView(padded.buffer, sample.byteLength, 8);
+    view.setUint32(0, padSize, false);
+    padded.set([0x6d, 0x64, 0x61, 0x74], sample.byteLength + 4); // "mdat"
+    const baseSource = createBufferBinarySource(padded, "large.heic");
+    let bytesRead = 0;
+    const ctx: ExtractContext = {
+      source: {
+        ...baseSource,
+        async read(offset, length, signal) {
+          const chunk = await baseSource.read(offset, length, signal);
+          bytesRead += chunk.byteLength;
+          return chunk;
+        },
+      },
+      file: new File([padded], "large.heic"),
+      vendor: createNodeVendorAssets(),
+      signal: new AbortController().signal,
+    };
+    const inspected = await extractor.inspect(ctx);
+    expect(inspected.metadata).toMatchObject({ format: "HEIC", width: 96, height: 64 });
+    expect(bytesRead).toBeLessThan(sample.byteLength + 65_536);
+  });
 });

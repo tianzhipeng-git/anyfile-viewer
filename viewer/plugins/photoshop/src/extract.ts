@@ -14,8 +14,9 @@ import {
   type StructuredExtractor,
   type TargetEntry,
 } from "@anyfile/viewer-protocol";
-import { decodePhotoshop, inspectPhotoshopDocument, type PhotoshopLayerSummary } from "./decode";
-import { inspectPhotoshopHeader, type PhotoshopHeader } from "./format";
+import { decodePhotoshop, type PhotoshopLayerSummary } from "./decode";
+import { inspectPhotoshopHeader, PHOTOSHOP_HEADER_BYTES, type PhotoshopHeader } from "./format";
+import { inspectPhotoshopFromSource } from "./range-inspect";
 import type { PhotoshopDocumentInfo } from "./types";
 
 const PLUGIN_ID = "photoshop-document";
@@ -34,11 +35,13 @@ function mapError(error: unknown): never {
   );
 }
 
-async function readPsdBuffer(context: ExtractContext): Promise<{
-  readonly header: PhotoshopHeader;
-  readonly buffer: ArrayBuffer;
-}> {
+async function readPsdBytesForRender(context: ExtractContext): Promise<Uint8Array> {
   if (context.signal.aborted) throw abortError();
+  const headerBytes = await context.source.read(0, PHOTOSHOP_HEADER_BYTES, context.signal);
+  if (context.signal.aborted) throw abortError();
+  if (!inspectPhotoshopHeader(headerBytes)) {
+    throw new AgentError("invalid-file", "Not a valid Photoshop PSD/PSB document.", { pluginId: PLUGIN_ID });
+  }
   if (context.source.size > MAX_INPUT_BYTES) {
     throw new AgentError(
       "resource-limit",
@@ -48,12 +51,7 @@ async function readPsdBuffer(context: ExtractContext): Promise<{
   }
   const bytes = await context.source.read(0, context.source.size, context.signal);
   if (context.signal.aborted) throw abortError();
-  const header = inspectPhotoshopHeader(bytes);
-  if (!header) {
-    throw new AgentError("invalid-file", "Not a valid Photoshop PSD/PSB document.", { pluginId: PLUGIN_ID });
-  }
-  const buffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
-  return { header, buffer };
+  return bytes;
 }
 
 function formatLayerLine(layer: PhotoshopLayerSummary): string {
@@ -113,16 +111,15 @@ function formatLayersLines(layers: readonly PhotoshopLayerSummary[]): string[] {
 
 const photoshopExtractor: StructuredExtractor = {
   async inspect(context: ExtractContext): Promise<InspectPayload> {
-    const { header, buffer } = await readPsdBuffer(context);
-    let doc: ReturnType<typeof inspectPhotoshopDocument>;
+    let doc: Awaited<ReturnType<typeof inspectPhotoshopFromSource>>;
     try {
-      doc = inspectPhotoshopDocument(buffer);
+      doc = await inspectPhotoshopFromSource(context.source, context.signal);
     } catch (error) {
       mapError(error);
     }
 
     const metadata: Record<string, JsonValue> = {
-      format: header.version === 2 ? "psb" : "psd",
+      format: doc.header.version === 2 ? "psb" : "psd",
       width: doc.info.width,
       height: doc.info.height,
       channels: doc.channels,
@@ -143,23 +140,20 @@ const photoshopExtractor: StructuredExtractor = {
   },
 
   async read(context: ExtractContext, params: ReadParams): Promise<ReadResult> {
-    const { header, buffer } = await readPsdBuffer(context);
-    let doc: ReturnType<typeof inspectPhotoshopDocument>;
+    const target = params.target ?? "summary";
+    if (target !== "summary" && target !== "composite" && target !== "layers") {
+      throw new AgentError("target-not-found", `Photoshop target not found: "${target}".`, { pluginId: PLUGIN_ID });
+    }
+    let doc: Awaited<ReturnType<typeof inspectPhotoshopFromSource>>;
     try {
-      doc = inspectPhotoshopDocument(buffer);
+      doc = await inspectPhotoshopFromSource(context.source, context.signal);
     } catch (error) {
       mapError(error);
     }
 
-    const target = params.target ?? "summary";
-    let lines: string[];
-    if (target === "summary" || target === "composite") {
-      lines = formatSummaryLines(header, doc.info, doc.channels, context.source.size, doc.layers);
-    } else if (target === "layers") {
-      lines = formatLayersLines(doc.layers);
-    } else {
-      throw new AgentError("target-not-found", `Photoshop target not found: "${target}".`, { pluginId: PLUGIN_ID });
-    }
+    let lines = target === "layers"
+      ? formatLayersLines(doc.layers)
+      : formatSummaryLines(doc.header, doc.info, doc.channels, context.source.size, doc.layers);
 
     let filterApplied: boolean | undefined;
     if (params.filter && params.filter.trim().length > 0) {
@@ -197,10 +191,10 @@ const photoshopExtractor: StructuredExtractor = {
       });
     }
 
-    const { buffer } = await readPsdBuffer(context);
+    const bytes = await readPsdBytesForRender(context);
     let decoded: ReturnType<typeof decodePhotoshop>;
     try {
-      decoded = decodePhotoshop(buffer);
+      decoded = decodePhotoshop(bytes);
     } catch (error) {
       mapError(error);
     }
