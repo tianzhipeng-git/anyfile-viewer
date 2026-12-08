@@ -1,12 +1,18 @@
 import type { ProbeViewerContext } from "@anyfile/viewer-protocol";
 import { inspectAsf } from "@anyfile/ffmpeg-playback/probe-asf";
+import { inspectM4aAlac } from "@anyfile/ffmpeg-playback/probe-m4a";
+import { inspectWaveAdpcm } from "@anyfile/ffmpeg-playback/probe-riff";
 import { ProbeReader, fourCC } from "@anyfile/ffmpeg-playback/probe-io";
 
 export interface AiffInfo { codec: string; channels: number; sampleRate: number; duration: number }
 export interface WmaInfo { codec: "wmav1" | "wmav2"; channels: number; sampleRate: number }
+export interface M4aAudioInfo { codec: "alac"; channels: number; sampleRate: number; duration: number }
+export interface WaveAudioInfo { codec: "adpcm_ima_wav" | "adpcm_ms"; channels: number; sampleRate: number; duration: number }
 export type FfmpegAudioInfo =
   | ({ container: "aiff" } & AiffInfo)
-  | ({ container: "asf" } & WmaInfo);
+  | ({ container: "asf" } & WmaInfo)
+  | ({ container: "m4a" } & M4aAudioInfo)
+  | ({ container: "wav" } & WaveAudioInfo);
 
 export async function inspectAiff({ file, signal }: ProbeViewerContext): Promise<AiffInfo | null> {
   try {
@@ -55,7 +61,11 @@ export async function inspectAudio(context: ProbeViewerContext): Promise<FfmpegA
   const aiff = await inspectAiff(context);
   if (aiff) return { container: "aiff", ...aiff };
   const wma = await inspectWma(context);
-  return wma ? { container: "asf", ...wma } : null;
+  if (wma) return { container: "asf", ...wma };
+  const alac = await inspectM4aAlac(context);
+  if (alac) return { container: "m4a", ...alac };
+  const wav = await inspectWaveAdpcm(context);
+  return wav ? { container: "wav", ...wav } : null;
 }
 
 export async function probeFfmpegAudio(context: ProbeViewerContext) {

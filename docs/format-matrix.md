@@ -43,7 +43,7 @@ Browse the searchable online directory at [`/en/formats`](https://www.anyfile.to
 | `duckdb-data` | [`duckdb`](../viewer/plugins/duckdb/README.md) | `.arrow`, `.arrows`, `.csv`, `.csv.gz`, `.csv.zst`, `.ddb`, `.duckdb`, `.feather`, `.ipc`, `.json`, `.json.gz`, `.json.zst`, `.jsonl`, `.jsonl.gz`, `.jsonl.zst`, `.ndjson`, `.ndjson.gz`, `.ndjson.zst`, `.parq`, `.parquet`, `.pq`, `.tab`, `.tab.gz`, `.tab.zst`, `.tsv`, `.tsv.gz`, `.tsv.zst` | Yes | Yes | Yes | Chromium PNG | — | none |
 | `epub-reader` | [`epub`](../viewer/plugins/epub/README.md) | `.epub` | Yes | Yes | — | Chromium PNG | — | none |
 | `excel-workbook` | [`excel`](../viewer/plugins/excel/README.md) | `.123`, `.csv`, `.dbf`, `.dif`, `.et`, `.fods`, `.numbers`, `.ods`, `.prn`, `.qpw`, `.slk`, `.tsv`, `.wb1`, `.wb2`, `.wb3`, `.wk1`, `.wk2`, `.wk3`, `.wk4`, `.wks`, `.wq1`, `.wq2`, `.xlr`, `.xls`, `.xlsb`, `.xlsm`, `.xlsx`, `.xlw`, `.xml` | Yes | Yes | — | Chromium PNG | — | none |
-| `ffmpeg-audio` | [`ffmpeg-audio`](../viewer/plugins/ffmpeg-audio/README.md) | `.aif`, `.aifc`, `.aiff`, `.wma` | Yes | — | — | Chromium PNG | — | none |
+| `ffmpeg-audio` | [`ffmpeg-audio`](../viewer/plugins/ffmpeg-audio/README.md) | `.aif`, `.aifc`, `.aiff`, `.m4a`, `.wav`, `.wma` | Yes | — | — | Chromium PNG | — | none |
 | `ffmpeg-video` | [`ffmpeg-video`](../viewer/plugins/ffmpeg-video/README.md) | `.asf`, `.avi`, `.flv`, `.mpeg`, `.mpg`, `.vob`, `.wmv` | Yes | — | — | Chromium PNG | — | none |
 | `fictionbook-reader` | [`fictionbook`](../viewer/plugins/fictionbook/README.md) | `.fb2`, `.fb2.zip`, `.zip` | Yes | Yes | — | Chromium PNG | — | none |
 | `font-viewer` | [`font`](../viewer/plugins/font/README.md) | `.otf`, `.ttf`, `.woff`, `.woff2` | Yes | Yes | — | Chromium PNG | — | none |
