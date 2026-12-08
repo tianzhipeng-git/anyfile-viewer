@@ -130,5 +130,17 @@ describe("document and office routing", () => {
       expect(findViewerRegistrations(`invite.${extension}`, viewerRegistrations).map(({ manifest }) => manifest.id))
         .toEqual(["calendar-contacts", "hex-viewer"]);
     }
+    expect(findViewerRegistrations("archive.mbox", viewerRegistrations).map(({ manifest }) => manifest.id))
+      .toEqual(["mbox-archive", "hex-viewer"]);
+  });
+
+  it("routes a real mbox archive to the mailbox viewer when probing bytes", async () => {
+    const mboxBytes = readFileSync(join(process.cwd(), "viewer/plugins/mbox/examples/mailbox.mbox"));
+    const resolved = await resolveViewerRegistrations(
+      new File([new Uint8Array(mboxBytes)], "archive.mbox"), viewerRegistrations,
+      { signal: new AbortController().signal },
+    );
+    expect(resolved[0].registration.manifest.id).toBe("mbox-archive");
+    expect(resolved[0].supportLevel).toBe(3);
   });
 });

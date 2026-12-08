@@ -76,6 +76,7 @@ export const PLUGIN_FILE_KINDS: readonly PluginFileKind[] = [
   { id: "comic-book-reader", kind: "document" },
   { id: "calendar-contacts", kind: "document" },
   { id: "outlook-pst", kind: "document" },
+  { id: "mbox-archive", kind: "document" },
   { id: "legacy-office", kind: "document", exclude: [".ppt"] },
   { id: "iwork", kind: "document", only: [".pages"] },
 

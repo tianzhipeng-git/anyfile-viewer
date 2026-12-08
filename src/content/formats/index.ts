@@ -59,6 +59,7 @@ import { geotiffFormat } from "./geotiff";
 import { gifFormat } from "./gif";
 import { gzFormat } from "./gz";
 import { harFormat } from "./har";
+import { mboxFormat } from "./mbox";
 import { exrFormat, hdrFormat } from "./hdr-image";
 import { ddsFormat, ktxFormat } from "./gpu-texture";
 import { figFormat, sketchFormat } from "./design-source";
@@ -216,6 +217,7 @@ export const formatContents: readonly FormatContent[] = [
   gifFormat,
   gzFormat,
   harFormat,
+  mboxFormat,
   exrFormat,
   hdrFormat,
   ddsFormat,

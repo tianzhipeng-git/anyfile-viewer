@@ -69,6 +69,7 @@
     "@anyfile/gopro-max-viewer": "workspace:*",
     "@anyfile/gpu-texture-viewer": "workspace:*",
     "@anyfile/har-viewer": "workspace:*",
+    "@anyfile/mbox-viewer": "workspace:*",
     "@anyfile/hex-viewer": "workspace:*",
     "@anyfile/insta360-viewer": "workspace:*",
     "@anyfile/iwork-viewer": "workspace:*",
