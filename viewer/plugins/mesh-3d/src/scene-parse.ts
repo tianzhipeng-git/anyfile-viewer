@@ -1,6 +1,9 @@
 import { Mesh, Group, LoadingManager, Texture, TextureLoader, type Object3D } from "three";
 import { inspectObject, disposeObject } from "@anyfile/rendering-3d";
 import { checkSceneInput } from "./scene-budget";
+import { streamDaeXml } from "./dae-stream";
+import { extractTransferableGeometries } from "./transfer-geometry";
+import type { StreamSource } from "./typed-buffers";
 import type { SceneData, SceneImage } from "./scene-types";
 
 // A loader dependency injected through Three's loader interfaces. Parsing never
@@ -14,8 +17,23 @@ class DeferredTextures extends TextureLoader {
     return texture;
   }
 }
-export async function parseScene(bytes: ArrayBuffer, format: "fbx" | "dae"): Promise<SceneData> {
-  checkSceneInput(bytes, format);
+
+async function toArrayBuffer(source: StreamSource): Promise<ArrayBuffer> {
+  if (source instanceof ArrayBuffer) return source;
+  if (source instanceof Uint8Array) {
+    if (source.byteOffset === 0 && source.byteLength === source.buffer.byteLength) {
+      return source.buffer as ArrayBuffer;
+    }
+    return source.slice().buffer as ArrayBuffer;
+  }
+  return source.arrayBuffer();
+}
+
+export async function parseSceneWithTransferables(
+  source: StreamSource,
+  format: "fbx" | "dae",
+): Promise<{ result: SceneData; transferables: Transferable[] }> {
+  await checkSceneInput(source, format);
   const manager = new LoadingManager();
   manager.setURLModifier(() => { throw new Error("Scene parser network access blocked"); });
   const textures = new DeferredTextures(manager);
@@ -24,6 +42,7 @@ export async function parseScene(bytes: ArrayBuffer, format: "fbx" | "dae"): Pro
   try {
     if (format === "fbx") {
       const { FBXLoader } = await import("three/addons/loaders/FBXLoader.js");
+      const bytes = await toArrayBuffer(source);
       const scene = new FBXLoader(manager).parse(bytes, ""); root = scene;
       const scale = scene.userData.unitScaleFactor;
       // FBX UnitScaleFactor describes centimeters per source unit. A wrapper
@@ -33,10 +52,33 @@ export async function parseScene(bytes: ArrayBuffer, format: "fbx" | "dae"): Pro
         const wrapper = new Group(); wrapper.add(scene); wrapper.scale.setScalar(scale / 100); wrapper.animations = scene.animations; root = wrapper; units = "m";
       }
     } else {
-      const [{ ColladaParser }, { ColladaComposer }] = await Promise.all([
-        import("three/addons/loaders/collada/ColladaParser.js"), import("three/addons/loaders/collada/ColladaComposer.js"),
+      const [{ ColladaParser }, { ColladaComposer }, streamed] = await Promise.all([
+        import("three/addons/loaders/collada/ColladaParser.js"),
+        import("three/addons/loaders/collada/ColladaComposer.js"),
+        streamDaeXml(source),
       ]);
-      const parsed = new ColladaParser().parse(new TextDecoder().decode(bytes));
+      class StreamingColladaParser extends ColladaParser {
+        override parseSource(xml: Element) {
+          for (let i = 0; i < xml.childNodes.length; i++) {
+            const child = xml.childNodes[i];
+            if (child.nodeType === 1 && child.nodeName === "float_array") {
+              const key = child.textContent?.trim();
+              const preParsed = key ? streamed.floatArrays.get(key) : undefined;
+              if (preParsed) {
+                let stride = 3;
+                const accessors = xml.getElementsByTagName("accessor");
+                if (accessors.length > 0) {
+                  const s = parseInt(accessors[0].getAttribute("stride") ?? "3", 10);
+                  if (Number.isFinite(s) && s > 0) stride = s;
+                }
+                return { array: preParsed as unknown as number[], stride };
+              }
+            }
+          }
+          return super.parseSource(xml);
+        }
+      }
+      const parsed = new StreamingColladaParser().parse(streamed.xml);
       if (!parsed) throw new Error("Invalid COLLADA");
       if (!Number.isFinite(parsed.asset.unit) || parsed.asset.unit <= 0) throw new Error("Invalid COLLADA unit");
       const composed = new ColladaComposer(parsed.library, parsed.collada, textures, textures).compose();
@@ -53,16 +95,23 @@ export async function parseScene(bytes: ArrayBuffer, format: "fbx" | "dae"): Pro
       if (object instanceof Mesh && !object.geometry.getAttribute("normal")) object.geometry.computeVertexNormals();
     });
     inspectObject(root);
+    const { geometries, transferables, restore } = extractTransferableGeometries(root);
     const json = root.toJSON() as SceneData["json"] & { images?: { url: unknown }[] };
+    restore();
     // Preserve texture metadata without allowing ObjectLoader to issue requests.
     for (const image of json.images ?? []) image.url = {};
     for (const image of textures.images) if (image.uri?.startsWith("blob:")) {
       const response = await fetch(image.uri); image.blob = await response.blob();
       URL.revokeObjectURL(image.uri); delete image.uri;
     }
-    return { json, images: textures.images, units };
+    return { result: { json, geometries, images: textures.images, units }, transferables };
   } finally {
     for (const image of textures.images) if (image.uri?.startsWith("blob:")) URL.revokeObjectURL(image.uri);
     if (root) disposeObject(root);
   }
+}
+
+export async function parseScene(source: StreamSource, format: "fbx" | "dae"): Promise<SceneData> {
+  const { result } = await parseSceneWithTransferables(source, format);
+  return result;
 }

@@ -11,10 +11,11 @@
 
 ## 实现原理
 
-1. [src/index.ts](src/index.ts) 按扩展名动态加载各格式适配器：STL、FBX/DAE、SKP 均在独立可终止 Worker 中解析。
-2. FBX/DAE 使用 Three.js 解析器（窄补丁见 [patches/three-worker.md](../../../patches/three-worker.md)）与 `linkedom@0.18.13` Worker XML DOM，纹理在主线程按像素预算解码。
-3. SKP 使用 `openskp@1.3.0` + [patches/openskp@1.3.0.patch](../../../patches/openskp-memory.md) 按定义流式解析 TLV，输出内部 GLB 交由本地 glTF 适配器转换。
-4. OBJ 的 MTL/纹理、glTF 与 FBX/DAE 关联资源仅通过授权工作区解析；文件内远程或越界 URL 不发起请求，纹理仅接受 PNG/JPEG。
+1. [src/index.ts](src/index.ts) 按扩展名动态加载各格式适配器，全部格式（STL、OBJ、OFF、PLY、glTF/GLB、FBX/DAE、SKP）均在独立可终止 Worker 中解析，并通过 `Transferable` `TypedArray` 回传几何缓冲。
+2. OBJ/OFF/PLY/glTF 在 `mesh.worker.ts` 中按 2 MiB 分块流式扫描输入（`Blob` 切片直接传 Worker，主线程不整文件读入）并写入 `Float32Array`/`Uint32Array`；glTF/GLB 外部 `.bin` 通过主线程受控工作区 RPC 提供，图片纹理延后到主线程按像素预算解码。
+3. FBX/DAE 在 `scene.worker.ts` 中使用流式分块预算扫描、DAE `<float_array>` 流式提取至 `Float32Array`、Three.js 解析器（窄补丁见 [patches/three-worker.md](../../../patches/three-worker.md)）与 `linkedom@0.18.13` Worker XML DOM，几何以 `Transferable` `TypedArray` 回传，纹理在主线程按像素预算解码。
+4. SKP 使用 `openskp@1.3.0` + [patches/openskp@1.3.0.patch](../../../patches/openskp-memory.md) 按定义流式解析 TLV，输出内部 GLB 交由本地 glTF 适配器转换。
+5. OBJ 的 MTL/纹理、glTF 与 FBX/DAE 关联资源仅通过授权工作区解析；文件内远程或越界 URL 不发起请求，纹理仅接受 PNG/JPEG。
 
 ## 依赖
 

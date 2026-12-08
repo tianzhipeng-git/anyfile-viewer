@@ -1,5 +1,5 @@
 import type { SceneData } from "./scene-types";
-export function readScene(bytes: ArrayBuffer, format: "fbx" | "dae", signal: AbortSignal) {
+export function readScene(input: Blob | ArrayBuffer, format: "fbx" | "dae", signal: AbortSignal) {
   signal.throwIfAborted();
   return new Promise<SceneData>((resolve, reject) => {
     const worker = new Worker(new URL("./scene.worker.ts", import.meta.url), { type: "module" });
@@ -9,6 +9,9 @@ export function readScene(bytes: ArrayBuffer, format: "fbx" | "dae", signal: Abo
     signal.addEventListener("abort", abort, { once: true });
     worker.onmessage = ({ data }) => { cleanup(); if (data.error) reject(data.error === "resource-limit" ? new RangeError("Scene parser budget") : new Error("Invalid scene")); else resolve(data.result); };
     worker.onerror = () => { cleanup(); reject(new Error("Scene parser failed")); };
-    try { worker.postMessage({ bytes, format }, [bytes]); } catch (error) { cleanup(); reject(error); }
+    try {
+      if (input instanceof ArrayBuffer) worker.postMessage({ bytes: input, format }, [input]);
+      else worker.postMessage({ source: input, format });
+    } catch (error) { cleanup(); reject(error); }
   });
 }

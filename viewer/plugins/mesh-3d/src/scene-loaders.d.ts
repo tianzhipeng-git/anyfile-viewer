@@ -4,6 +4,7 @@ declare module "linkedom/worker" {
 declare module "three/addons/loaders/collada/ColladaParser.js" {
   export class ColladaParser {
     parse(text: string): { library: object; collada: Element; asset: { unit: number; upAxis: string } } | null;
+    parseSource(xml: Element): { array: number[]; stride: number };
   }
 }
 declare module "three/addons/loaders/collada/ColladaComposer.js" {
