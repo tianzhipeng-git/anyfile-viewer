@@ -39,6 +39,7 @@
     "@anyfile/gopro-max-viewer": "workspace:*",
     "@anyfile/gpu-texture-viewer": "workspace:*",
     "@anyfile/har-viewer": "workspace:*",
+    "@anyfile/mbox-viewer": "workspace:*",
     "@anyfile/hdr-image-viewer": "workspace:*",
     "@anyfile/hex-viewer": "workspace:*",
     "@anyfile/ifc-viewer": "workspace:*",

@@ -58,6 +58,7 @@ export const PWA_FILE_HANDLER_GROUPS: readonly PwaFileHandlerGroup[] = [
       "application/oxps": [".oxps"],
       "application/ofd": [".ofd"],
       "application/vnd.ms-outlook": [".pst", ".ost"],
+      "application/mbox": [".mbox"],
       "application/x-xmind": [".xmind", ".mmap", ".mm"],
     },
   },

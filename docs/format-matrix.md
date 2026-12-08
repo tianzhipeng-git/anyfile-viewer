@@ -7,12 +7,12 @@ Browse the searchable online directory at [`/en/formats`](https://www.anyfile.to
 
 | Metric | Count |
 | --- | ---: |
-| Registered viewer plugins | 67 |
-| Unique declared extensions | 452 |
-| Agent structured extraction (`inspect` / `read`) | 46 |
+| Registered viewer plugins | 68 |
+| Unique declared extensions | 453 |
+| Agent structured extraction (`inspect` / `read`) | 47 |
 | Agent read-only SQL (`query`) | 2 |
 | Agent fast Node PNG render (`renderImage`) | 8 |
-| Agent headless Chromium render (`render`) | 58 |
+| Agent headless Chromium render (`render`) | 59 |
 
 ## Plugin Capability Matrix
 
@@ -57,6 +57,7 @@ Browse the searchable online directory at [`/en/formats`](https://www.anyfile.to
 | `insta360` | [`insta360`](../viewer/plugins/insta360/README.md) | `.dng`, `.insp`, `.insv`, `.lrv` | Yes | — | — | Chromium PNG | — | optional |
 | `iwork` | [`iwork`](../viewer/plugins/iwork/README.md) | `.key`, `.pages` | Yes | Yes | — | Chromium PNG | — | none |
 | `legacy-office` | [`legacy-office`](../viewer/plugins/legacy-office/README.md) | `.doc`, `.ppt`, `.rtf` | Yes | Yes | — | Chromium PNG | — | none |
+| `mbox-archive` | [`mbox`](../viewer/plugins/mbox/README.md) | `.mbox` | Yes | Yes | — | Chromium PNG | — | none |
 | `medical-volume` | [`medical-volume`](../viewer/plugins/medical-volume/README.md) | `.nhdr`, `.nii`, `.nii.gz`, `.nrrd` | Yes | Yes | — | Node PNG | — | optional |
 | `mesh-3d` | [`mesh-3d`](../viewer/plugins/mesh-3d/README.md) | `.dae`, `.fbx`, `.glb`, `.gltf`, `.obj`, `.off`, `.ply`, `.skp`, `.stl` | Yes | — | — | Chromium PNG | — | optional |
 | `microsoft-project` | [`mpp`](../viewer/plugins/mpp/README.md) | `.mpp` | Yes | Yes | — | Chromium PNG | — | none |

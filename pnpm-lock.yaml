@@ -133,6 +133,9 @@ importers:
       '@anyfile/legacy-office-viewer':
         specifier: workspace:*
         version: link:viewer/plugins/legacy-office
+      '@anyfile/mbox-viewer':
+        specifier: workspace:*
+        version: link:viewer/plugins/mbox
       '@anyfile/medical-volume-viewer':
         specifier: workspace:*
         version: link:viewer/plugins/medical-volume
@@ -1009,6 +1012,19 @@ importers:
         specifier: workspace:*
         version: link:../../testing
 
+  viewer/plugins/mbox:
+    dependencies:
+      '@anyfile/viewer-protocol':
+        specifier: workspace:*
+        version: link:../../protocol
+      '@anyfile/viewer-ui':
+        specifier: workspace:*
+        version: link:../../ui
+    devDependencies:
+      '@anyfile/viewer-test':
+        specifier: workspace:*
+        version: link:../../testing
+
   viewer/plugins/medical-volume:
     dependencies:
       '@anyfile/viewer-protocol':
@@ -1688,6 +1704,9 @@ importers:
       '@anyfile/legacy-office-viewer':
         specifier: workspace:*
         version: link:../plugins/legacy-office
+      '@anyfile/mbox-viewer':
+        specifier: workspace:*
+        version: link:../plugins/mbox
       '@anyfile/medical-volume-viewer':
         specifier: workspace:*
         version: link:../plugins/medical-volume

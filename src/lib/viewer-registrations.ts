@@ -51,6 +51,7 @@ const browserViewerLoaders: Readonly<Record<string, () => Promise<FileViewerPlug
   "outlook-pst": async () => (await import("@anyfile/pst-viewer")).pstViewer,
   "mind-map": async () => (await import("@anyfile/mind-map-viewer")).mindMapViewer,
   "http-archive": async () => (await import("@anyfile/har-viewer")).harViewer,
+  "mbox-archive": async () => (await import("@anyfile/mbox-viewer")).mboxViewer,
   "bittorrent-metadata": async () => (await import("@anyfile/bittorrent-viewer")).bittorrentViewer,
   "ml-weights": async () => (await import("@anyfile/ml-weights-viewer")).mlWeightsViewer,
   "apple-plist": async () => (await import("@anyfile/plist-viewer")).plistViewer,

@@ -41,7 +41,7 @@
 - [ ] 中 | 新增 JPEG 2000 图像支持（`.jp2` / `.j2k` / `.jpx`） | 标准 JP2 图像当前降级为 hex viewer；GIS、医学影像与档案数字化高频使用，非 Safari 浏览器原生不支持
 - [ ] 中 | 新增网络抓包查看器（`.pcap` / `.pcapng`） | 解析包头与常见 TCP/UDP/DNS/HTTP 摘要、筛选与载荷检查；排查问题常需安装 Wireshark，流量数据极度敏感不愿上传
 - [ ] 中 | 新增地理轨迹与矢量数据查看器（`.geojson` / `.gpx` / `.kml` / `.shp`） | 纯本地 2D 坐标投影与属性表展示（不请求在线地图瓦片）；替代 QGIS / Google Earth，符合地理数据免上传场景
-- [ ] 低 | 新增标准邮箱归档查看器（`.mbox`） | Google Takeout 与 Thunderbird 导出邮件归档痛点强（`open mbox without thunderbird`），邮件高度隐私敏感不愿上传，支持分片索引浏览与 Agent 检索
+- [x] 低 | 新增标准邮箱归档查看器（`.mbox`） | 已新增插件 `viewer/plugins/mbox`（ID `mbox-archive`）：按行首 mbox `From ` 分隔行有界分块索引（512 KiB 分块、支持大文件 `file.slice()` 惰性读），逐封解码 RFC 2047 主题、quoted-printable/Base64 正文、multipart/alternative 与 multipart/mixed、HTML 去标签与字符集；Web 端提供发件人/主题/日期列表、筛选、分页与详情（正文、原始邮件头、附件清单），≤2000 封时统计整档最早/最晚日期与附件总数；`./extract` 提供 `messages` 表格与 `message:<n>` 详情（正文上限 16 KiB）并接入 PWA 文件关联。提交 `agent/2026-12-09-mbox-viewer`
 - [ ] 低 | 新增 ISO 9660 光盘镜像目录查看器（`.iso`） | `open iso file online` 搜索需求高，无需系统挂载即可安全查看卷元数据与目录树，支持大文件范围读与 Agent 检查
 - [ ] 低 | 新增自描述二进制文档查看器（`.bson` / `.cbor` / `.msgpack`） | `mongodump`（`.bson`）与 IoT/RPC 序列化文件（`.cbor`/`.msgpack`）无需安装 CLI 且含生产敏感数据，便于 Web 浏览与 Agent 结构化读取
 - [ ] 中 | 新增 R 数据集查看器（`.rds` / `.rdata` / `.rda`） | 补齐统计数据格式缺口（已有 SPSS/Stata/SAS）；`open rds/rdata without R` 搜索需求高、科研/临床数据涉密，Agent 无法直接解析 R XDR/SEXP 二进制树
