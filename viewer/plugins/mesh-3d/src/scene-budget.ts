@@ -1,35 +1,93 @@
 import { Unzlib } from "fflate";
 import { fbxVersion, isDae } from "./scene-header";
+import { forEachChunk, readSlice, sourceByteLength, type StreamSource } from "./typed-buffers";
+
 const scalarLimit = 12_000_000;
-export function checkSceneInput(bytes: ArrayBuffer, format: "fbx" | "dae") {
-  if (bytes.byteLength > 128 * 1024 * 1024) throw new RangeError("Scene input budget");
-  const data = new Uint8Array(bytes);
-  const header = new TextDecoder().decode(data.subarray(0, 65536));
+const nodeLimit = 100_000;
+
+export async function checkSceneInput(source: StreamSource, format: "fbx" | "dae"): Promise<void> {
+  const totalSize = sourceByteLength(source);
+  if (totalSize > 128 * 1024 * 1024) throw new RangeError("Scene input budget");
+  const headBytes = await readSlice(source, 0, Math.min(65536, totalSize));
+  const header = new TextDecoder().decode(headBytes);
+
   if (format === "fbx" && header.startsWith("Kaydara FBX Binary")) {
-    if (fbxVersion(data.subarray(0, 32)) < 6400) throw new Error("Unsupported binary FBX");
-    checkBinary(data); return;
+    if (fbxVersion(headBytes.subarray(0, 32)) < 6400) throw new Error("Unsupported binary FBX");
+    const full = source instanceof Uint8Array ? source
+      : source instanceof ArrayBuffer ? new Uint8Array(source)
+        : new Uint8Array(await source.arrayBuffer());
+    checkBinary(full);
+    return;
   }
-  const source = new TextDecoder().decode(data);
-  if (format === "fbx" ? fbxVersion(data.subarray(0, 65536)) < 7000 : !isDae(header)) throw new Error("Invalid scene header");
-  if (format === "dae" && /<!DOCTYPE|<!ENTITY/i.test(source)) throw new Error("Unsupported XML declarations");
-  let scalars = 0, declarations = 0;
-  for (const match of source.matchAll(format === "fbx" ? /\*(\d+)\s*\{/g : /<(?:float_array|int_array|Name_array)\b[^>]*\bcount\s*=\s*["'](\d+)["']/g)) {
-    declarations += Number(match[1]); if (declarations > scalarLimit) throw new RangeError("Scene array budget");
+
+  if (format === "fbx" ? fbxVersion(headBytes) < 7000 : !isDae(header)) {
+    throw new Error("Invalid scene header");
   }
-  // Count actual tokens too; declared array lengths need not be honest.
-  const numbers = /[-+]?\d+(?:\.\d*)?(?:[eE][-+]?\d+)?/g;
-  while (numbers.exec(source)) if (++scalars > scalarLimit) throw new RangeError("Scene scalar budget");
+
+  // Stream text in chunks to check DOCTYPE/ENTITY, array declarations, scalar count, and node count
+  // without materializing a single 128 MiB UTF-16 string.
+  const decoder = new TextDecoder("utf-8");
+  const declRe = format === "fbx"
+    ? /\*(\d+)\s*\{/g
+    : /<(?:float_array|int_array|Name_array)\b[^>]*\bcount\s*=\s*["'](\d+)["']/g;
+  const tagRe = format === "fbx" ? /\{/g : /<\w/g;
+  const numRe = /[-+]?\d+(?:\.\d*)?(?:[eE][-+]?\d+)?/g;
+
+  let declarations = 0;
+  let scalars = 0;
   let nodes = 0;
-  const tags = format === "fbx" ? /\{/g : /<\w/g;
-  while (tags.exec(source)) if (++nodes > 100_000) throw new RangeError("Scene node budget");
+  let tail = "";
+
+  const scanSegment = (text: string, final: boolean) => {
+    const combined = tail + text;
+    // Keep up to 256 trailing chars across chunk boundaries for multi-char tags/declarations/numbers.
+    let split = combined.length;
+    if (!final && combined.length > 256) {
+      split = combined.length - 256;
+      // Advance split to a safe whitespace boundary if possible so we don't split a number or tag in half.
+      while (split > 0 && combined.charCodeAt(split) > 32 && combined[split] !== "<" && combined[split] !== "{") {
+        split--;
+      }
+      if (split === 0) split = combined.length - 256;
+    }
+    const window = combined.slice(0, split);
+    tail = combined.slice(split);
+
+    if (format === "dae" && /<!DOCTYPE|<!ENTITY/i.test(window)) {
+      throw new Error("Unsupported XML declarations");
+    }
+
+    declRe.lastIndex = 0;
+    let m: RegExpExecArray | null;
+    while ((m = declRe.exec(window))) {
+      declarations += Number(m[1]);
+      if (declarations > scalarLimit) throw new RangeError("Scene array budget");
+    }
+
+    numRe.lastIndex = 0;
+    while (numRe.exec(window)) {
+      if (++scalars > scalarLimit) throw new RangeError("Scene scalar budget");
+    }
+
+    tagRe.lastIndex = 0;
+    while (tagRe.exec(window)) {
+      if (++nodes > nodeLimit) throw new RangeError("Scene node budget");
+    }
+  };
+
+  await forEachChunk(source, (chunk) => {
+    scanSegment(decoder.decode(chunk, { stream: true }), false);
+  });
+  scanSegment(decoder.decode(), true);
 }
+
 function checkBinary(bytes: Uint8Array) {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const wide = view.getUint32(23, true) >= 7500, headerSize = wide ? 25 : 13;
   const integer = (offset: number) => wide ? Number(view.getBigUint64(offset, true)) : view.getUint32(offset, true);
   let nodes = 0, scalars = 0, expanded = 0;
   const node = (offset: number, parentEnd: number, depth: number): number => {
-    if (++nodes > 100_000 || depth > 64) throw new RangeError("FBX hierarchy budget");
+    if (++nodes > nodeLimit || depth > 64) throw new RangeError("FBX hierarchy budget");
     if (offset + headerSize > parentEnd) throw new Error("Truncated FBX node");
     const end = integer(offset), count = integer(offset + (wide ? 8 : 4)), length = integer(offset + (wide ? 16 : 8));
     if (!end) return offset + headerSize;

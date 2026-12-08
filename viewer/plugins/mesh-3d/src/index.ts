@@ -1,8 +1,13 @@
 import { create3dViewer, disposeObject, type Rendering3dDocument } from "@anyfile/rendering-3d";
 import { ViewerError, selectMessages, type FileViewerPlugin } from "@anyfile/viewer-protocol";
 import { mesh3dManifest } from "./manifest";
+
 function inputLimitMiBFor(ext: string | undefined): number {
   return ext === "obj" ? 256 : 128;
+}
+
+async function workerSource(file: File): Promise<Blob | ArrayBuffer> {
+  return file instanceof Blob ? file : (file as File).arrayBuffer();
 }
 
 export const mesh3dViewer: FileViewerPlugin = {
@@ -18,16 +23,34 @@ export const mesh3dViewer: FileViewerPlugin = {
       if (signal.aborted) throw new DOMException("Aborted", "AbortError");
       if (file.size > inputLimitMiB * 1024 * 1024) throw new ViewerError("resource-limit", copy.inputLimit);
       context.reportProgress({ stage: "parsing", message: copy.loading });
-      const bytes = await file.arrayBuffer();
-      if (signal.aborted) throw new DOMException("Aborted", "AbortError");
       switch (ext) {
-        case "stl": document = await (await import("./stl-adapter")).loadStl(bytes, signal); break;
-        case "off": document = (await import("./off")).loadOff(new TextDecoder().decode(bytes)); break;
-        case "ply": document = (await import("./ply")).loadPly(bytes); break;
-        case "obj": document = await (await import("./obj")).loadObj(new TextDecoder().decode(bytes), context); break;
-        case "glb": case "gltf": document = await (await import("./gltf")).loadGltf(bytes, context); break;
-        case "fbx": case "dae": document = await (await import("./scene-adapter")).loadScene(bytes, ext, context); break;
-        case "skp": document = await (await import("./skp-adapter")).loadSkp(bytes, context); break;
+        case "stl": {
+          const bytes = await file.arrayBuffer();
+          if (signal.aborted) throw new DOMException("Aborted", "AbortError");
+          document = await (await import("./stl-adapter")).loadStl(bytes, signal);
+          break;
+        }
+        case "off":
+          document = await (await import("./off")).loadOff(await workerSource(file), signal);
+          break;
+        case "ply":
+          document = await (await import("./ply")).loadPly(await workerSource(file), signal);
+          break;
+        case "obj":
+          document = await (await import("./obj")).loadObj(await workerSource(file), context);
+          break;
+        case "glb": case "gltf":
+          document = await (await import("./gltf")).loadGltf(await workerSource(file), context);
+          break;
+        case "fbx": case "dae":
+          document = await (await import("./scene-adapter")).loadScene(await workerSource(file), ext, context);
+          break;
+        case "skp": {
+          const bytes = await file.arrayBuffer();
+          if (signal.aborted) throw new DOMException("Aborted", "AbortError");
+          document = await (await import("./skp-adapter")).loadSkp(bytes, context);
+          break;
+        }
         default: throw new Error("Unsupported extension");
       }
       if (signal.aborted) throw new DOMException("Aborted", "AbortError");

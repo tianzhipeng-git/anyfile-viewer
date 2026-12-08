@@ -4,17 +4,21 @@ import { ViewerError, selectMessages, type OpenViewerContext } from "@anyfile/vi
 import { localResources } from "./resources";
 import { imagePixels, checkTexturePixelBudget } from "./image-budget";
 import { readScene } from "./scene-client";
+import { attachTransferableGeometries } from "./transfer-geometry";
 import type { SceneData } from "./scene-types";
-export async function loadScene(bytes: ArrayBuffer, format: "fbx" | "dae", context: OpenViewerContext) {
-  const data = await readScene(bytes, format, context.signal);
+
+export async function loadScene(source: Blob | ArrayBuffer, format: "fbx" | "dae", context: OpenViewerContext) {
+  const data = await readScene(source, format, context.signal);
   context.signal.throwIfAborted();
   return sceneDocument(data, context);
 }
+
 export async function sceneDocument(data: SceneData, context: OpenViewerContext): Promise<Rendering3dDocument> {
   const resources = localResources(context);
   let root: Object3D | undefined;
   try {
     root = new ObjectLoader(resources.manager).parse(data.json);
+    if (data.geometries?.length) attachTransferableGeometries(root, data.geometries);
     const textures = new Map<string, { texture: Texture; uses: { material: Material; key: string }[] }>();
     root.traverse(object => {
       const materials = (object as Object3D & { material?: Material | Material[] }).material;
