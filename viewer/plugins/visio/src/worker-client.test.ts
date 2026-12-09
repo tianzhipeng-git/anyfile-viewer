@@ -13,7 +13,7 @@ afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 it("terminates an over-budget parse and releases its pending request", async () => {
   vi.useFakeTimers(); vi.stubGlobal("Worker", WorkerStub);
   const client = new VisioWorkerClient(new AbortController().signal, messages("en"));
-  const result = expect(client.open(new ArrayBuffer(8))).rejects.toMatchObject({ code: "resource-limit" });
+  const result = expect(client.open(new Blob([new Uint8Array(8)]))).rejects.toMatchObject({ code: "resource-limit" });
   await vi.advanceTimersByTimeAsync(30_000); await result;
   expect(WorkerStub.instance.terminate).toHaveBeenCalledTimes(1);
   expect(WorkerStub.instance.onmessage).toBeNull();

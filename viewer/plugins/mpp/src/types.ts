@@ -14,4 +14,4 @@ export interface Resource { id: number; name: string; group: string; type: strin
 export interface ProjectDocument { name: string; tasks: Task[]; resources: Resource[] }
 export type ParserError = "invalid-file" | "resource-limit" | "password-required" | "unsupported-format" | "unsupported-environment";
 export type Response = { type: "ready" } | { type: "opened"; document: ProjectDocument } | { type: "error"; code: ParserError };
-export type Request = { type: "init"; baseUrl: string } | { type: "open"; bytes: ArrayBuffer };
+export type Request = { type: "init"; baseUrl: string } | { type: "open"; file: Blob };

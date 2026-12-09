@@ -143,6 +143,34 @@ describe("Excel viewer protocol compliance", () => {
     expect(context.container.childElementCount).toBe(0);
   });
 
+  it("opens an .xlsm with inflated dimension ref and empty styled trailing cells without hitting resource-limit", async () => {
+    const sparseSheetXml =
+      `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
+      `<worksheet xmlns="${spreadsheetNamespace}">` +
+      `<dimension ref="A1:XFD1048576"/>` +
+      `<sheetData>` +
+      `<row r="1"><c r="A1" t="inlineStr"><is><t>Item</t></is></c><c r="B1" t="inlineStr"><is><t>Amount</t></is></c></row>` +
+      `<row r="2"><c r="A2" t="inlineStr"><is><t>Widget</t></is></c><c r="B2"><v>42</v></c></row>` +
+      `<row r="50000"><c r="GZ50000" s="1"/></row>` +
+      `</sheetData></worksheet>`;
+    const files = {
+      "[Content_Types].xml": strToU8(`<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.ms-excel.sheet.macroEnabled.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>`),
+      "_rels/.rels": strToU8(`<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`),
+      "xl/workbook.xml": strToU8(`<?xml version="1.0" encoding="UTF-8"?><workbook xmlns="${spreadsheetNamespace}" xmlns:r="${relationshipNamespace}"><sheets><sheet name="Sparse" sheetId="1" r:id="rId1"/></sheets></workbook>`),
+      "xl/_rels/workbook.xml.rels": strToU8(`<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>`),
+      "xl/worksheets/sheet1.xml": strToU8(sparseSheetXml),
+    };
+    const zipped = zipSync(files);
+    const buf = zipped.buffer.slice(zipped.byteOffset, zipped.byteOffset + zipped.byteLength) as ArrayBuffer;
+    const context = testContext(new File([buf], "sparse-macros.xlsm"));
+    const controller = await excelViewer.open(context.context);
+
+    expect(context.container.textContent).toContain("Widget");
+    expect(context.container.textContent).toContain("42");
+    expect(context.container.querySelector("[data-meta]")?.textContent).toBe("1–2 / 2 行");
+    await controller.dispose();
+  });
+
   it("rejects files over the declared resource limit before reading", async () => {
     const slice = vi.fn();
     const file = {

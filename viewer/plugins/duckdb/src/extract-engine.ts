@@ -2,6 +2,7 @@ import { fileURLToPath } from "node:url";
 import * as duckdb from "@duckdb/duckdb-wasm/blocking";
 import { AgentError, abortError, isViewerAbortError, type ExtractContext } from "@anyfile/viewer-protocol";
 
+import { createReadOnlySourceRuntime, type ReadOnlySourceRuntime } from "./extract-runtime";
 import { findDataFileFormat, type DataFileKind } from "./formats";
 
 export const PLUGIN_ID = "duckdb-data";
@@ -9,8 +10,11 @@ export const PLUGIN_ID = "duckdb-data";
 const VENDOR_DIR = "duckdb/1.32.0/";
 /** DuckDB core version embedded in `@duckdb/duckdb-wasm@1.32.0` (platform `wasm_eh` in Node). */
 const VENDOR_EXTENSIONS_DIR = `${VENDOR_DIR}extensions/v1.4.3/wasm_eh/`;
-/** Files are copied into the engine (BUFFER protocol); DuckDB-Wasm's NODE_FS opens files read-write. */
-const MAX_IN_MEMORY_BYTES = 128 * 1024 * 1024;
+/** Range-read limit via custom read-only `NODE_FS` runtime (matches Web viewer's 2 GiB cap). */
+const MAX_FILE_BYTES = 2 * 1024 * 1024 * 1024;
+/** Arrow IPC insertion requires a contiguous buffer. */
+const MAX_ARROW_BYTES = 128 * 1024 * 1024;
+const HEADER_PROBE_BYTES = 4096;
 const DUCKDB_MAGIC = "DUCK";
 const PARQUET_MAGIC = "PAR1";
 const ARROW_FILE_MAGIC = "ARROW1";
@@ -34,20 +38,21 @@ export type Session = {
   readonly tables: readonly SourceTable[];
 };
 
-let runtime: Promise<Database> | undefined;
+let runtime: Promise<{ db: Database; io: ReadOnlySourceRuntime }> | undefined;
 let queue: Promise<unknown> = Promise.resolve();
 
-function loadRuntime(context: ExtractContext): Promise<Database> {
+function loadRuntime(context: ExtractContext): Promise<{ db: Database; io: ReadOnlySourceRuntime }> {
   runtime ??= (async () => {
     // Node always supports Wasm exceptions, so the EH build is the only one ever selected.
     const eh = fileURLToPath(await context.vendor.url(`${VENDOR_DIR}duckdb-eh.wasm`));
+    const io = createReadOnlySourceRuntime();
     const db = await duckdb.createDuckDB(
       { mvp: { mainModule: eh, mainWorker: "" }, eh: { mainModule: eh, mainWorker: "" } },
       new duckdb.VoidLogger(),
-      duckdb.NODE_RUNTIME,
+      io.runtime,
     );
     await db.instantiate();
-    return db;
+    return { db, io };
   })().catch((error: unknown) => {
     runtime = undefined;
     throw new AgentError("runtime-unavailable", `DuckDB runtime failed to load: ${message(error)}`, {
@@ -80,15 +85,27 @@ function textRows(connection: Connection, sql: string): string[][] {
   return connection.query(sql).toArray().map((row) => Object.values(row.toJSON()).map((value) => String(value ?? "")));
 }
 
-function loadSource(db: Database, connection: Connection, kind: DataFileKind, bytes: Uint8Array): void {
+async function loadSource(
+  db: Database,
+  io: ReadOnlySourceRuntime,
+  connection: Connection,
+  kind: DataFileKind,
+  context: ExtractContext,
+): Promise<void> {
   if (kind === "arrow") {
+    if (context.source.size > MAX_ARROW_BYTES) {
+      throw new AgentError("resource-limit", "Arrow IPC file exceeds the 128 MiB extraction limit.", { pluginId: PLUGIN_ID });
+    }
+    const bytes = await context.source.read(0, context.source.size, context.signal);
+    if (context.signal.aborted) throw abortError();
     connection.insertArrowFromIPCStream(bytes, { name: "data", create: true });
     // Unparseable IPC bytes insert nothing instead of throwing.
     connection.query("SELECT 1 FROM data LIMIT 0");
     return;
   }
   const file = `source${kind === "database" ? ".duckdb" : `.${kind}`}`;
-  db.registerFileBuffer(file, bytes);
+  io.bindSource(file, context.source);
+  db.registerFileHandle(file, file, duckdb.DuckDBDataProtocol.NODE_FS, true);
   if (kind === "database") {
     connection.query(`ATTACH ${quoteString(file)} AS source (READ_ONLY)`);
     connection.query("USE source");
@@ -100,9 +117,10 @@ function loadSource(db: Database, connection: Connection, kind: DataFileKind, by
     json: `read_json_auto(${quoteString(file)})`,
     parquet: `read_parquet(${quoteString(file)})`,
   }[kind];
-  // Single-file formats are materialized so the query phase never needs file system access.
+  // Single-file formats are loaded via range-read into an in-memory table so the query phase can lock external access.
   connection.query(`CREATE TABLE data AS SELECT * FROM ${reader}`);
   db.dropFile(file);
+  io.clearSource();
 }
 
 function listTables(connection: Connection, kind: DataFileKind, title: string): SourceTable[] {
@@ -183,14 +201,15 @@ async function tryLoadVendorExtension(
   }
 }
 
-async function openSession(db: Database, context: ExtractContext): Promise<Session> {
-  if (context.source.size > MAX_IN_MEMORY_BYTES) {
-    throw new AgentError("resource-limit", "File exceeds the 128 MiB DuckDB extraction limit.", { pluginId: PLUGIN_ID });
+async function openSession(db: Database, io: ReadOnlySourceRuntime, context: ExtractContext): Promise<Session> {
+  if (context.source.size > MAX_FILE_BYTES) {
+    throw new AgentError("resource-limit", "File exceeds the 2 GiB DuckDB extraction limit.", { pluginId: PLUGIN_ID });
   }
-  const bytes = await context.source.read(0, context.source.size, context.signal);
+  const header = await context.source.read(0, Math.min(HEADER_PROBE_BYTES, context.source.size), context.signal);
   if (context.signal.aborted) throw abortError();
-  const kind = detectKind(context.source.name, bytes);
+  const kind = detectKind(context.source.name, header);
 
+  io.clearSource();
   db.reset();
   db.dropFiles();
   const connection = db.connect();
@@ -203,7 +222,7 @@ async function openSession(db: Database, context: ExtractContext): Promise<Sessi
       if (kind === "parquet" || kind === "json") {
         await tryLoadVendorExtension(db, connection, context, kind);
       }
-      loadSource(db, connection, kind, bytes);
+      await loadSource(db, io, connection, kind, context);
     } catch (error) {
       engineError(error, "invalid-file");
     }
@@ -213,6 +232,7 @@ async function openSession(db: Database, context: ExtractContext): Promise<Sessi
     return { kind, connection, tables: listTables(connection, kind, context.source.name) };
   } catch (error) {
     connection.close();
+    io.clearSource();
     throw error;
   }
 }
@@ -221,9 +241,9 @@ async function openSession(db: Database, context: ExtractContext): Promise<Sessi
 export function withSession<T>(context: ExtractContext, work: (session: Session) => T | Promise<T>): Promise<T> {
   const run = async () => {
     if (context.signal.aborted) throw abortError();
-    const db = await loadRuntime(context);
+    const { db, io } = await loadRuntime(context);
     if (context.signal.aborted) throw abortError();
-    const session = await openSession(db, context);
+    const session = await openSession(db, io, context);
     try {
       return await work(session);
     } catch (error) {
@@ -232,6 +252,7 @@ export function withSession<T>(context: ExtractContext, work: (session: Session)
       try { session.connection.close(); } catch { /* ignore */ }
       try { db.reset(); } catch { /* ignore */ }
       try { db.dropFiles(); } catch { /* ignore */ }
+      io.clearSource();
     }
   };
   const result = queue.then(run, run);

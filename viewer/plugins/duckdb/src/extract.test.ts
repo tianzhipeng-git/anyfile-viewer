@@ -143,4 +143,34 @@ describe("duckdb ./extract", () => {
     });
     expect(csvInspected.metadata).toMatchObject({ format: "csv" });
   });
+
+  it("range-reads DuckDB databases via readSync without copying the whole file into registerFileBuffer", async () => {
+    const filePath = resolve(EXAMPLES, "analytics.ddb");
+    const bytes = new Uint8Array(readFileSync(filePath));
+    const inner = createBufferBinarySource(bytes, "analytics.ddb", filePath);
+    let maxAsyncRead = 0;
+    let syncReadCalls = 0;
+    const trackedSource = {
+      name: inner.name,
+      size: inner.size,
+      filePath: inner.filePath,
+      async read(offset: number, length: number, signal?: AbortSignal) {
+        maxAsyncRead = Math.max(maxAsyncRead, length);
+        return inner.read(offset, length, signal);
+      },
+      readSync(offset: number, target: Uint8Array) {
+        syncReadCalls += 1;
+        return inner.readSync(offset, target);
+      },
+    };
+    const inspected = await extractor.inspect({
+      source: trackedSource,
+      file: new File([bytes], "analytics.ddb"),
+      vendor: createNodeVendorAssets(),
+      signal: new AbortController().signal,
+    });
+    expect(inspected.targets.map(({ id }) => id)).toEqual(["schema", "table:metrics", "table:people"]);
+    expect(maxAsyncRead).toBeLessThanOrEqual(4096);
+    expect(syncReadCalls).toBeGreaterThan(0);
+  });
 });

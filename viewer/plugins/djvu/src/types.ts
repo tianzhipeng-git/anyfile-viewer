@@ -37,7 +37,7 @@ export interface DjvuOpenResult {
 
 export type DjvuWorkerRequest =
   | { type: "init"; id: number; runtimeUrl: string; wasmUrl: string }
-  | { type: "open"; id: number; buffer: ArrayBuffer }
+  | { type: "open"; id: number; file: Blob }
   | { type: "render"; id: number; pageIndex: number; width: number; height: number; thumbnail?: boolean }
   | { type: "text"; id: number; pageIndex: number };
 

@@ -24,7 +24,7 @@ import {
   type LegacyPresentation,
   type LegacyRun,
 } from "./model";
-import { LegacyOfficeInvalidFile, parseLegacyOfficeBytes } from "./parse";
+import { LegacyOfficeInvalidFile, parseLegacyOfficeSource } from "./parse";
 import { PptParseError } from "./ppt";
 import { RtfParseError } from "./rtf";
 
@@ -187,23 +187,15 @@ function presentationFullMarkdown(doc: LegacyPresentation, fileName: string): st
 
 // --- Loading ---
 
-async function readBytes(context: ExtractContext): Promise<Uint8Array> {
+async function loadModel(context: ExtractContext) {
   if (context.signal.aborted) throw abortError();
-  const size = context.file.size;
-  if (size > MAX_FILE_BYTES) {
+  if (context.source.size > MAX_FILE_BYTES) {
     throw new AgentError("resource-limit", `The file exceeds the legacy Office size limit (${MAX_FILE_BYTES} bytes).`, {
       pluginId: PLUGIN_ID,
     });
   }
-  const bytes = await context.source.read(0, size, context.signal);
-  if (context.signal.aborted) throw abortError();
-  return bytes;
-}
-
-async function loadModel(context: ExtractContext) {
-  const bytes = await readBytes(context);
   try {
-    return parseLegacyOfficeBytes(bytes, context.file.name);
+    return parseLegacyOfficeSource(context.source, context.file.name);
   } catch (error) {
     if (error instanceof AgentError) throw error;
     if (

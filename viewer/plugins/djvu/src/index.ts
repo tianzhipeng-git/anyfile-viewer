@@ -1,4 +1,4 @@
-import { ViewerError, isViewerAbortError, type FileViewerPlugin } from "@anyfile/viewer-protocol";
+import { ViewerError, isViewerAbortError, readBlob, type FileViewerPlugin } from "@anyfile/viewer-protocol";
 import { captureDjvuPage } from "./capture";
 import { createDjvuView, type DjvuRenderer } from "./djvu-view";
 import { DJVU_LIMITS } from "./limits";
@@ -39,15 +39,12 @@ export const djvuViewer: FileViewerPlugin = {
       context.signal.addEventListener("abort", dispose, { once: true });
       context.reportProgress({ stage: "parse", message: copy.loading });
 
-      const buffer = await context.file.arrayBuffer();
+      const headerBytes = await readBlob(context.file.slice(0, 64), lifetime.signal);
       if (lifetime.signal.aborted) {
         throw new DOMException("Viewer operation aborted.", "AbortError");
       }
-      if (buffer.byteLength > DJVU_LIMITS.maxInputBytes) {
-        throw new ViewerError("resource-limit", copy.limit);
-      }
 
-      const header = inspectDjvuHeader(new Uint8Array(buffer, 0, Math.min(buffer.byteLength, 64)));
+      const header = inspectDjvuHeader(headerBytes);
       if (!header.valid) {
         throw new ViewerError("invalid-file", copy.invalid);
       }
@@ -56,7 +53,7 @@ export const djvuViewer: FileViewerPlugin = {
       }
 
       client = await createDjvuWorkerClient(lifetime.signal, copy.unsupported);
-      const document = await client.open(buffer);
+      const document = await client.open(context.file);
       if (lifetime.signal.aborted) {
         throw new DOMException("Viewer operation aborted.", "AbortError");
       }
