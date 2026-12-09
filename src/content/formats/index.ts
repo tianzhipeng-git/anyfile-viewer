@@ -84,6 +84,7 @@ import { jxlFormat } from "./jxl";
 import { keyFormat } from "./key";
 import { kmzFormat } from "./kmz";
 import { kraFormat } from "./kra";
+import { logFormat } from "./log";
 import { lz4Format } from "./lz4";
 import { lrvFormat } from "./lrv";
 import { m2tsFormat } from "./m2ts";
@@ -245,6 +246,7 @@ export const formatContents: readonly FormatContent[] = [
   keyFormat,
   kmzFormat,
   kraFormat,
+  logFormat,
   lz4Format,
   lrvFormat,
   m2tsFormat,

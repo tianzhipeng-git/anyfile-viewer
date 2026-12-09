@@ -83,6 +83,7 @@ export const PLUGIN_FILE_KINDS: readonly PluginFileKind[] = [
   { id: "mind-map", kind: "design" },
 
   { id: "ace-code-text", kind: "code" },
+  { id: "large-log-stream", kind: "code" },
   { id: "http-archive", kind: "code" },
 
   { id: "dev-array-viewer", kind: "developer" },

@@ -56,6 +56,7 @@ const browserViewerLoaders: Readonly<Record<string, () => Promise<FileViewerPlug
   "ml-weights": async () => (await import("@anyfile/ml-weights-viewer")).mlWeightsViewer,
   "apple-plist": async () => (await import("@anyfile/plist-viewer")).plistViewer,
   "x509-certificate": async () => (await import("@anyfile/x509-certificate-viewer")).certificateViewer,
+  "large-log-stream": async () => (await import("@anyfile/large-log-viewer")).largeLogViewer,
   "ace-code-text": async () => (await import("@anyfile/code-viewer")).codeViewer,
   "sqlite-database": async () => (await import("@anyfile/sqlite-viewer")).sqliteViewer,
   "statistical-data": async () => (await import("@anyfile/stat-data-viewer")).statDataViewer,
