@@ -50,7 +50,7 @@
 - [ ] 中 | 新增 ONNX 神经网络模型查看器（`.onnx`） | 扩展 `ml-weights` 覆盖跨框架模型标准，免安装 Python/Netron 即可查看网络拓扑、opset、输入输出张量与参数统计（涉密模型免上传）
 - [ ] 中 | 新增 GIMP 原生图像查看器（`.xcf`） | `docs/domains/images.md` 已记录；`open xcf without gimp` 搜索需求高，补齐与 PSD/Krita/PXD 对齐的图层图像覆盖
 - [ ] 高 | 新增 Microsoft Publisher 查看器（`.pub`） | Microsoft Publisher 已于 2026 年 10 月停止支持且无 macOS/Linux 版本，`open pub without publisher` 长期搜索痛点强
-- [ ] 高 | 新增 GB 级超大日志与结构化文本流式查看器 | 排查故障时打开数 GB `.log`/`.jsonl`/`.csv` 极易卡死浏览器与普通编辑器，且日志含敏感业务数据不能上传；需秒开、虚拟滚动、流式正则搜索过滤与日志级别高亮; 但是有个问题：插件探测能否自动把超大文件路由到这个插件;
+- [x] 高 | 新增 GB 级超大日志与结构化文本流式查看器 | 已新增插件 `viewer/plugins/large-log`（ID `large-log-stream`）：基于 256 KiB 滑动字节窗口秒开多 GB `.log`/`.syslog`/`.err`/`.trace`/`.jsonl`/`.ndjson`/`.csv`/`.tsv`/`.txt` 并实现虚拟滚动、日志级别高亮/筛选、编码切换与结构化行详情抽屉（JSONL 字段表 + 格式化 JSON、CSV/TSV 表头键值表）；512 KiB 分块流式正则搜索在 Web Worker 中增量推送匹配并高亮命中与支持回跳上下文；`probe` 按大小自动路由（专属日志扩展名恒为等级 4，共享 `.jsonl`/`.ndjson`/`.csv`/`.tsv`/`.txt` 在 `< 16 MiB` 保持等级 2 不破坏原有默认查看器、`>= 16 MiB` 自动升至等级 4 接管超大文件）；`./extract` 提供范围读 `inspect` 与 `lines`/`head`/`tail` 流式正则过滤。提交 `agent/2026-12-09-large-log-viewer`
 - [ ] 高 | 新增 CorelDRAW 矢量文件查看器（`.cdr`） | 印刷/设计行业搜 `open cdr without coreldraw` 痛点极强（软件昂贵且偏 Windows，设计稿涉密）；需渲染矢量页
 - [ ] 高 | 实现本地分屏文件对比（Side-by-Side Diff） | 法务/财务/研发/设计师高频需免上传对比两份敏感文件（PDF/DOCX 文档、表格、图片/PSD 卷帘与像素差值、代码/JSON）；跨插件复用现有渲染器，打造强差异化平台能力
 - [ ] 低 | 为缺少真实样例的插件补 `examples/`，逐个移出 `scripts/check-repo.mjs` 的 `PLUGINS_WITHOUT_SAMPLES` | 剩余 9 个：`code`、`hex`、`cad-dwg`、`cad-exchange`、`dji-osmo`、`ffmpeg-video`、`gopro-max`、`insta360`、`pixelmator-pxd`（优先补 `code`、`hex`）

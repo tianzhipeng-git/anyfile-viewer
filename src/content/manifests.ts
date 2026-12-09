@@ -23,6 +23,7 @@ import { browserVideoManifest } from "@anyfile/browser-video-viewer/manifest";
 import { cad2dManifest } from "@anyfile/cad-2d-viewer/manifest";
 import { cameraRawManifest } from "@anyfile/camera-raw-viewer/manifest";
 import { codeManifest } from "@anyfile/code-viewer/manifest";
+import { largeLogManifest } from "@anyfile/large-log-viewer/manifest";
 import { duckdbManifest } from "@anyfile/duckdb-viewer/manifest";
 import { devArrayManifest } from "@anyfile/dev-array-viewer/manifest";
 import { devNativeBinaryManifest } from "@anyfile/dev-native-binary-viewer/manifest";
@@ -73,7 +74,7 @@ export const viewerManifests: readonly ViewerPluginManifest[] = [
   visioManifest, djiOsmoManifest, goProMaxManifest, insta360Manifest, browserVideoManifest, nonNativeVideoManifest, browserAudioManifest, nonNativeAudioManifest,
   browserImageManifest, modernRasterManifest, cameraRawManifest, generalRasterManifest, hdrImageManifest, gpuTextureManifest, pixelmatorPxdManifest,
   dwgManifest, cadExchangeManifest, pointCloudManifest, print3dManifest, mesh3dManifest, scene3dManifest, safeSvgManifest, fontManifest, photoshopManifest, oraKritaManifest, designSourceManifest, cad2dManifest, pdfManifest, postscriptManifest, xpsManifest, ofdManifest, wordManifest, excelManifest, powerpointManifest, iworkManifest, legacyOfficeManifest, mppManifest, harManifest, bittorrentManifest, mlWeightsManifest, certificateManifest, calendarContactsManifest, pstManifest, plistManifest, mboxManifest,
-  codeManifest, sqliteManifest, statDataManifest, scientificDataManifest, devArrayManifest, devWasmManifest, devSourceMapManifest, devNativeBinaryManifest,
+  largeLogManifest, codeManifest, sqliteManifest, statDataManifest, scientificDataManifest, devArrayManifest, devWasmManifest, devSourceMapManifest, devNativeBinaryManifest,
   comicBookManifest, mobiManifest, fictionBookManifest, epubManifest, chmManifest, djvuManifest, duckdbManifest, archiveMetadataManifest, hexManifest,
 ];
 

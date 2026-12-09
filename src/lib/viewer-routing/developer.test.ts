@@ -85,6 +85,31 @@ describe("developer, data and archive routing", () => {
     );
     expect(tgz.map(({ registration, supportLevel }) => [registration.manifest.id, supportLevel]))
       .toEqual([["archive-metadata-viewer", 2], ["hex-viewer", 1]]);
+
+    const logBytes = readFileSync(join(process.cwd(), "viewer/plugins/large-log/examples/app-server.log"));
+    const log = await resolveViewerRegistrations(
+      new File([logBytes], "app-server.log"), viewerRegistrations,
+      { signal: new AbortController().signal },
+    );
+    expect(log[0].registration.manifest.id).toBe("large-log-stream");
+    expect(log[0].supportLevel).toBe(4);
+
+    // Oversized (>= 16 MiB) CSV / JSONL / TXT files automatically route to large-log-stream.
+    const csvHead = new TextEncoder().encode("id,level,msg\n1,INFO,ok\n");
+    const hugeCsv = {
+      name: "production-dump.csv",
+      size: 64 * 1024 * 1024,
+      type: "text/csv",
+      slice(start = 0, end = csvHead.byteLength) {
+        return new Blob([csvHead.slice(Math.max(0, start), Math.min(csvHead.byteLength, end))]);
+      },
+    } as unknown as File;
+    const hugeResolved = await resolveViewerRegistrations(
+      hugeCsv, viewerRegistrations,
+      { signal: new AbortController().signal },
+    );
+    expect(hugeResolved[0].registration.manifest.id).toBe("large-log-stream");
+    expect(hugeResolved[0].supportLevel).toBe(4);
   });
 
   it("orders developer, structured data and archive candidates ahead of hex fallback", () => {

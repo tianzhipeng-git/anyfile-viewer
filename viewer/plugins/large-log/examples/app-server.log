@@ -1,0 +1,11 @@
+2026-12-09T08:00:01.102Z INFO  [gateway] Server listening on 0.0.0.0:8080 workers=4
+2026-12-09T08:00:02.415Z DEBUG [auth] Loaded 12 signing keys from local keystore
+2026-12-09T08:00:03.008Z TRACE [router] Registered route GET /v1/health
+2026-12-09T08:00:04.219Z INFO  [gateway] req_id=req-1001 method=GET path=/v1/orders status=200 latency_ms=14
+2026-12-09T08:00:05.781Z WARN  [db-pool] Connection pool utilization at 85% (17/20 active)
+2026-12-09T08:00:06.104Z ERROR [payments] req_id=req-1002 upstream timeout after 3000ms provider=stripe-eu
+2026-12-09T08:00:06.105Z ERROR [payments]   at ChargeClient.authorize (payments/client.ts:142:11)
+2026-12-09T08:00:07.330Z INFO  [payments] req_id=req-1002 retry=1 succeeded status=200 latency_ms=210
+2026-12-09T08:00:09.900Z WARN  [cache] Redis eviction spike detected evicted_keys=412
+2026-12-09T08:00:11.004Z FATAL [worker-3] Unhandled out-of-memory guard triggered heap_mb=1980
+2026-12-09T08:00:12.500Z INFO  [supervisor] Respawned worker-3 pid=48219
