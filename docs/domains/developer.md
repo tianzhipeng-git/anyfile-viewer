@@ -16,6 +16,7 @@
 | ZIP 及派生包（`.zip` `.jar` `.war` `.ear` `.whl` `.nupkg` `.snupkg` `.egg` `.pyz` `.pyzw`） | `archive-metadata-viewer` | 2 | verified | 有界中央目录清单；不执行包内脚本；路径穿越仅作文本标记 |
 | TAR / `.tar.gz` / `.tgz` / `.crate` / JMOD / RAR 4–5 | `archive-metadata-viewer` | 2 | verified | gzip+TAR 顺序解压至目录末尾（受输出与压缩比上限约束）；RAR 覆盖 SFX/加密头/CRC 校验 |
 | 单流压缩（`.gz` `.xz` `.zst` `.bz2` `.lz4` `.zlib` `.deflate` `.br`） | `archive-metadata-viewer` | 1 | verified | 容器/流头检查，裸流仅展示可诚实取得的字段 |
+| ISO 9660 光盘镜像（`.iso`） | `iso-image` | 4 | implemented | 按扇区 `slice`/`read` 读取卷描述符与目录记录（Joliet SVD 优先，保留原始大小写）；卷标、块布局与可筛选目录树；仅 ISO 9660，不展开 UDF/多会话/加密镜像，不解压文件内容 |
 | NumPy NPY（非 object）/ NPZ | `dev-array-viewer` | 2–3 | verified | 分页数值/布尔/字符串/Unicode/复数/结构化数组；NPZ stored 走 range read、DEFLATE 流式解至选中页；object dtype 降级为等级 1 且不读 Pickle |
 | WebAssembly (`.wasm`) | `dev-wasm-viewer` | 2 | verified | 标准段、type/import/function/memory/export/start/custom 与 code 体大小统计；不实例化 |
 | Source Map (`.map`) | `dev-source-map-viewer` | 3 | verified | ECMA-426 普通与 indexed map、内嵌源码、ignore list 与位置查询；禁止加载外部 URL |

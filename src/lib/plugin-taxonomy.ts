@@ -119,6 +119,7 @@ export const PLUGIN_FILE_KINDS: readonly PluginFileKind[] = [
   { id: "cad-dwg", kind: "design" },
 
   { id: "archive-metadata-viewer", kind: "archive" },
+  { id: "iso-image", kind: "binary" },
 
   { id: "dev-native-binary-viewer", kind: "binary", exclude: [".obj"] },
 ];

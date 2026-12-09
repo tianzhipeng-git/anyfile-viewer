@@ -30,6 +30,7 @@ import { avifFormat } from "./avif";
 import { bmpFormat } from "./bmp";
 import { brFormat } from "./br";
 import { bz2Format } from "./bz2";
+import { isoFormat } from "./iso";
 import { cbzFormat } from "./cbz";
 import { chmFormat } from "./chm";
 import { cr2Format } from "./cr2";
@@ -189,6 +190,7 @@ export const formatContents: readonly FormatContent[] = [
   bmpFormat,
   brFormat,
   bz2Format,
+  isoFormat,
   cbzFormat,
   cr2Format,
   cr3Format,

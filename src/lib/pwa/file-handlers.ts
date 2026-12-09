@@ -217,6 +217,7 @@ export const PWA_FILE_HANDLER_GROUPS: readonly PwaFileHandlerGroup[] = [
       "application/x-bzip2": [".bz2", ".tbz2"],
       "application/x-lz4": [".lz4"],
       "application/x-brotli": [".br"],
+      "application/x-iso9660-image": [".iso"],
     },
   },
   {

@@ -127,6 +127,9 @@ importers:
       '@anyfile/insta360-viewer':
         specifier: workspace:*
         version: link:viewer/plugins/insta360
+      '@anyfile/iso-image-viewer':
+        specifier: workspace:*
+        version: link:viewer/plugins/iso
       '@anyfile/iwork-viewer':
         specifier: workspace:*
         version: link:viewer/plugins/iwork
@@ -983,6 +986,19 @@ importers:
         specifier: workspace:*
         version: link:../../testing
 
+  viewer/plugins/iso:
+    dependencies:
+      '@anyfile/viewer-protocol':
+        specifier: workspace:*
+        version: link:../../protocol
+      '@anyfile/viewer-ui':
+        specifier: workspace:*
+        version: link:../../ui
+    devDependencies:
+      '@anyfile/viewer-test':
+        specifier: workspace:*
+        version: link:../../testing
+
   viewer/plugins/iwork:
     dependencies:
       '@anyfile/archive-metadata-viewer':
@@ -1714,6 +1730,9 @@ importers:
       '@anyfile/insta360-viewer':
         specifier: workspace:*
         version: link:../plugins/insta360
+      '@anyfile/iso-image-viewer':
+        specifier: workspace:*
+        version: link:../plugins/iso
       '@anyfile/iwork-viewer':
         specifier: workspace:*
         version: link:../plugins/iwork
