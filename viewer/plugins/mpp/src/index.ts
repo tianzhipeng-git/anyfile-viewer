@@ -32,9 +32,7 @@ export const mppViewer: FileViewerPlugin = {
       client = new MppWorkerClient(signal, copy);
       await client.initialize();
       signal.throwIfAborted();
-      const bytes = (await readBlob(file, signal)).buffer;
-      signal.throwIfAborted();
-      const project = await client.open(bytes);
+      const project = await client.open(file);
       signal.throwIfAborted();
       client.dispose();
       reportProgress({ stage: "rendering", message: copy.rendering });

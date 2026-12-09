@@ -750,6 +750,9 @@ importers:
 
   viewer/plugins/excel:
     dependencies:
+      '@anyfile/runtime-assets':
+        specifier: workspace:*
+        version: link:../../runtime-assets
       '@anyfile/viewer-protocol':
         specifier: workspace:*
         version: link:../../protocol

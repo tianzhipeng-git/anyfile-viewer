@@ -89,16 +89,15 @@ async function openWord(context: OpenViewerContext): Promise<ViewerController> {
       throw new ViewerError("resource-limit", copy.tooLarge);
     }
     reportProgress({ stage: "reading", message: copy.reading, loaded: 0, total: file.size });
-    const bytes = (await readBlob(file.slice(0, file.size), signal)).buffer;
-    const signature = new Uint8Array(bytes, 0, Math.min(4, bytes.byteLength));
-    if (signature[0] !== 0x50 || signature[1] !== 0x4b || signature[2] !== 0x03 || signature[3] !== 0x04) {
+    const header = await readBlob(file.slice(0, 4), signal);
+    if (header.byteLength < 4 || header[0] !== 0x50 || header[1] !== 0x4b || header[2] !== 0x03 || header[3] !== 0x04) {
       throw new ViewerError("invalid-file", copy.invalid);
     }
 
     container.append(root);
     signal.addEventListener("abort", dispose, { once: true });
     reportProgress({ stage: "rendering", message: copy.rendering, loaded: file.size, total: file.size });
-    await renderAsync(bytes, documentHost, generatedStyles, {
+    await renderAsync(file, documentHost, generatedStyles, {
       breakPages: true,
       className: "anyfile-docx",
       ignoreLastRenderedPageBreak: false,
