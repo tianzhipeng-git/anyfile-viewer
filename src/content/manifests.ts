@@ -18,6 +18,7 @@ import { mesh3dManifest } from "@anyfile/mesh-3d-viewer/manifest";
 import { scene3dManifest } from "@anyfile/scene-3d-viewer/manifest";
 import { archiveMetadataManifest } from "@anyfile/archive-metadata-viewer/manifest";
 import { isoManifest } from "@anyfile/iso-image-viewer/manifest";
+import { selfDescribingBinaryManifest } from "@anyfile/self-describing-binary-viewer/manifest";
 import { browserAudioManifest } from "@anyfile/browser-audio-viewer/manifest";
 import { browserImageManifest } from "@anyfile/browser-image-viewer/manifest";
 import { browserVideoManifest } from "@anyfile/browser-video-viewer/manifest";
@@ -74,7 +75,7 @@ export const viewerManifests: readonly ViewerPluginManifest[] = [
   mindMapManifest,
   visioManifest, djiOsmoManifest, goProMaxManifest, insta360Manifest, browserVideoManifest, nonNativeVideoManifest, browserAudioManifest, nonNativeAudioManifest,
   browserImageManifest, modernRasterManifest, cameraRawManifest, generalRasterManifest, hdrImageManifest, gpuTextureManifest, pixelmatorPxdManifest,
-  dwgManifest, cadExchangeManifest, pointCloudManifest, print3dManifest, mesh3dManifest, scene3dManifest, safeSvgManifest, fontManifest, photoshopManifest, oraKritaManifest, designSourceManifest, cad2dManifest, pdfManifest, postscriptManifest, xpsManifest, ofdManifest, wordManifest, excelManifest, powerpointManifest, iworkManifest, legacyOfficeManifest, mppManifest, harManifest, bittorrentManifest, mlWeightsManifest, certificateManifest, calendarContactsManifest, pstManifest, plistManifest, mboxManifest,
+  dwgManifest, cadExchangeManifest, pointCloudManifest, print3dManifest, mesh3dManifest, scene3dManifest, safeSvgManifest, fontManifest, photoshopManifest, oraKritaManifest, designSourceManifest, cad2dManifest, pdfManifest, postscriptManifest, xpsManifest, ofdManifest, wordManifest, excelManifest, powerpointManifest, iworkManifest, legacyOfficeManifest, mppManifest, harManifest, bittorrentManifest, mlWeightsManifest, certificateManifest, calendarContactsManifest, pstManifest, plistManifest, mboxManifest, selfDescribingBinaryManifest,
   largeLogManifest, codeManifest, sqliteManifest, statDataManifest, scientificDataManifest, devArrayManifest, devWasmManifest, devSourceMapManifest, devNativeBinaryManifest,
   comicBookManifest, mobiManifest, fictionBookManifest, epubManifest, chmManifest, djvuManifest, duckdbManifest, archiveMetadataManifest, isoManifest, hexManifest,
 ];

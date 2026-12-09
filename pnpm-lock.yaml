@@ -211,6 +211,9 @@ importers:
       '@anyfile/scientific-data-viewer':
         specifier: workspace:*
         version: link:viewer/plugins/scientific-data
+      '@anyfile/self-describing-binary-viewer':
+        specifier: workspace:*
+        version: link:viewer/plugins/self-describing-binary
       '@anyfile/sqlite-viewer':
         specifier: workspace:*
         version: link:viewer/plugins/sqlite
@@ -1472,6 +1475,19 @@ importers:
         specifier: workspace:*
         version: link:../../testing
 
+  viewer/plugins/self-describing-binary:
+    dependencies:
+      '@anyfile/viewer-protocol':
+        specifier: workspace:*
+        version: link:../../protocol
+      '@anyfile/viewer-ui':
+        specifier: workspace:*
+        version: link:../../ui
+    devDependencies:
+      '@anyfile/viewer-test':
+        specifier: workspace:*
+        version: link:../../testing
+
   viewer/plugins/sqlite:
     dependencies:
       '@anyfile/viewer-protocol':
@@ -1814,6 +1830,9 @@ importers:
       '@anyfile/scientific-data-viewer':
         specifier: workspace:*
         version: link:../plugins/scientific-data
+      '@anyfile/self-describing-binary-viewer':
+        specifier: workspace:*
+        version: link:../plugins/self-describing-binary
       '@anyfile/sqlite-viewer':
         specifier: workspace:*
         version: link:../plugins/sqlite

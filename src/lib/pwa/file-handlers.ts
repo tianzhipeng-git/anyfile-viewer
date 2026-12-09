@@ -218,6 +218,9 @@ export const PWA_FILE_HANDLER_GROUPS: readonly PwaFileHandlerGroup[] = [
       "application/x-lz4": [".lz4"],
       "application/x-brotli": [".br"],
       "application/x-iso9660-image": [".iso"],
+      "application/bson": [".bson"],
+      "application/cbor": [".cbor"],
+      "application/msgpack": [".msgpack", ".mpk"],
     },
   },
   {

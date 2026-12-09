@@ -78,6 +78,14 @@ describe("developer, data and archive routing", () => {
     expect(plist.map(({ registration, supportLevel }) => [registration.manifest.id, supportLevel]))
       .toEqual([["apple-plist", 3], ["hex-viewer", 1]]);
 
+    const bsonBytes = readFileSync(join(process.cwd(), "viewer/plugins/self-describing-binary/examples/sample.bson"));
+    const bson = await resolveViewerRegistrations(
+      new File([bsonBytes], "payload.bson"), viewerRegistrations,
+      { signal: new AbortController().signal },
+    );
+    expect(bson.map(({ registration, supportLevel }) => [registration.manifest.id, supportLevel]))
+      .toEqual([["self-describing-binary", 4], ["hex-viewer", 1]]);
+
     const tgzBytes = readFileSync(join(process.cwd(), "viewer/plugins/archive/examples/package.tgz"));
     const tgz = await resolveViewerRegistrations(
       new File([tgzBytes], "package.tgz"), viewerRegistrations,
@@ -149,5 +157,9 @@ describe("developer, data and archive routing", () => {
       .toEqual(["archive-metadata-viewer", "hex-viewer"]);
     expect(findViewerRegistrations("installer.iso", viewerRegistrations).map(({ manifest }) => manifest.id))
       .toEqual(["iso-image", "hex-viewer"]);
+    for (const extension of ["bson", "cbor", "msgpack"]) {
+      expect(findViewerRegistrations(`payload.${extension}`, viewerRegistrations).map(({ manifest }) => manifest.id))
+        .toEqual(["self-describing-binary", "hex-viewer"]);
+    }
   });
 });

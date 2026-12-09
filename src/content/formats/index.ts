@@ -31,6 +31,7 @@ import { bmpFormat } from "./bmp";
 import { brFormat } from "./br";
 import { bz2Format } from "./bz2";
 import { isoFormat } from "./iso";
+import { bsonFormat, cborFormat, msgpackFormat } from "./self-describing-binary";
 import { cbzFormat } from "./cbz";
 import { chmFormat } from "./chm";
 import { cr2Format } from "./cr2";
@@ -191,6 +192,7 @@ export const formatContents: readonly FormatContent[] = [
   brFormat,
   bz2Format,
   isoFormat,
+  bsonFormat, cborFormat, msgpackFormat,
   cbzFormat,
   cr2Format,
   cr3Format,

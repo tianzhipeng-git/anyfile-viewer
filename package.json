@@ -51,6 +51,7 @@
     "@anyfile/i18n": "workspace:*",
     "@anyfile/archive-metadata-viewer": "workspace:*",
     "@anyfile/iso-image-viewer": "workspace:*",
+    "@anyfile/self-describing-binary-viewer": "workspace:*",
     "@anyfile/browser-image-viewer": "workspace:*",
     "@anyfile/browser-audio-viewer": "workspace:*",
     "@anyfile/browser-video-viewer": "workspace:*",
