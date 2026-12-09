@@ -1,4 +1,5 @@
 import { archiveMetadataManifest } from "@anyfile/archive-metadata-viewer/manifest";
+import { isoManifest } from "@anyfile/iso-image-viewer/manifest";
 import { bittorrentManifest } from "@anyfile/bittorrent-viewer/manifest";
 import { codeManifest } from "@anyfile/code-viewer/manifest";
 import { devArrayManifest } from "@anyfile/dev-array-viewer/manifest";
@@ -74,5 +75,9 @@ export const developerRegistryEntries: readonly ViewerRegistryEntry[] = [
   {
     manifest: archiveMetadataManifest,
     async probe(context) { return (await import("@anyfile/archive-metadata-viewer/probe")).probeArchive(context); },
+  },
+  {
+    manifest: isoManifest,
+    async probe(context) { return (await import("@anyfile/iso-image-viewer/probe")).probeIso(context); },
   },
 ];

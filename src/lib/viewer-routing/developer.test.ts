@@ -147,5 +147,7 @@ describe("developer, data and archive routing", () => {
     }
     expect(findViewerRegistrations("backup.rar", viewerRegistrations).map(({ manifest }) => manifest.id))
       .toEqual(["archive-metadata-viewer", "hex-viewer"]);
+    expect(findViewerRegistrations("installer.iso", viewerRegistrations).map(({ manifest }) => manifest.id))
+      .toEqual(["iso-image", "hex-viewer"]);
   });
 });

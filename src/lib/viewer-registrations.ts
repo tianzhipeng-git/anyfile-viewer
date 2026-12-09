@@ -67,6 +67,7 @@ const browserViewerLoaders: Readonly<Record<string, () => Promise<FileViewerPlug
   "dev-native-binary-viewer": async () => (await import("@anyfile/dev-native-binary-viewer")).devNativeBinaryViewer,
   "duckdb-data": async () => (await import("@anyfile/duckdb-viewer")).duckdbViewer,
   "archive-metadata-viewer": async () => (await import("@anyfile/archive-metadata-viewer")).archiveMetadataViewer,
+  "iso-image": async () => (await import("@anyfile/iso-image-viewer")).isoViewer,
   "cad-2d": async () => (await import("@anyfile/cad-2d-viewer")).cad2dViewer,
   "cad-dwg": async () => (await import("@anyfile/cad-dwg-viewer")).dwgViewer,
   "ifc": async () => (await import("@anyfile/ifc-viewer")).ifcViewer,

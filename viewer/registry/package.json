@@ -8,6 +8,7 @@
   },
   "dependencies": {
     "@anyfile/archive-metadata-viewer": "workspace:*",
+    "@anyfile/iso-image-viewer": "workspace:*",
     "@anyfile/bittorrent-viewer": "workspace:*",
     "@anyfile/browser-audio-viewer": "workspace:*",
     "@anyfile/browser-image-viewer": "workspace:*",

@@ -56,7 +56,7 @@ const EXTRA_KIND_EXTENSIONS: Partial<Record<FileTypeKind, readonly string[]>> = 
   model: [".obj", ".gltf", ".glb", ".stl", ".fbx", ".dae", ".3ds", ".usdz"],
   design: [".ai", ".psb", ".fig", ".sketch", ".xd", ".indd"],
   font: [".ttf", ".otf", ".woff", ".woff2", ".eot"],
-  binary: [".bin", ".dmg", ".iso"],
+  binary: [".bin", ".dmg"],
 };
 
 // Extensions owned by another rule despite appearing in a plugin's manifest.
