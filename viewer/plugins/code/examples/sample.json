@@ -1,0 +1,10 @@
+{
+  "name": "anyfile-example",
+  "version": "1.0.0",
+  "private": true,
+  "formats": ["pdf", "office", "image", "archive"],
+  "features": {
+    "localOnly": true,
+    "agentExtract": true
+  }
+}
