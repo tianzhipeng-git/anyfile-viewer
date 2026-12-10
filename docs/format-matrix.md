@@ -7,12 +7,12 @@ Browse the searchable online directory at [`/en/formats`](https://www.anyfile.to
 
 | Metric | Count |
 | --- | ---: |
-| Registered viewer plugins | 71 |
-| Unique declared extensions | 462 |
-| Agent structured extraction (`inspect` / `read`) | 50 |
+| Registered viewer plugins | 72 |
+| Unique declared extensions | 463 |
+| Agent structured extraction (`inspect` / `read`) | 51 |
 | Agent read-only SQL (`query`) | 2 |
 | Agent fast Node PNG render (`renderImage`) | 8 |
-| Agent headless Chromium render (`render`) | 62 |
+| Agent headless Chromium render (`render`) | 63 |
 
 ## Plugin Capability Matrix
 
@@ -63,6 +63,7 @@ Browse the searchable online directory at [`/en/formats`](https://www.anyfile.to
 | `medical-volume` | [`medical-volume`](../viewer/plugins/medical-volume/README.md) | `.nhdr`, `.nii`, `.nii.gz`, `.nrrd` | Yes | Yes | — | Node PNG | — | optional |
 | `mesh-3d` | [`mesh-3d`](../viewer/plugins/mesh-3d/README.md) | `.dae`, `.fbx`, `.glb`, `.gltf`, `.obj`, `.off`, `.ply`, `.skp`, `.stl` | Yes | — | — | Chromium PNG | — | optional |
 | `microsoft-project` | [`mpp`](../viewer/plugins/mpp/README.md) | `.mpp` | Yes | Yes | — | Chromium PNG | — | none |
+| `microsoft-publisher` | [`publisher`](../viewer/plugins/publisher/README.md) | `.pub` | Yes | Yes | — | Chromium PNG | — | none |
 | `mind-map` | [`mind-map`](../viewer/plugins/mind-map/README.md) | `.mm`, `.mmap`, `.xmind` | Yes | Yes | — | Chromium PNG | — | optional |
 | `ml-weights` | [`ml-weights`](../viewer/plugins/ml-weights/README.md) | `.gguf`, `.safetensors` | Yes | Yes | — | Chromium PNG | — | none |
 | `mobi-reader` | [`mobi`](../viewer/plugins/mobi/README.md) | `.azw`, `.azw3`, `.mobi`, `.pdb`, `.prc` | Yes | Yes | — | Chromium PNG | — | none |

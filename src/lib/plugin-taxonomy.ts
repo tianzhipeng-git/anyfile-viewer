@@ -68,6 +68,7 @@ export const PLUGIN_FILE_KINDS: readonly PluginFileKind[] = [
   { id: "ofd-reader", kind: "document" },
   { id: "word-document", kind: "document" },
   { id: "microsoft-project", kind: "document" },
+  { id: "microsoft-publisher", kind: "document" },
   { id: "mobi-reader", kind: "document" },
   { id: "fictionbook-reader", kind: "document" },
   { id: "epub-reader", kind: "document" },
