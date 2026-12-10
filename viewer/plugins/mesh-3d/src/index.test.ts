@@ -30,6 +30,7 @@ it.each([64 * 1024 * 1024 + 1, 256 * 1024 * 1024])("opens OBJ with declared inpu
 });
 
 it.each([
+  ["model.skp", 512],
   ["model.obj", 256],
   ["model.off", 128],
   ["model.gltf", 128],

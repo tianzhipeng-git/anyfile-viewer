@@ -6,7 +6,7 @@
 
 - **插件 ID**：`mesh-3d`
 - **格式入口**：`.stl`、`.obj`、`.ply`、`.off`、`.glb`、`.gltf`、`.fbx`、`.dae`、`.skp`
-- **能力**：STL、OBJ/MTL、PLY、OFF、glTF 2.0/GLB、FBX（ASCII ≥7000 / binary ≥6400）、COLLADA DAE、SketchUp SKP（VFF 及受支持旧版 MFC）；共享三维视口、漫游与动画控制。
+- **能力**：STL、OBJ/MTL、PLY、OFF、glTF 2.0/GLB、FBX（ASCII ≥7000 / binary ≥6400）、COLLADA DAE、SketchUp SKP（SketchUp 4–2020 MFC 与 2021+ VFF）；共享三维视口、漫游与动画控制。
 - **数据处理**：文件在浏览器本地只读处理，不上传。
 
 ## 实现原理
@@ -14,7 +14,7 @@
 1. [src/index.ts](src/index.ts) 按扩展名动态加载各格式适配器，全部格式（STL、OBJ、OFF、PLY、glTF/GLB、FBX/DAE、SKP）均在独立可终止 Worker 中解析，并通过 `Transferable` `TypedArray` 回传几何缓冲。
 2. OBJ/OFF/PLY/glTF 在 `mesh.worker.ts` 中按 2 MiB 分块流式扫描输入（`Blob` 切片直接传 Worker，主线程不整文件读入）并写入 `Float32Array`/`Uint32Array`；glTF/GLB 外部 `.bin` 通过主线程受控工作区 RPC 提供，图片纹理延后到主线程按像素预算解码。
 3. FBX/DAE 在 `scene.worker.ts` 中使用流式分块预算扫描、DAE `<float_array>` 流式提取至 `Float32Array`、Three.js 解析器（窄补丁见 [patches/three-worker.md](../../../patches/three-worker.md)）与 `linkedom@0.18.13` Worker XML DOM，几何以 `Transferable` `TypedArray` 回传，纹理在主线程按像素预算解码。
-4. SKP 使用 `openskp@1.3.0` + [patches/openskp@1.3.0.patch](../../../patches/openskp-memory.md) 按定义流式解析 TLV，输出内部 GLB 交由本地 glTF 适配器转换。
+4. SKP 直接将 `Blob` 传给独立 Worker，使用 `openskp@1.7.0` 流式解析 VFF TLV 与 MFC 定义并输出内部 GLB 交由本地 glTF 适配器转换；纹理超出内存或像素预算时自动降级为纯材质色几何预览。
 5. OBJ 的 MTL/纹理、glTF 与 FBX/DAE 关联资源仅通过授权工作区解析；文件内远程或越界 URL 不发起请求，纹理仅接受 PNG/JPEG。
 
 ## 依赖
@@ -24,15 +24,15 @@
 | `@anyfile/rendering-3d` | 共享三维视口、漫游、相机交互与场景资源管理 |
 | `@anyfile/viewer-protocol` | 插件协议、错误类型与本地化辅助 |
 | `three@0.185.1` | 三维几何、FBX/DAE/glTF 加载器与 WebGL 渲染 |
-| `openskp@1.3.0` | SketchUp SKP Worker 解析（含内存补丁） |
+| `openskp@1.7.0` | SketchUp SKP Worker 解析（MFC v4–2020 与 VFF 2021+） |
 | `linkedom@0.18.13` | COLLADA DAE Worker 内轻量 XML DOM |
 
 各格式按需加载，共享视口与场景资源管理由 `@anyfile/rendering-3d` 提供。
 
 ## 已知限制
 
-- 输入预算：OBJ 最大 256 MiB，其他格式主文件最大 128 MiB；共享场景上限 600 万顶点、256 MiB 缓冲、4096 次绘制；glTF/SKP/FBX/DAE 总解码纹理 64 Mi 像素。
-- SKP 单条目展开上限 512 MiB、总展开 768 MiB、解析超时 60 s；FBX/DAE 限制 1,200 万标量、10 万节点与 120 s 超时。
+- 输入预算：SKP 最大 512 MiB，OBJ 最大 256 MiB，其他格式主文件最大 128 MiB；共享场景上限 600 万顶点、256 MiB 缓冲、16,384 次绘制；glTF/SKP/FBX/DAE 总解码纹理 64 Mi 像素（SKP 超预算时自动省略纹理仅渲染几何与材质色）。
+- SKP 单条目展开上限 768 MiB、总展开 1024 MiB、16,384 节点/绘制、解析超时 120 s；FBX/DAE 限制 1,200 万标量、10 万节点与 120 s 超时。
 - 没有工作区时无法补全缺失的关联文件；未配置 Draco/Meshopt/KTX2 压缩、独立 SKP 边线/动态组件、高级着色器与物理/运动学，OFF 多边形假定为凸多边形；不提供编辑、修复或转换。
 
 ## 开发与验证

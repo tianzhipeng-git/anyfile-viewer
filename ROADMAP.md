@@ -12,7 +12,7 @@
 - 每周 review：`docs/dev-loop/agent-weekly-review.md`
 
 ## 需求
-- [ ] 中 | 排查并提升 `mesh-3d`（`viewer/plugins/mesh-3d`）对大体积 `.skp` 模型的解析容量与版本兼容 | GA4 近 7 天 `skp` 失败率 100%（4/4，3 名独立用户），其中 3 次在 `100mb_1gb` 触发 `resource-limit`，1 次在 `10_100mb` 触发 `invalid-file`
+- [x] 中 | 排查并提升 `mesh-3d`（`viewer/plugins/mesh-3d`）对大体积 `.skp` 模型的解析容量与版本兼容 | 升级 `openskp@1.7.0`（扩展 SketchUp 4–2020 MFC 与 2021+ VFF 兼容，上游内置定义流式释放与紧凑边存储并移除旧 1.3.0 本地补丁）；SKP 改为 `Blob` 直传 Worker，输入上限提升至 512 MiB、单条目 768 MiB、总展开 1024 MiB、节点/绘制与共享 3D 绘制上限 16,384、超时 120 s，禁用不渲染的松散边求解；纹理超预算（数量/体积/64 Mi 像素）自动降级为纯材质色几何预览并展示双语说明。提交 `agent/2026-12-10-mesh-3d-skp-capacity`
 - [ ] 中 | 排查 `insta360`（`viewer/plugins/insta360`，`.insv` / `.lrv` / `.insp`）高比例探测降级为 `hex-viewer` 的原因并补齐机型/变体兼容 | GA4 近 7 天 `insv` 降级 10/30（33.3%，4 用户）、`lrv` 降级 5/11（45.5%）、`insp` 降级 3/4（75%，2 用户），`viewers_insta360` 入口降级 16 次 vs 成功 6 次
 - [x] 低 | 修复 `archive-metadata-viewer`（`viewer/plugins/archive`）缺少预览完成信号上报并优化大体积 `.aab`/ZIP 归档元数据解析耗时 | 已在 `viewer/plugins/archive/src/index.ts` 挂载视图后上报 `reportPreview({ outcome: "success", kind: "structure" })`，消除 `unmeasured`/`no-preview-signal`；`zip-adapter.ts` 单次遍历同时累计路径字节，去掉每条目重复 `TextEncoder` 编码开销。新增 `index.test.ts` 覆盖上报。提交 `agent/2026-12-06-archive-preview-signal`
 - [x] 低 | 修复 `pst` 4K 压缩数据块的无界 `new Response(stream).arrayBuffer()` 解压 | 已改用 `@anyfile/viewer-protocol` 的 `readStreamBounded(stream, expected)`，超过声明的 `cbInflated` 即取消并抛 `invalid-file`，杜绝解压炸弹；新增 `ndb.test.ts` 覆盖正常/超限/过短/中止。提交 `agent/2026-12-06-pst-bounded-inflate`

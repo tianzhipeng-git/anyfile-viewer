@@ -3,7 +3,9 @@ import { ViewerError, selectMessages, type FileViewerPlugin } from "@anyfile/vie
 import { mesh3dManifest } from "./manifest";
 
 function inputLimitMiBFor(ext: string | undefined): number {
-  return ext === "obj" ? 256 : 128;
+  if (ext === "skp") return 512;
+  if (ext === "obj") return 256;
+  return 128;
 }
 
 async function workerSource(file: File): Promise<Blob | ArrayBuffer> {
@@ -45,12 +47,9 @@ export const mesh3dViewer: FileViewerPlugin = {
         case "fbx": case "dae":
           document = await (await import("./scene-adapter")).loadScene(await workerSource(file), ext, context);
           break;
-        case "skp": {
-          const bytes = await file.arrayBuffer();
-          if (signal.aborted) throw new DOMException("Aborted", "AbortError");
-          document = await (await import("./skp-adapter")).loadSkp(bytes, context);
+        case "skp":
+          document = await (await import("./skp-adapter")).loadSkp(await workerSource(file), context);
           break;
-        }
         default: throw new Error("Unsupported extension");
       }
       if (signal.aborted) throw new DOMException("Aborted", "AbortError");

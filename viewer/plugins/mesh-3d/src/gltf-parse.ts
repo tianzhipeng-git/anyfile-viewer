@@ -132,7 +132,7 @@ export async function parseGltfStreaming(
 
   const json = JSON.parse(jsonText);
   if (json.asset?.version !== "2.0") throw new Error("Unsupported glTF version");
-  if ((json.nodes?.length ?? 0) > 4096 || (json.accessors?.length ?? 0) > 16384) throw new RangeError("glTF structure budget");
+  if ((json.nodes?.length ?? 0) > 16384 || (json.accessors?.length ?? 0) > 65536) throw new RangeError("glTF structure budget");
   validateNodeGraph(
     json.nodes ?? [],
     (json.scenes ?? []).flatMap((scene: { nodes?: number[] }) => scene.nodes ?? []),

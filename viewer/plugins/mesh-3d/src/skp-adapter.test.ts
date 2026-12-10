@@ -32,7 +32,7 @@ it("bounds decoding time and terminates a stuck parser", async () => {
   vi.useFakeTimers();
   const result = loadSkp(new ArrayBuffer(32), context());
   const assertion = expect(result).rejects.toMatchObject({ code: "resource-limit", message: expect.stringContaining("parsing time") });
-  await vi.advanceTimersByTimeAsync(60_000);
+  await vi.advanceTimersByTimeAsync(120_000);
   await assertion;
   expect(instances[0].terminate).toHaveBeenCalledOnce();
 });
@@ -48,8 +48,11 @@ it("preserves the specific exceeded budget and values across the worker boundary
   await expect(result).rejects.toMatchObject({ code: "resource-limit", message: "SketchUp expanded entry size: 600 MiB; viewer limit: 512 MiB." });
 });
 it("releases the worker after success and explains preview limitations", async () => {
-  const result = loadSkp(new ArrayBuffer(32), context());
-  instances[0].onmessage!({ data: { result: new ArrayBuffer(0) } });
-  expect((await result).description).toContain("SketchUp geometry preview");
+  const result = loadSkp(new Blob([new Uint8Array(32)]), context());
+  expect(instances[0].postMessage).toHaveBeenCalledWith(expect.any(Blob));
+  instances[0].onmessage!({ data: { result: new ArrayBuffer(0), texturesOmitted: true } });
+  const description = (await result).description;
+  expect(description).toContain("SketchUp geometry preview");
+  expect(description).toContain("Textures were omitted");
   expect(instances[0].terminate).toHaveBeenCalledOnce();
 });
