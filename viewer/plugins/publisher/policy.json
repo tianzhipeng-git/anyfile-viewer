@@ -1,0 +1,32 @@
+{
+  "runtimeSets": [
+    {
+      "id": "libmspub",
+      "version": "0.1.6-anyfile.1",
+      "assetPatterns": [
+        "public/vendor/libmspub/0.1.6-anyfile.1/**"
+      ],
+      "coldStartGroups": [
+        {
+          "id": "parser",
+          "assetPatterns": [
+            "public/vendor/libmspub/0.1.6-anyfile.1/mspub.mjs",
+            "public/vendor/libmspub/0.1.6-anyfile.1/mspub.wasm",
+            "public/vendor/libmspub/0.1.6-anyfile.1/converters.dat"
+          ]
+        }
+      ],
+      "sources": [
+        "same-origin"
+      ],
+      "implementationFiles": [
+        "viewer/plugins/publisher/src/types.ts",
+        "viewer/plugins/publisher/src/kernel.worker.ts"
+      ],
+      "requiredMarkers": [
+        "0.1.6-anyfile.1",
+        "mspub.mjs"
+      ]
+    }
+  ]
+}

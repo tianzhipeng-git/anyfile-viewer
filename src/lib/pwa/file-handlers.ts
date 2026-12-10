@@ -52,6 +52,7 @@ export const PWA_FILE_HANDLER_GROUPS: readonly PwaFileHandlerGroup[] = [
       "application/vnd.ms-powerpoint": [".ppt"],
       "application/vnd.oasis.opendocument.presentation": [".odp"],
       "application/vnd.ms-project": [".mpp"],
+      "application/vnd.ms-publisher": [".pub"],
       "application/vnd.ms-visio.drawing": [".vsdx", ".vsd"],
       "application/postscript": [".ps", ".eps", ".ai"],
       "application/vnd.ms-xpsdocument": [".xps"],

@@ -38,6 +38,7 @@ const browserViewerLoaders: Readonly<Record<string, () => Promise<FileViewerPlug
   "ora-krita": async () => (await import("@anyfile/ora-krita-viewer")).oraKritaViewer,
   "design-source": async () => (await import("@anyfile/design-source-viewer")).designSourceViewer,
   "microsoft-project": async () => (await import("@anyfile/mpp-viewer")).mppViewer,
+  "microsoft-publisher": async () => (await import("@anyfile/publisher-viewer")).publisherViewer,
   "pdfjs-pdf": async () => (await import("@anyfile/pdf-viewer")).pdfViewer,
   "postscript-document": async () => (await import("@anyfile/postscript-viewer")).postscriptViewer,
   "xps-reader": async () => (await import("@anyfile/xps-viewer")).xpsViewer,

@@ -15,6 +15,7 @@ const PARALLEL_SCRIPTS = [
   "prepare-license-assets.mjs",
   "prepare-ffmpeg-assets.mjs",
   "prepare-mpp-assets.mjs",
+  "prepare-mspub-assets.mjs",
   "prepare-visio-assets.mjs",
   "prepare-ifc-assets.mjs",
   "prepare-readstat-assets.mjs",

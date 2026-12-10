@@ -202,6 +202,9 @@ importers:
       '@anyfile/pst-viewer':
         specifier: workspace:*
         version: link:viewer/plugins/pst
+      '@anyfile/publisher-viewer':
+        specifier: workspace:*
+        version: link:viewer/plugins/publisher
       '@anyfile/safe-svg-viewer':
         specifier: workspace:*
         version: link:viewer/plugins/svg
@@ -1431,6 +1434,22 @@ importers:
         specifier: workspace:*
         version: link:../../testing
 
+  viewer/plugins/publisher:
+    dependencies:
+      '@anyfile/runtime-assets':
+        specifier: workspace:*
+        version: link:../../runtime-assets
+      '@anyfile/viewer-protocol':
+        specifier: workspace:*
+        version: link:../../protocol
+      '@anyfile/viewer-rendering':
+        specifier: workspace:*
+        version: link:../../rendering
+    devDependencies:
+      '@anyfile/viewer-test':
+        specifier: workspace:*
+        version: link:../../testing
+
   viewer/plugins/scene-3d:
     dependencies:
       '@anyfile/rendering-3d':
@@ -1821,6 +1840,9 @@ importers:
       '@anyfile/pst-viewer':
         specifier: workspace:*
         version: link:../plugins/pst
+      '@anyfile/publisher-viewer':
+        specifier: workspace:*
+        version: link:../plugins/publisher
       '@anyfile/safe-svg-viewer':
         specifier: workspace:*
         version: link:../plugins/svg
