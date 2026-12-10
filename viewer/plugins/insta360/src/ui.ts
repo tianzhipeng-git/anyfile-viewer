@@ -45,8 +45,8 @@ const styles = `
 
 export function insta360UiCopy(locale: Locale) {
   return selectMessages(locale, {
-    en: { tools: "Panorama viewing tools", reset: "Reset view", canvas: "360 degree panorama; drag to look around and use the mouse wheel to zoom", photo: "X3 photo · side-by-side dual fisheye", raw: "RAW photo · dual fisheye", proxyVideo: "proxy video · side-by-side dual fisheye", pairedVideo: "HD video · paired dual fisheye files", dualTrackVideo: "HD video · two fisheye tracks in one file", play: "Play", pause: "Pause", replay: "Replay", seek: "Seek video", volume: "Volume", ready: "Ready", staticPreview: "HEVC is unsupported: showing the embedded stitched panorama frame", playbackFailed: "Playback could not start." },
-    "zh-CN": { tools: "全景查看工具", reset: "重置视角", canvas: "360 度全景；拖动环视，使用滚轮缩放", photo: "X3 照片 · 左右双鱼眼", raw: "RAW 照片 · 双鱼眼", proxyVideo: "代理视频 · 左右双鱼眼", pairedVideo: "高清视频 · 双文件双鱼眼", dualTrackVideo: "高清视频 · 单文件双鱼眼双轨", play: "播放", pause: "暂停", replay: "重播", seek: "视频进度", volume: "音量", ready: "就绪", staticPreview: "不支持 HEVC：当前读取已拼接全景帧", playbackFailed: "无法开始播放。" },
+    en: { tools: "Panorama viewing tools", reset: "Reset view", canvas: "360 degree panorama; drag to look around and use the mouse wheel to zoom", photo: "photo · side-by-side dual fisheye", raw: "RAW photo · dual fisheye", proxyVideo: "proxy video · side-by-side dual fisheye", pairedVideo: "HD video · paired dual fisheye files", dualTrackVideo: "HD video · two fisheye tracks in one file", play: "Play", pause: "Pause", replay: "Replay", seek: "Seek video", volume: "Volume", ready: "Ready", staticPreview: "HEVC is unsupported: showing the embedded stitched panorama frame", playbackFailed: "Playback could not start." },
+    "zh-CN": { tools: "全景查看工具", reset: "重置视角", canvas: "360 度全景；拖动环视，使用滚轮缩放", photo: "照片 · 左右双鱼眼", raw: "RAW 照片 · 双鱼眼", proxyVideo: "代理视频 · 左右双鱼眼", pairedVideo: "高清视频 · 双文件双鱼眼", dualTrackVideo: "高清视频 · 单文件双鱼眼双轨", play: "播放", pause: "暂停", replay: "重播", seek: "视频进度", volume: "音量", ready: "就绪", staticPreview: "不支持 HEVC：当前读取已拼接全景帧", playbackFailed: "无法开始播放。" },
   });
 }
 
@@ -80,7 +80,7 @@ export function createInsta360ViewerElements(
   name.title = fileName;
   const metadata = document.createElement("span");
   metadata.className = "anyfile-insta360-viewer__meta";
-  const description = inspection.kind === "photo" ? copy.photo
+  const description = inspection.kind === "photo" ? `${inspection.device} ${copy.photo}`
     : inspection.kind === "raw" ? `${inspection.device} ${copy.raw}`
       : `${inspection.device} ${inspection.layout === "paired-files" ? copy.pairedVideo : inspection.layout === "dual-track" ? copy.dualTrackVideo : copy.proxyVideo}`;
   metadata.textContent = `${inspection.width} × ${inspection.height} · ${description}`;

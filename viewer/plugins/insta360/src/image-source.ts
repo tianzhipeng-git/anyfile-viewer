@@ -27,8 +27,9 @@ function createBitmapAbortably(factory: () => Promise<ImageBitmap>, signal: Abor
   });
 }
 
-export async function decodeX3Photo(
+export async function decodeDualFisheyePhoto(
   file: File,
+  lensSize: number,
   signal: AbortSignal,
   invalidMessage: string,
   unsupportedMessage: string,
@@ -48,15 +49,15 @@ export async function decodeX3Photo(
     image.close();
     throw abortError();
   }
-  if (image.width !== 5952 || image.height !== 2976) {
+  if (image.width !== lensSize * 2 || image.height !== lensSize) {
     image.close();
     throw new ViewerError("invalid-file", invalidMessage);
   }
   try {
     let first: ImageBitmap | undefined;
     try {
-      first = await createBitmapAbortably(() => createImageBitmap(image, 0, 0, 2976, 2976), signal);
-      const second = await createBitmapAbortably(() => createImageBitmap(image, 2976, 0, 2976, 2976), signal);
+      first = await createBitmapAbortably(() => createImageBitmap(image, 0, 0, lensSize, lensSize), signal);
+      const second = await createBitmapAbortably(() => createImageBitmap(image, lensSize, 0, lensSize, lensSize), signal);
       return [first, second] as const;
     } catch (error) {
       first?.close();

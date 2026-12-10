@@ -98,6 +98,22 @@ afterEach(() => {
 });
 
 describe("Insta360 viewer protocol lifecycle", () => {
+  it("splits other Insta360 photo resolutions at the lens height", async () => {
+    const gl = fakeGl();
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(gl as unknown as WebGLRenderingContext);
+    const decode = vi.fn()
+      .mockResolvedValueOnce({ width: 6080, height: 3040, close: vi.fn() })
+      .mockResolvedValueOnce({ width: 3040, height: 3040, close: vi.fn() })
+      .mockResolvedValueOnce({ width: 3040, height: 3040, close: vi.fn() });
+    vi.stubGlobal("createImageBitmap", decode);
+    const context = testContext(new File([x3PhotoBytes("Insta360 ONE X2", 6080, 3040)], "photo.insp"));
+
+    const controller = await insta360Viewer.open(context.context);
+    expect(context.container.textContent).toContain("6080 × 3040 · ONE X2 照片 · 左右双鱼眼");
+    expect(decode.mock.calls.slice(1).map((call) => call.slice(1))).toEqual([[0, 0, 3040, 3040], [3040, 0, 3040, 3040]]);
+    controller.dispose();
+  });
+
   it("decodes, splits and renders an X3 photo, then releases all resources", async () => {
     const gl = fakeGl();
     vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(gl as unknown as WebGLRenderingContext);
