@@ -11,8 +11,8 @@ const LINE_CHECKED = /\.(ts|tsx|mts|mjs|cjs|js|css|md|py|sh|c|cc|cpp|h|go)$/;
 const UNCHECKED_PATHS = /^(third_party|licenses|\.agents|public)\/|\/(examples|fixtures|validation)\//;
 // Plugins that predate the real-sample rule. Remove an entry once the plugin gains examples/.
 const PLUGINS_WITHOUT_SAMPLES = new Set([
-  "cad-dwg", "cad-exchange", "code", "dji-osmo", "ffmpeg-video",
-  "gopro-max", "hex", "insta360", "pixelmator-pxd",
+  "cad-dwg", "cad-exchange", "dji-osmo", "ffmpeg-video",
+  "gopro-max", "insta360", "pixelmator-pxd",
 ]);
 // Registered plugins without a site page in src/content/manifests.ts.
 // The FFmpeg viewers are fallbacks behind an unpublished extension set.
