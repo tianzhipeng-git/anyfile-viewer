@@ -1,21 +1,20 @@
 import { ViewerError, selectMessages, type Locale } from "@anyfile/viewer-protocol";
 
+export const MAX_TEXTURE_PIXELS = 64 * 1024 * 1024;
+
 // 256 MiB of decoded RGBA pixels, excluding mipmaps and renderer overhead.
 export function checkTexturePixelBudget(pixels: number, locale: Locale) {
-  const limit = 64 * 1024 * 1024;
-  if (pixels <= limit) return;
+  if (pixels <= MAX_TEXTURE_PIXELS) return;
   const count = pixels.toLocaleString(locale);
-  const maximum = limit.toLocaleString(locale);
+  const maximum = MAX_TEXTURE_PIXELS.toLocaleString(locale);
   throw new ViewerError("resource-limit", selectMessages(locale, {
     en: `Model textures contain ${count} pixels; the viewer limit is ${maximum} pixels (256 MiB decoded RGBA).`,
     "zh-CN": `模型纹理共有 ${count} 像素，查看器上限为 ${maximum} 像素（解码为 RGBA 后 256 MiB）。`,
   }));
 }
 
-export async function imagePixels(blob: Blob) {
-  if (blob.size > 16 * 1024 * 1024) throw new RangeError("Encoded texture budget");
-  const bytes = new Uint8Array(await blob.slice(0, 256 * 1024).arrayBuffer());
-  const view = new DataView(bytes.buffer);
+export function imagePixelsFromBytes(bytes: Uint8Array) {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   let width = 0, height = 0;
   if (bytes.length >= 24 && view.getUint32(0) === 0x89504e47 && view.getUint32(4) === 0x0d0a1a0a && view.getUint32(12) === 0x49484452) {
     width = view.getUint32(16); height = view.getUint32(20);
@@ -39,4 +38,9 @@ export async function imagePixels(blob: Blob) {
   if (!width || !height) throw new Error("Only bounded PNG/JPEG textures are supported");
   if (width > 8192 || height > 8192 || width * height > 16_777_216) throw new RangeError("Texture pixel budget");
   return width * height;
+}
+
+export async function imagePixels(blob: Blob) {
+  if (blob.size > 16 * 1024 * 1024) throw new RangeError("Encoded texture budget");
+  return imagePixelsFromBytes(new Uint8Array(await blob.slice(0, 256 * 1024).arrayBuffer()));
 }

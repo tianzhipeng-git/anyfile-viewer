@@ -9,7 +9,7 @@ export function validateNodeGraph(nodes: { children?: number[] }[], roots: numbe
     }
     active.add(index);
     const children = nodes[index].children ?? [];
-    if (!Array.isArray(children) || children.length > 4096) throw new Error("Invalid glTF children");
+    if (!Array.isArray(children) || children.length > 16384) throw new Error("Invalid glTF children");
     let height = 0;
     for (const child of children) height = Math.max(height, 1 + visit(child, depth + 1));
     active.delete(index); complete.set(index, height); return height;
