@@ -6,7 +6,7 @@ const MAX_OFFSETS_BYTES = 4 * 1024;
 const MAX_METADATA_BYTES = 64 * 1024;
 
 export interface InsvMetadata {
-  readonly device: "X4" | "X5" | "X6";
+  readonly device: string;
   readonly offsetV3?: readonly number[];
   readonly cropWidth?: number;
   readonly cropHeight?: number;
@@ -22,6 +22,12 @@ export interface InsvEmbeddedPreview {
 
 function u32(bytes: Uint8Array, offset: number) {
   return new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint32(offset, true);
+}
+
+/** Maps an Insta360 camera model string such as `Insta360 ONE X2` to its short device name. */
+export function insta360DeviceName(model: string | undefined) {
+  const match = /^Insta360 ([\x20-\x7e]{1,32})$/.exec(model?.replace(/\0+$/, "").trim() ?? "");
+  return match?.[1].trim() || undefined;
 }
 
 function ascii(bytes: Uint8Array, offset: number, length: number) {
@@ -108,10 +114,7 @@ export async function inspectInsvMetadata(file: File, signal: AbortSignal): Prom
   const fields = protobufFields(await readBlob(file.slice(start, start + metadataSize), signal));
   const model = fields?.get(2);
   if (!(model instanceof Uint8Array)) return undefined;
-  const cameraType = ascii(model, 0, model.length);
-  const device = cameraType === "Insta360 X4" ? "X4"
-    : cameraType === "Insta360 X5" ? "X5"
-      : cameraType === "Insta360 X6" ? "X6" : undefined;
+  const device = insta360DeviceName(ascii(model, 0, model.length));
   if (!device) return undefined;
   const offsetBytes = fields?.get(54);
   const offsetV3 = offsetBytes instanceof Uint8Array

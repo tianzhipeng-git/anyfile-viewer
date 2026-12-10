@@ -9,7 +9,7 @@ export interface InsvName {
   readonly group: string;
 }
 
-const INSV_NAME = /^VID_(\d{8})_(\d{6})_(00|10)_(\d+)\.insv$/i;
+const INSV_NAME = /^(?:PRO_)?VID_(\d{8})_(\d{6})_(00|10)_(\d+)\.insv$/i;
 
 export function parseInsvName(name: string): InsvName | undefined {
   const match = INSV_NAME.exec(name);

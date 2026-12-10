@@ -4,7 +4,7 @@ import {
 } from "@anyfile/browser-video-viewer/container-inspection";
 
 import { parseInsvName, type InsvRole } from "./pairing";
-import { inspectInsvMetadata, INSV_METADATA_PROBE_BUDGET, type InsvEmbeddedPreview } from "./insv-metadata";
+import { insta360DeviceName, inspectInsvMetadata, INSV_METADATA_PROBE_BUDGET, type InsvEmbeddedPreview } from "./insv-metadata";
 import { projectionFromInsvCalibration, type PanoramaProjectionProfile } from "./projection";
 import { readBlob } from "@anyfile/viewer-protocol";
 
@@ -12,12 +12,19 @@ const HEADER_BYTES = 64 * 1024;
 const BOX_HEADER_BYTES = 16;
 const MAX_MOOV_BYTES = 16 * 1024 * 1024;
 const DEVICE_TAIL_BYTES = 64 * 1024;
+const MIN_LENS_PIXELS = 256;
+const MAX_LENS_PIXELS = 4096;
+/** Devices whose fixed lens resolutions identify them without reading the Insta360 trailer. */
+const KNOWN_SBS_DEVICES: Readonly<Record<number, string>> = { 384: "One RS", 512: "X3", 832: "X4" };
+const KNOWN_PAIRED_DEVICES: Readonly<Record<number, string>> = { 2880: "X3", 3072: "One RS" };
+const GENERIC_DEVICE = "Insta360";
 
 export interface Insta360VideoInspection {
   readonly kind: "video";
-  readonly device: "X3" | "One RS" | "X4" | "X5" | "X6";
-  readonly width: 768 | 1024 | 1664 | 2880 | 3072 | 3840;
-  readonly height: 384 | 512 | 832 | 2880 | 3072 | 3840;
+  /** Short model name such as `X3` or `ONE X2`; `Insta360` when the model is not recorded. */
+  readonly device: string;
+  readonly width: number;
+  readonly height: number;
   readonly layout: "sbs" | "paired-files" | "dual-track";
   readonly role?: InsvRole;
   readonly media: VideoFileInspection;
@@ -58,31 +65,29 @@ function locateMoovAfterMdat(head: Uint8Array, fileSize: number) {
   return undefined;
 }
 
-function hasSupportedTracks(
-  media: VideoFileInspection,
-  codec: "AVC/H.264" | "HEVC/H.265",
-  width: number,
-  height: number,
-  videoTracks = 1,
-) {
-  const audio = media.audioTracks[0];
-  return media.container === "MP4"
-    && media.videoTracks.length === videoTracks
-    && media.audioTracks.length === 1
-    && media.videoTracks.every((video) => video.codec === codec && video.width === width && video.height === height)
-    && audio.codec === "AAC-LC"
-    && audio.sampleRate === 48000
-    && audio.channels === 2;
+type VideoLayout = Insta360VideoInspection["layout"];
+
+/** Classifies the dual-fisheye layout from track geometry; codec, audio and container variants are left to playback. */
+function classifyLayout(media: VideoFileInspection, extension: string, paired: boolean) {
+  if (media.container !== "MP4") return undefined;
+  const [first] = media.videoTracks;
+  if (!first?.width || !first.height || media.audioTracks.length > 1) return undefined;
+  const { codec, width, height } = first;
+  if (codec !== "AVC/H.264" && codec !== "HEVC/H.265") return undefined;
+  if (media.videoTracks.some((video) => video.codec !== codec || video.width !== width || video.height !== height)) return undefined;
+  let layout: VideoLayout | undefined;
+  if (media.videoTracks.length === 1 && width === height * 2) layout = "sbs";
+  else if (extension === ".insv" && width === height && media.videoTracks.length === 1 && paired) layout = "paired-files";
+  else if (extension === ".insv" && width === height && media.videoTracks.length === 2
+    && media.audioTracks[0]?.codec.startsWith("AAC")) layout = "dual-track";
+  return layout && height >= MIN_LENS_PIXELS && height <= MAX_LENS_PIXELS ? { layout, width, height } : undefined;
 }
 
-async function inspectModernDevice(file: File, signal: AbortSignal) {
+async function inspectTailDevice(file: File, signal: AbortSignal) {
   const start = Math.max(0, file.size - DEVICE_TAIL_BYTES);
   const tail = await readBlob(file.slice(start, file.size), signal);
-  const text = new TextDecoder("latin1").decode(tail);
-  if (text.includes("Insta360 X4")) return "X4" as const;
-  if (text.includes("Insta360 X5")) return "X5" as const;
-  if (text.includes("Insta360 X6")) return "X6" as const;
-  return undefined;
+  const match = /Insta360 (ONE [A-Z0-9]+|[A-Z][A-Za-z]*\d+[A-Za-z]*)/.exec(new TextDecoder("latin1").decode(tail));
+  return insta360DeviceName(match?.[0]);
 }
 
 export async function inspectInsta360Video(file: File, signal: AbortSignal): Promise<Insta360VideoInspection | undefined> {
@@ -100,31 +105,20 @@ export async function inspectInsta360Video(file: File, signal: AbortSignal): Pro
   const media = inspectIsoBmff({ head, tail: moov, tailOffset: moovOffset });
   if (!media) return undefined;
   const extension = file.name.slice(file.name.lastIndexOf(".")).toLowerCase();
-  if (extension === ".lrv" && hasSupportedTracks(media, "AVC/H.264", 1024, 512)) {
-    return { kind: "video", device: "X3", width: 1024, height: 512, layout: "sbs", media, moovOffset };
-  }
-  if (extension === ".lrv" && hasSupportedTracks(media, "AVC/H.264", 1664, 832)) {
-    return { kind: "video", device: "X4", width: 1664, height: 832, layout: "sbs", media, moovOffset };
-  }
-  if (extension === ".insv" && /^LRV_/i.test(file.name) && hasSupportedTracks(media, "AVC/H.264", 768, 384)) {
-    return { kind: "video", device: "One RS", width: 768, height: 384, layout: "sbs", media, moovOffset };
-  }
   const name = parseInsvName(file.name);
-  if (extension === ".insv" && name && hasSupportedTracks(media, "AVC/H.264", 2880, 2880)) {
-    return { kind: "video", device: "X3", width: 2880, height: 2880, layout: "paired-files", role: name.role, media, moovOffset };
-  }
-  if (extension === ".insv" && name && hasSupportedTracks(media, "AVC/H.264", 3072, 3072)) {
-    return { kind: "video", device: "One RS", width: 3072, height: 3072, layout: "paired-files", role: name.role, media, moovOffset };
-  }
-  if (extension === ".insv" && hasSupportedTracks(media, "HEVC/H.265", 3840, 3840, 2)) {
-    const metadata = await inspectInsvMetadata(file, signal);
-    const device = metadata?.device ?? await inspectModernDevice(file, signal);
-    if (device) {
-      const projection = projectionFromInsvCalibration(metadata?.offsetV3, metadata?.cropWidth, metadata?.cropHeight);
-      return { kind: "video", device, width: 3840, height: 3840, layout: "dual-track", media, moovOffset, projection, preview: metadata?.preview };
-    }
-  }
-  return undefined;
+  const classified = classifyLayout(media, extension, name !== undefined);
+  if (!classified) return undefined;
+  const { layout, width, height } = classified;
+  const knownDevice = layout === "sbs" ? KNOWN_SBS_DEVICES[height]
+    : layout === "paired-files" ? KNOWN_PAIRED_DEVICES[height] : undefined;
+  const metadata = knownDevice ? undefined : await inspectInsvMetadata(file, signal);
+  const device = knownDevice ?? metadata?.device ?? await inspectTailDevice(file, signal) ?? GENERIC_DEVICE;
+  const projection = projectionFromInsvCalibration(metadata?.offsetV3, metadata?.cropWidth, metadata?.cropHeight);
+  return {
+    kind: "video", device, width, height, layout, media, moovOffset,
+    ...(layout === "paired-files" ? { role: name?.role } : {}),
+    ...(layout === "dual-track" ? { projection, preview: metadata?.preview } : {}),
+  };
 }
 
 export const INSTA360_VIDEO_PROBE_BUDGET = HEADER_BYTES + BOX_HEADER_BYTES + MAX_MOOV_BYTES

@@ -9,7 +9,7 @@ export const insta360Manifest: ViewerPluginManifest = {
   name: { en: "Insta360 panorama viewer", "zh-CN": "Insta360 全景查看器" },
   formats: [
     {
-      name: { en: "Insta360 X3 panorama photo", "zh-CN": "Insta360 X3 全景照片" },
+      name: { en: "Insta360 panorama photo", "zh-CN": "Insta360 全景照片" },
       extensions: [".insp"],
       mimeTypes: ["image/jpeg"],
     },

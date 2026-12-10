@@ -17,7 +17,7 @@ function jpegSegment(marker: number, payload: Uint8Array) {
   return result;
 }
 
-export function x3PhotoBytes(model = "Insta360 X3") {
+export function x3PhotoBytes(model = "Insta360 X3", width = 5952, height = 2976) {
   const makeBytes = encoder.encode("Arashi Vision\0");
   const modelBytes = encoder.encode(`${model}\0`);
   const ifdBytes = 2 + 2 * 12 + 4;
@@ -38,7 +38,7 @@ export function x3PhotoBytes(model = "Insta360 X3") {
   writeAsciiEntry(10, 0x010f, makeBytes, values);
   writeAsciiEntry(22, 0x0110, modelBytes, values + makeBytes.length);
   const exif = concatenate(encoder.encode("Exif\0\0"), tiff);
-  const sof = new Uint8Array([8, 0x0b, 0xa0, 0x17, 0x40, 3, 1, 0x11, 0, 2, 0x11, 0, 3, 0x11, 0]);
+  const sof = new Uint8Array([8, height >> 8, height & 0xff, width >> 8, width & 0xff, 3, 1, 0x11, 0, 2, 0x11, 0, 3, 0x11, 0]);
   return concatenate(new Uint8Array([0xff, 0xd8]), jpegSegment(0xe1, exif), jpegSegment(0xc0, sof), new Uint8Array([0xff, 0xda]));
 }
 
@@ -109,10 +109,10 @@ function videoEntry(width = 1024, height = 512, codec: "avc1" | "hvc1" = "avc1")
   return box(codec, concatenate(prefix, config));
 }
 
-function audioEntry() {
+function audioEntry(channels = 2) {
   const prefix = new Uint8Array(28);
   const view = new DataView(prefix.buffer);
-  view.setUint16(16, 2);
+  view.setUint16(16, channels);
   view.setUint16(24, 48000);
   return box("mp4a", concatenate(prefix, fullBox("esds", new Uint8Array([0x05, 0x01, 0x10]))));
 }
@@ -126,16 +126,20 @@ function extendedMdat(payloadBytes: number) {
   return result;
 }
 
-export function x3LrvBytes(options: { padding?: number; width?: number; height?: number } = {}) {
+export function x3LrvBytes(options: {
+  padding?: number; width?: number; height?: number; codec?: "avc1" | "hvc1"; audioChannels?: number; audio?: boolean; trailerModel?: string;
+} = {}) {
   const ftyp = box("ftyp", concatenate(encoder.encode("avc1"), new Uint8Array(4), encoder.encode("avc1isom")));
   const mdat = extendedMdat(options.padding ?? 96 * 1024);
-  const moov = box("moov", concatenate(track("vide", videoEntry(options.width, options.height)), track("soun", audioEntry())));
-  return { bytes: concatenate(ftyp, mdat, moov, box("free")), moovOffset: ftyp.length + mdat.length, moovBytes: moov.length };
+  const audio = options.audio === false ? [] : [track("soun", audioEntry(options.audioChannels))];
+  const moov = box("moov", concatenate(track("vide", videoEntry(options.width, options.height, options.codec)), ...audio));
+  const trailer = options.trailerModel ? insta360Trailer(options.trailerModel) : box("free");
+  return { bytes: concatenate(ftyp, mdat, moov, trailer), moovOffset: ftyp.length + mdat.length, moovBytes: moov.length };
 }
 
-export function x3InsvBytes(options: { padding?: number; width?: number } = {}) {
+export function x3InsvBytes(options: { padding?: number; width?: number; codec?: "avc1" | "hvc1"; trailerModel?: string } = {}) {
   const dimension = options.width ?? 2880;
-  return x3LrvBytes({ padding: options.padding, width: dimension, height: dimension });
+  return x3LrvBytes({ ...options, width: dimension, height: dimension });
 }
 
 function protobufVarint(value: number) {
@@ -155,13 +159,13 @@ const calibration = {
   X5: "2_2_4269.53_4269.67_2688.39_2703.29_0.402_-0.432_90.003_0_0_0_0.18702514_2.0107255_-3.01867962_-0.00028597_-0.00027196_10752_5376_113_2_4276.26_4277.82_8078.34_2692.77_-0.391_-0.355_89.578_-0.002706_-0.000147_-0.032249_0.19422133_1.97706831_-2.96845055_0.00193654_-0.00116275_10752_5376_113_197632",
 } as const;
 
-function insta360Trailer(model: "X4" | "X5" | "X6") {
+function insta360Trailer(model: string) {
   const crop = model === "X4" ? 5632 : 5312;
   const cropInfo = concatenate(protobufField(3, crop), protobufField(4, crop));
   const metadata = concatenate(
     protobufField(2, encoder.encode(`Insta360 ${model}`)),
     protobufField(27, cropInfo),
-    ...(model === "X6" ? [] : [protobufField(54, encoder.encode(calibration[model]))]),
+    ...(model === "X4" || model === "X5" ? [protobufField(54, encoder.encode(calibration[model]))] : []),
   );
   const metadataMarker = new Uint8Array(6);
   metadataMarker[0] = 1; metadataMarker[1] = 1;
@@ -194,10 +198,10 @@ function insta360Trailer(model: "X4" | "X5" | "X6") {
   return concatenate(preview, previewMarker, metadata, metadataMarker, offsets, offsetsMarker, header);
 }
 
-export function modernInsvBytes(options: { padding?: number; width?: number; videoTracks?: number; model?: "X4" | "X5" | "X6" } = {}) {
+export function modernInsvBytes(options: { padding?: number; width?: number; videoTracks?: number; model?: string; codec?: "avc1" | "hvc1" } = {}) {
   const ftyp = box("ftyp", concatenate(encoder.encode("avc1"), new Uint8Array(4), encoder.encode("avc1isom")));
   const mdat = extendedMdat(options.padding ?? 96 * 1024);
-  const videoTracks = Array.from({ length: options.videoTracks ?? 2 }, () => track("vide", videoEntry(options.width ?? 3840, options.width ?? 3840, "hvc1")));
+  const videoTracks = Array.from({ length: options.videoTracks ?? 2 }, () => track("vide", videoEntry(options.width ?? 3840, options.width ?? 3840, options.codec ?? "hvc1")));
   const moov = box("moov", concatenate(...videoTracks, track("soun", audioEntry())));
   const metadata = insta360Trailer(options.model ?? "X5");
   return { bytes: concatenate(ftyp, mdat, moov, metadata), moovOffset: ftyp.length + mdat.length, moovBytes: moov.length };
