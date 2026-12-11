@@ -82,6 +82,7 @@ export const PLUGIN_FILE_KINDS: readonly PluginFileKind[] = [
   { id: "iwork", kind: "document", only: [".pages"] },
 
   { id: "mind-map", kind: "design" },
+  { id: "coreldraw", kind: "design" },
 
   { id: "ace-code-text", kind: "code" },
   { id: "large-log-stream", kind: "code" },

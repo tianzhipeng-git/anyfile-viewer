@@ -7,9 +7,12 @@
     ".": "./src/index.ts",
     "./audio": "./src/audio-visualizer.ts",
     "./fixed-layout": "./src/fixed-layout/index.ts",
-    "./paged": "./src/paged/index.ts"
+    "./paged": "./src/paged/index.ts",
+    "./svg-page": "./src/paged/svg-page.ts",
+    "./svg-paged": "./src/paged/svg-view.ts"
   },
   "dependencies": {
+    "@anyfile/runtime-assets": "workspace:*",
     "@anyfile/viewer-protocol": "workspace:*"
   }
 }

@@ -52,6 +52,9 @@ importers:
       '@anyfile/comic-book-reader':
         specifier: workspace:*
         version: link:viewer/plugins/comic-book
+      '@anyfile/coreldraw-viewer':
+        specifier: workspace:*
+        version: link:viewer/plugins/coreldraw
       '@anyfile/design-source-viewer':
         specifier: workspace:*
         version: link:viewer/plugins/design-source
@@ -574,6 +577,22 @@ importers:
       '@anyfile/viewer-protocol':
         specifier: workspace:*
         version: link:../../protocol
+    devDependencies:
+      '@anyfile/viewer-test':
+        specifier: workspace:*
+        version: link:../../testing
+
+  viewer/plugins/coreldraw:
+    dependencies:
+      '@anyfile/runtime-assets':
+        specifier: workspace:*
+        version: link:../../runtime-assets
+      '@anyfile/viewer-protocol':
+        specifier: workspace:*
+        version: link:../../protocol
+      '@anyfile/viewer-rendering':
+        specifier: workspace:*
+        version: link:../../rendering
     devDependencies:
       '@anyfile/viewer-test':
         specifier: workspace:*
@@ -1693,6 +1712,9 @@ importers:
       '@anyfile/comic-book-reader':
         specifier: workspace:*
         version: link:../plugins/comic-book
+      '@anyfile/coreldraw-viewer':
+        specifier: workspace:*
+        version: link:../plugins/coreldraw
       '@anyfile/design-source-viewer':
         specifier: workspace:*
         version: link:../plugins/design-source
@@ -1876,6 +1898,9 @@ importers:
 
   viewer/rendering:
     dependencies:
+      '@anyfile/runtime-assets':
+        specifier: workspace:*
+        version: link:../runtime-assets
       '@anyfile/viewer-protocol':
         specifier: workspace:*
         version: link:../protocol

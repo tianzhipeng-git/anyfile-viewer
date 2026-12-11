@@ -142,4 +142,18 @@ describe("image and font routing", () => {
       expect(bad.map(({ registration }) => registration.manifest.id)).toEqual(["hex-viewer"]);
     }
   });
+
+  it("routes valid CorelDRAW (.cdr, .cmx) drawings to coreldraw and rejects disguised inputs", async () => {
+    for (const name of ["fdo65220-2.cdr", "fdo65220-2-riff.cdr", "fdo63782-1.cmx"] as const) {
+      const file = new File([readFileSync(join(process.cwd(), "viewer/plugins/coreldraw/examples", name))], name);
+      const resolved = await resolveViewerRegistrations(file, viewerRegistrations, { signal: new AbortController().signal });
+      expect(resolved[0]?.registration.manifest.id).toBe("coreldraw");
+      expect(resolved[0]?.supportLevel).toBe(4);
+    }
+
+    const fakeCdr = await resolveViewerRegistrations(new File(["not a coreldraw file"], "disguised.cdr"), viewerRegistrations, {
+      signal: new AbortController().signal,
+    });
+    expect(fakeCdr.map(({ registration }) => registration.manifest.id)).toEqual(["hex-viewer"]);
+  });
 });
