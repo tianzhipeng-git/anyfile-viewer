@@ -1,4 +1,5 @@
 import initSqlJs from "sql.js";
+import { readStreamBounded } from "@anyfile/viewer-protocol";
 
 const MAX_FILE_BYTES = 256 * 1024 * 1024;
 
@@ -28,30 +29,7 @@ function formatValue(value: unknown): string {
 
 async function readFileBytes(file: File, signal: AbortSignal) {
   if (file.size > MAX_FILE_BYTES) throw new RangeError("SQLite file exceeds the 256 MiB limit");
-  const reader = file.stream().getReader();
-  const chunks: Uint8Array[] = [];
-  let byteLength = 0;
-  const cancel = () => void reader.cancel();
-  signal.addEventListener("abort", cancel, { once: true });
-  try {
-    while (true) {
-      const { value, done } = await reader.read();
-      if (done) break;
-      chunks.push(value);
-      byteLength += value.byteLength;
-    }
-    if (signal.aborted) throw new DOMException("Viewer operation aborted.", "AbortError");
-    const bytes = new Uint8Array(byteLength);
-    let offset = 0;
-    for (const chunk of chunks) {
-      bytes.set(chunk, offset);
-      offset += chunk.byteLength;
-    }
-    return bytes;
-  } finally {
-    signal.removeEventListener("abort", cancel);
-    reader.releaseLock();
-  }
+  return readStreamBounded(file.stream(), MAX_FILE_BYTES, signal);
 }
 
 const SQLJS_ASSET_ROOT = "/vendor/sqljs/1.14.2";

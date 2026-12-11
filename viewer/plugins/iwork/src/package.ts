@@ -1,4 +1,5 @@
-import { BlobReader, BlobWriter, Uint8ArrayWriter, ZipReader, type Entry, type FileEntry } from "@zip.js/zip.js/lib/zip-core-custom.js";
+import { BlobReader, ZipReader, type Entry, type FileEntry } from "@zip.js/zip.js/lib/zip-core-custom.js";
+import { abortError, readBlob } from "@anyfile/viewer-protocol";
 
 /** Limits are shared by the outer package and a nested `Index.zip`. */
 export const IWORK_LIMITS = {
@@ -16,6 +17,40 @@ export class PackageLimitError extends Error {}
 export class PackageEncryptedError extends Error {}
 
 const SUPPORTED_METHODS = new Set([0, 8]);
+const EOCD_SEARCH_BYTES = 22 + 0xffff + 20;
+
+async function hasZipEndRecord(file: Blob, signal: AbortSignal) {
+  const offset = Math.max(0, file.size - EOCD_SEARCH_BYTES);
+  const tail = new Uint8Array(await readBlob(file.slice(offset, file.size), signal));
+  const view = new DataView(tail.buffer, tail.byteOffset, tail.byteLength);
+  for (let index = tail.byteLength - 22; index >= 0; index -= 1) {
+    if (view.getUint32(index, true) === 0x06054b50) return true;
+  }
+  return false;
+}
+
+/**
+ * Streams a ZIP entry through a bounded `WritableStream`, aborting immediately if
+ * actual decompressed output exceeds `limit` (defeating forged `uncompressedSize`).
+ */
+async function readEntryBounded(entry: FileEntry, limit: number, signal: AbortSignal): Promise<Uint8Array<ArrayBuffer>[]> {
+  if (signal.aborted) throw abortError();
+  const chunks: Uint8Array<ArrayBuffer>[] = [];
+  let total = 0;
+  const output = new WritableStream<Uint8Array>({
+    write(chunk) {
+      if (signal.aborted) throw abortError();
+      total += chunk.byteLength;
+      if (total > limit) throw new PackageLimitError("Package entry exceeds the limit.");
+      const copy = new Uint8Array(chunk.byteLength);
+      copy.set(chunk);
+      chunks.push(copy);
+    },
+  });
+  await entry.getData(output, { signal });
+  if (signal.aborted) throw abortError();
+  return chunks;
+}
 
 /** Read-only view over the iWork ZIP container (and a nested `Index.zip`, if mounted). */
 export class IworkPackage {
@@ -46,12 +81,21 @@ export class IworkPackage {
 
   async bytes(path: string, limit: number) {
     const entry = this.entry(path, limit);
-    return entry.getData(new Uint8ArrayWriter(), { signal: this.signal });
+    const chunks = await readEntryBounded(entry, limit, this.signal);
+    if (chunks.length === 1) return chunks[0]!;
+    const out = new Uint8Array(chunks.reduce((sum, chunk) => sum + chunk.byteLength, 0));
+    let offset = 0;
+    for (const chunk of chunks) {
+      out.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    return out;
   }
 
   async blob(path: string, limit: number, type = "application/octet-stream") {
     const entry = this.entry(path, limit);
-    return entry.getData(new BlobWriter(type), { signal: this.signal });
+    const chunks = await readEntryBounded(entry, limit, this.signal);
+    return new Blob(chunks, { type });
   }
 
   size(path: string) {
@@ -71,10 +115,11 @@ export class IworkPackage {
   }
 
   private async mount(blob: Blob, prefix: string) {
+    if (!(await hasZipEndRecord(blob, this.signal))) throw new Error("Missing ZIP end of central directory.");
     const reader = new ZipReader(new BlobReader(blob), { useWebWorkers: false, useCompressionStream: true });
     this.readers.push(reader);
     for await (const entry of reader.getEntriesGenerator()) {
-      if (this.signal.aborted) throw new DOMException("Viewer operation aborted.", "AbortError");
+      if (this.signal.aborted) throw abortError();
       if (this.entries.size >= IWORK_LIMITS.entries) throw new PackageLimitError("Too many package entries.");
       if (isFile(entry)) this.entries.set((prefix + entry.filename).normalize("NFC"), entry);
     }

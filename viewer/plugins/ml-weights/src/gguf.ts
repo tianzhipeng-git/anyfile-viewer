@@ -1,13 +1,16 @@
-import { selectMessages, ViewerError, type Locale } from "@anyfile/viewer-protocol";
+import { abortError, selectMessages, ViewerError, type Locale } from "@anyfile/viewer-protocol";
 
+import type { ByteRangeReader } from "./safetensors";
 import type { ModelDocument, ModelMetadataEntry, ModelTensor } from "./types";
 
 // GGUF is described at https://github.com/ggml-org/ggml/blob/master/docs/gguf.md
-// Metadata values can be large strings/arrays, so the whole metadata + tensor-info
-// block is bounded before parsing; tensor data itself is never read.
+// Metadata and tensor descriptors are streamed in fixed-size chunks; large fixed-width
+// metadata arrays and unshown string-array items are skipped without reading their bytes.
 
 export const MAX_GGUF_STRUCT_BYTES = 200 * 1024 * 1024;
+const GGUF_CHUNK_BYTES = 256 * 1024;
 const MAX_ARRAY_DEPTH = 8;
+const utf8Decoder = new TextDecoder("utf-8", { fatal: false });
 
 export class GgufBoundsError extends Error {
   constructor() {
@@ -20,6 +23,7 @@ function ggufCopy(locale: Locale) {
   return selectMessages(locale, {
     en: {
       outOfBounds: "GGUF structure extends past the readable file range.",
+      structLimit: "GGUF metadata and tensor descriptors exceed the 200 MiB browser limit.",
       invalidMetaType: (type: number) => `Invalid GGUF metadata type ${type}.`,
       arrayTooDeep: "GGUF metadata array nesting is too deep.",
       nestedArray: "Nested GGUF metadata arrays are not supported.",
@@ -31,6 +35,7 @@ function ggufCopy(locale: Locale) {
     },
     "zh-CN": {
       outOfBounds: "GGUF 结构超出可读范围。",
+      structLimit: "GGUF 元数据与张量描述区超过 200 MiB 浏览器安全上限。",
       invalidMetaType: (type: number) => `GGUF 元数据类型 ${type} 无效。`,
       arrayTooDeep: "GGUF 元数据数组嵌套过深。",
       nestedArray: "GGUF 嵌套数组不受支持。",
@@ -223,6 +228,222 @@ export function parseGgufStruct(
   const tensorDataStart = cursor.pos + ((alignment - (cursor.pos % alignment)) % alignment);
   if (tensorDataStart + dataStartMax > fileSize) throw new ViewerError("invalid-file", copy.dataOutOfRange);
 
+  if (tensors.length === 0) throw new ViewerError("invalid-file", copy.noTensors);
+
+  const architecture = lookup.get("general.architecture");
+  return {
+    format: "gguf",
+    name: lookup.get("general.name") ?? architecture ?? "GGUF model",
+    architecture,
+    version: `GGUF v${version}`,
+    tensorCount: tensors.length,
+    totalParameters,
+    totalBytes,
+    metadata,
+    tensors,
+  };
+}
+
+class ChunkedGgufReader {
+  pos = 4;
+  private chunk: Uint8Array = new Uint8Array(0);
+  private chunkStart = 0;
+
+  constructor(
+    private readonly readRange: ByteRangeReader,
+    private readonly fileSize: number,
+    private readonly littleEndian: boolean,
+    private readonly signal: AbortSignal,
+    private readonly copy: ReturnType<typeof ggufCopy>,
+  ) {}
+
+  private checkRange(bytes: number): void {
+    if (!Number.isFinite(bytes) || bytes < 0) {
+      throw new ViewerError("invalid-file", this.copy.outOfBounds);
+    }
+    const end = this.pos + bytes;
+    if (end > this.fileSize) {
+      throw new ViewerError("invalid-file", this.copy.outOfBounds);
+    }
+    if (end > MAX_GGUF_STRUCT_BYTES) {
+      throw new ViewerError("resource-limit", this.copy.structLimit);
+    }
+  }
+
+  private async ensure(need: number): Promise<DataView> {
+    this.checkRange(need);
+    const chunkEnd = this.chunkStart + this.chunk.byteLength;
+    if (this.pos >= this.chunkStart && this.pos + need <= chunkEnd) {
+      return new DataView(this.chunk.buffer, this.chunk.byteOffset + (this.pos - this.chunkStart), need);
+    }
+    if (this.signal.aborted) throw abortError();
+    const maxEnd = Math.min(this.fileSize, MAX_GGUF_STRUCT_BYTES);
+    const readLen = Math.min(Math.max(need, GGUF_CHUNK_BYTES), maxEnd - this.pos);
+    const bytes = await this.readRange(this.pos, readLen, this.signal);
+    if (this.signal.aborted) throw abortError();
+    if (bytes.byteLength < need) {
+      throw new ViewerError("invalid-file", this.copy.outOfBounds);
+    }
+    this.chunk = bytes;
+    this.chunkStart = this.pos;
+    return new DataView(this.chunk.buffer, this.chunk.byteOffset, need);
+  }
+
+  skip(bytes: number): void {
+    this.checkRange(bytes);
+    this.pos += bytes;
+  }
+
+  async u8(): Promise<number> { const v = (await this.ensure(1)).getUint8(0); this.pos += 1; return v; }
+  async i8(): Promise<number> { const v = (await this.ensure(1)).getInt8(0); this.pos += 1; return v; }
+  async u16(): Promise<number> { const v = (await this.ensure(2)).getUint16(0, this.littleEndian); this.pos += 2; return v; }
+  async i16(): Promise<number> { const v = (await this.ensure(2)).getInt16(0, this.littleEndian); this.pos += 2; return v; }
+  async u32(): Promise<number> { const v = (await this.ensure(4)).getUint32(0, this.littleEndian); this.pos += 4; return v; }
+  async i32(): Promise<number> { const v = (await this.ensure(4)).getInt32(0, this.littleEndian); this.pos += 4; return v; }
+  async f32(): Promise<number> { const v = (await this.ensure(4)).getFloat32(0, this.littleEndian); this.pos += 4; return v; }
+  async u64(): Promise<number> { const v = Number((await this.ensure(8)).getBigUint64(0, this.littleEndian)); this.pos += 8; return v; }
+  async i64(): Promise<number> { const v = Number((await this.ensure(8)).getBigInt64(0, this.littleEndian)); this.pos += 8; return v; }
+  async f64(): Promise<number> { const v = (await this.ensure(8)).getFloat64(0, this.littleEndian); this.pos += 8; return v; }
+
+  async string(): Promise<string> {
+    const length = await this.u64();
+    if (length === 0) return "";
+    this.checkRange(length);
+    const chunkEnd = this.chunkStart + this.chunk.byteLength;
+    if (this.pos >= this.chunkStart && this.pos + length <= chunkEnd) {
+      const start = this.pos - this.chunkStart;
+      this.pos += length;
+      return utf8Decoder.decode(this.chunk.subarray(start, start + length));
+    }
+    const decoder = new TextDecoder("utf-8", { fatal: false });
+    let out = "";
+    let remaining = length;
+    while (remaining > 0) {
+      if (this.signal.aborted) throw abortError();
+      const step = Math.min(remaining, GGUF_CHUNK_BYTES);
+      const bytes = await this.readRange(this.pos, step, this.signal);
+      if (this.signal.aborted) throw abortError();
+      if (bytes.byteLength < step) throw new ViewerError("invalid-file", this.copy.outOfBounds);
+      this.pos += step;
+      remaining -= step;
+      out += decoder.decode(bytes, { stream: remaining > 0 });
+    }
+    return out + decoder.decode();
+  }
+
+  async skipString(): Promise<void> {
+    const length = await this.u64();
+    this.skip(length);
+  }
+}
+
+async function readScalarStream(reader: ChunkedGgufReader, type: number, copy: ReturnType<typeof ggufCopy>): Promise<string> {
+  switch (type) {
+    case T_UINT8: return String(await reader.u8());
+    case T_INT8: return String(await reader.i8());
+    case T_UINT16: return String(await reader.u16());
+    case T_INT16: return String(await reader.i16());
+    case T_UINT32: return String(await reader.u32());
+    case T_INT32: return String(await reader.i32());
+    case T_FLOAT32: return String(await reader.f32());
+    case T_UINT64: return String(await reader.u64());
+    case T_INT64: return String(await reader.i64());
+    case T_FLOAT64: return String(await reader.f64());
+    case T_BOOL: return (await reader.u8()) !== 0 ? "true" : "false";
+    default: throw new ViewerError("invalid-file", copy.invalidMetaType(type));
+  }
+}
+
+async function readValueStream(
+  reader: ChunkedGgufReader,
+  type: number,
+  depth: number,
+  copy: ReturnType<typeof ggufCopy>,
+  signal: AbortSignal,
+): Promise<string> {
+  if (type === T_STRING) return reader.string();
+  if (type !== T_ARRAY) return readScalarStream(reader, type, copy);
+
+  if (depth > MAX_ARRAY_DEPTH) throw new ViewerError("invalid-file", copy.arrayTooDeep);
+  const elementType = await reader.u32();
+  const length = await reader.u64();
+  if (elementType === T_ARRAY) throw new ViewerError("invalid-file", copy.nestedArray);
+  const fixed = elementType === T_STRING ? undefined : scalarTypeBytes(elementType);
+  if (fixed === undefined && elementType !== T_STRING) {
+    throw new ViewerError("invalid-file", copy.invalidArrayType(elementType));
+  }
+  if (fixed !== undefined) {
+    reader.skip(fixed * length);
+    return `[${length.toLocaleString("en-US")} values]`;
+  }
+  const preview: string[] = [];
+  for (let index = 0; index < length; index += 1) {
+    if ((index & 0x3ff) === 0 && signal.aborted) throw abortError();
+    if (index < 3) {
+      const value = await reader.string();
+      preview.push(value.length > 40 ? `${value.slice(0, 40)}…` : value);
+    } else {
+      await reader.skipString();
+    }
+  }
+  const head = preview.map((item) => JSON.stringify(item)).join(", ");
+  return length <= 3 ? `[${head}]` : `[${head}, … ${length.toLocaleString("en-US")} items]`;
+}
+
+/**
+ * Streams a GGUF header and tensor descriptor table in fixed-size chunks,
+ * skipping fixed-width metadata arrays and unshown string-array entries without
+ * buffering the entire metadata block in memory.
+ */
+export async function parseGgufStream(
+  readRange: ByteRangeReader,
+  littleEndian: boolean,
+  fileSize: number,
+  signal: AbortSignal,
+  locale: Locale = "en",
+): Promise<ModelDocument> {
+  const copy = ggufCopy(locale);
+  const reader = new ChunkedGgufReader(readRange, fileSize, littleEndian, signal, copy);
+  const version = await reader.u32();
+  if (version < 2 || version > 3) throw new ViewerError("invalid-file", copy.unsupportedVersion(version));
+  const tensorCount = await reader.u64();
+  const metadataCount = await reader.u64();
+
+  const metadata: ModelMetadataEntry[] = [];
+  for (let index = 0; index < metadataCount; index += 1) {
+    if ((index & 0xff) === 0 && signal.aborted) throw abortError();
+    const key = await reader.string();
+    const type = await reader.u32();
+    metadata.push({ key, value: await readValueStream(reader, type, 0, copy, signal) });
+  }
+
+  const lookup = new Map(metadata.map((entry) => [entry.key, entry.value]));
+  let alignment = Number(lookup.get("general.alignment") ?? 32);
+  if (!Number.isFinite(alignment) || alignment <= 0) alignment = 32;
+
+  const tensors: ModelTensor[] = [];
+  let totalParameters = 0;
+  let totalBytes = 0;
+  let dataStartMax = 0;
+  for (let index = 0; index < tensorCount; index += 1) {
+    if ((index & 0xff) === 0 && signal.aborted) throw abortError();
+    const name = await reader.string();
+    const dimensionCount = await reader.u32();
+    if (dimensionCount > 4) throw new ViewerError("invalid-file", copy.tooManyDims(name));
+    const shape: number[] = [];
+    for (let dimension = 0; dimension < dimensionCount; dimension += 1) shape.push(await reader.u64());
+    const type = await reader.u32();
+    const offset = await reader.u64();
+    const elementCount = shape.reduce((product, dimension) => product * dimension, 1);
+    const bytes = tensorTypeBytes(type, elementCount);
+    totalParameters += elementCount;
+    totalBytes += bytes;
+    dataStartMax = Math.max(dataStartMax, offset);
+    tensors.push({ name, shape, dtype: GGML_TYPE_LABELS[type] ?? `type-${type}`, bytes });
+  }
+
+  const tensorDataStart = reader.pos + ((alignment - (reader.pos % alignment)) % alignment);
+  if (tensorDataStart + dataStartMax > fileSize) throw new ViewerError("invalid-file", copy.dataOutOfRange);
   if (tensors.length === 0) throw new ViewerError("invalid-file", copy.noTensors);
 
   const architecture = lookup.get("general.architecture");

@@ -109,12 +109,74 @@ export function unzlibBounded(compressed: Uint8Array, maxBytes: number): Uint8Ar
     }
     chunks.push(chunk);
   });
+  const step = 64 * 1024;
   try {
-    inflater.push(compressed, true);
+    for (let off = 0; off < compressed.length && !overflow; off += step) {
+      const end = Math.min(compressed.length, off + step);
+      inflater.push(compressed.subarray(off, end), end === compressed.length);
+    }
   } catch {
     if (!overflow) {
       throw new ViewerError("invalid-file", "Failed to decompress MATLAB miCOMPRESSED element");
     }
+  }
+  if (overflow) {
+    throw new ViewerError(
+      "resource-limit",
+      `MATLAB compressed variable exceeds ${Math.round(maxBytes / (1024 * 1024))} MiB limit`,
+    );
+  }
+  const out = new Uint8Array(total);
+  let pos = 0;
+  for (const chunk of chunks) {
+    out.set(chunk, pos);
+    pos += chunk.byteLength;
+  }
+  return out;
+}
+
+export async function unzlibBlobBounded(
+  compressedBlob: Blob,
+  maxBytes: number,
+  signal?: AbortSignal,
+): Promise<Uint8Array> {
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  let overflow = false;
+  const inflater = new Unzlib((chunk) => {
+    total += chunk.byteLength;
+    if (total > maxBytes) {
+      overflow = true;
+      return;
+    }
+    chunks.push(chunk);
+  });
+  const reader = compressedBlob.stream().getReader();
+  const cancel = () => void reader.cancel().catch(() => undefined);
+  signal?.addEventListener("abort", cancel, { once: true });
+  try {
+    while (true) {
+      signal?.throwIfAborted();
+      const { done, value } = await reader.read();
+      signal?.throwIfAborted();
+      if (done) {
+        inflater.push(new Uint8Array(0), true);
+        break;
+      }
+      inflater.push(value, false);
+      if (overflow) {
+        await reader.cancel().catch(() => undefined);
+        break;
+      }
+    }
+  } catch (error) {
+    if (signal?.aborted) throw error;
+    if (!overflow) {
+      throw new ViewerError("invalid-file", "Failed to decompress MATLAB miCOMPRESSED element", { cause: error });
+    }
+  } finally {
+    signal?.removeEventListener("abort", cancel);
+    reader.releaseLock();
   }
   if (overflow) {
     throw new ViewerError(

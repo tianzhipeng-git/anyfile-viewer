@@ -151,6 +151,106 @@ describe("ml-weights parser", () => {
     expect(Math.max(...reads.map((read) => read.end))).toBeLessThanOrEqual(1024 * 1024);
   });
 
+  it("streams multi-chunk safetensors headers in bounded chunks without reading tensor data", async () => {
+    const headerObj: Record<string, unknown> = { __metadata__: { note: "hello \"world\" \u0041" } };
+    let offset = 0;
+    for (let i = 0; i < 4_500; i += 1) {
+      headerObj[`layer.${i}.weight_with_long_name_for_chunking`] = {
+        dtype: "F32",
+        shape: [4],
+        data_offsets: [offset, offset + 16],
+      };
+      offset += 16;
+    }
+    const headerJson = new TextEncoder().encode(JSON.stringify(headerObj));
+    expect(headerJson.byteLength).toBeGreaterThan(256 * 1024);
+    const totalSize = 8 + headerJson.byteLength + offset;
+    const prefix = new Uint8Array(8 + headerJson.byteLength);
+    new DataView(prefix.buffer).setBigUint64(0, BigInt(headerJson.byteLength), true);
+    prefix.set(headerJson, 8);
+
+    const chunkLengths: number[] = [];
+    const fakeFile = {
+      name: "chunked.safetensors",
+      size: totalSize,
+      slice(start = 0, end = totalSize) {
+        chunkLengths.push(end - start);
+        expect(end).toBeLessThanOrEqual(prefix.byteLength);
+        return new Blob([prefix.subarray(start, end)]);
+      },
+    } as unknown as File;
+
+    const doc = await readModel(fakeFile, new AbortController().signal, () => {}, "en");
+    expect(doc.tensorCount).toBe(4_500);
+    expect(doc.metadata).toEqual([{ key: "note", value: 'hello "world" A' }]);
+    expect(chunkLengths.length).toBeGreaterThan(2);
+    expect(Math.max(...chunkLengths)).toBeLessThanOrEqual(256 * 1024);
+  });
+
+  it("skips large GGUF fixed-width metadata arrays without reading their payload bytes", async () => {
+    const enc = new TextEncoder();
+    const key = enc.encode("tokenizer.ggml.scores");
+    const tensorName = enc.encode("w");
+    const arrayCount = 512 * 1024; // 2 MiB of F32 scores
+    const arrayBytes = arrayCount * 4;
+    // header (24) + kv key (8+len) + type (4) + elemType (4) + arrayLen (8) + arrayBytes + tensor (8+len+4+8+4+8)
+    const arrayStart = 24 + 8 + key.length + 4 + 4 + 8;
+    const tensorStart = arrayStart + arrayBytes;
+    const tensorInfoLen = 8 + tensorName.length + 4 + 8 + 4 + 8;
+    const headerEnd = tensorStart + tensorInfoLen;
+    const alignedDataStart = headerEnd + ((32 - (headerEnd % 32)) % 32);
+    const totalSize = alignedDataStart + 64;
+
+    const headPart = new Uint8Array(arrayStart);
+    const hdv = new DataView(headPart.buffer);
+    let pos = 0;
+    headPart.set(enc.encode("GGUF"), 0); pos = 4;
+    hdv.setUint32(pos, 3, true); pos += 4;
+    hdv.setBigUint64(pos, 1n, true); pos += 8;
+    hdv.setBigUint64(pos, 1n, true); pos += 8;
+    hdv.setBigUint64(pos, BigInt(key.length), true); pos += 8;
+    headPart.set(key, pos); pos += key.length;
+    hdv.setUint32(pos, 9, true); pos += 4; // T_ARRAY
+    hdv.setUint32(pos, 6, true); pos += 4; // T_FLOAT32
+    hdv.setBigUint64(pos, BigInt(arrayCount), true); pos += 8;
+
+    const tailPart = new Uint8Array(tensorInfoLen);
+    const tdv = new DataView(tailPart.buffer);
+    pos = 0;
+    tdv.setBigUint64(pos, BigInt(tensorName.length), true); pos += 8;
+    tailPart.set(tensorName, pos); pos += tensorName.length;
+    tdv.setUint32(pos, 1, true); pos += 4;
+    tdv.setBigUint64(pos, 16n, true); pos += 8;
+    tdv.setUint32(pos, 0, true); pos += 4; // F32
+    tdv.setBigUint64(pos, 0n, true);
+
+    let totalRead = 0;
+    const fakeFile = {
+      name: "large-array.gguf",
+      size: totalSize,
+      slice(start = 0, end = totalSize) {
+        totalRead += end - start;
+        const out = new Uint8Array(end - start);
+        if (start < headPart.length) {
+          const copyEnd = Math.min(end, headPart.length);
+          out.set(headPart.subarray(start, copyEnd), 0);
+        }
+        if (end > tensorStart && start < headerEnd) {
+          const srcStart = Math.max(0, start - tensorStart);
+          const srcEnd = Math.min(tailPart.length, end - tensorStart);
+          const dstStart = Math.max(0, tensorStart - start);
+          out.set(tailPart.subarray(srcStart, srcEnd), dstStart);
+        }
+        return new Blob([out]);
+      },
+    } as unknown as File;
+
+    const doc = await readModel(fakeFile, new AbortController().signal, () => {}, "en");
+    expect(doc.tensorCount).toBe(1);
+    expect(doc.metadata[0]).toEqual({ key: "tokenizer.ggml.scores", value: "[524,288 values]" });
+    expect(totalRead).toBeLessThan(600 * 1024);
+  });
+
   it("throws resource-limit for oversized safetensors and GGUF headers", async () => {
     const stHead = new Uint8Array(8);
     new DataView(stHead.buffer).setBigUint64(0, BigInt(MAX_SAFETENSORS_HEADER_BYTES + 16), true);

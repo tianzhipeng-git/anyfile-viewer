@@ -6,7 +6,7 @@ import { zlibSync } from "fflate";
 import { ViewerError } from "@anyfile/viewer-protocol";
 import { Hdf5Engine } from "./hdf5-engine";
 import { openMatlabV4Source, openMatlabV5Source } from "./matlab-mat";
-import { unzlibBounded } from "./matlab-parse";
+import { unzlibBlobBounded, unzlibBounded } from "./matlab-parse";
 import { openNetCdfClassicSource } from "./netcdf-classic";
 
 const EXAMPLES = resolve("examples");
@@ -241,7 +241,7 @@ describe("MATLAB MAT parser", () => {
     source.dispose();
   });
 
-  it("enforces resource-limit on oversized compressed streams", () => {
+  it("enforces resource-limit on oversized compressed streams", async () => {
     const payload = new Uint8Array(4096);
     const compressed = zlibSync(payload);
     expect(() => unzlibBounded(compressed, 1024)).toThrowError(ViewerError);
@@ -250,6 +250,84 @@ describe("MATLAB MAT parser", () => {
     } catch (error) {
       expect((error as ViewerError).code).toBe("resource-limit");
     }
+    await expect(unzlibBlobBounded(new Blob([compressed]), 1024)).rejects.toMatchObject({
+      code: "resource-limit",
+    });
+  });
+
+  it("opens and inspects large MATLAB Level 4 files via range header reads without loading payloads", async () => {
+    // Variable 1: huge 80 MiB matrix (exceeds 64 MiB single-variable limit)
+    // Variable 2: tiny 1x2 double matrix right after it
+    const hugeDataBytes = 80 * 1024 * 1024;
+    const h1 = new Uint8Array(20 + 5); // "huge\0"
+    const dv1 = new DataView(h1.buffer);
+    dv1.setInt32(0, 0, true); // LE double
+    dv1.setInt32(4, 1024, true);
+    dv1.setInt32(8, 10 * 1024, true); // 10,485,760 * 8 = 80 MiB
+    dv1.setInt32(12, 0, true);
+    dv1.setInt32(16, 5, true);
+    h1.set(new TextEncoder().encode("huge\0"), 20);
+
+    const var2Offset = h1.byteLength + hugeDataBytes;
+    const var2 = new Uint8Array(20 + 2 + 16);
+    const dv2 = new DataView(var2.buffer);
+    dv2.setInt32(0, 0, true);
+    dv2.setInt32(4, 1, true);
+    dv2.setInt32(8, 2, true);
+    dv2.setInt32(12, 0, true);
+    dv2.setInt32(16, 2, true);
+    var2.set([66, 0], 20); // "B\0"
+    dv2.setFloat64(22, 42, true);
+    dv2.setFloat64(30, 99, true);
+
+    const totalSize = var2Offset + var2.byteLength;
+    let totalRead = 0;
+    const fakeBlob = {
+      size: totalSize,
+      slice(start = 0, end = totalSize) {
+        totalRead += end - start;
+        const out = new Uint8Array(end - start);
+        if (start < h1.byteLength) {
+          out.set(h1.subarray(start, Math.min(end, h1.byteLength)), 0);
+        }
+        if (end > var2Offset && start < totalSize) {
+          const srcStart = Math.max(0, start - var2Offset);
+          const srcEnd = Math.min(var2.byteLength, end - var2Offset);
+          const dstStart = Math.max(0, var2Offset - start);
+          out.set(var2.subarray(srcStart, srcEnd), dstStart);
+        }
+        return new Blob([out]);
+      },
+    } as unknown as Blob;
+
+    const source = await openMatlabV4Source(fakeBlob, new AbortController().signal);
+    expect(source.summary.rootChildren.map((c) => c.name)).toEqual(["huge", "B"]);
+    expect((await source.inspectDataset("/huge")).shape).toEqual([1024, 10 * 1024]);
+    expect(totalRead).toBeLessThan(1024);
+
+    // Reading the small variable succeeds; reading the 80 MiB variable hits per-variable resource-limit.
+    const sliceB = await source.readSlice({
+      path: "/B",
+      fixedIndices: [0, 0],
+      rowAxis: 0,
+      colAxis: 1,
+      rowOffset: 0,
+      rowCount: 1,
+      colOffset: 0,
+      colCount: 2,
+    });
+    expect(sliceB.values).toEqual(["42", "99"]);
+    await expect(source.readSlice({
+      path: "/huge",
+      fixedIndices: [0, 0],
+      rowAxis: 0,
+      colAxis: 1,
+      rowOffset: 0,
+      rowCount: 1,
+      colOffset: 0,
+      colCount: 1,
+    })).rejects.toMatchObject({ code: "resource-limit" });
+    source.dispose();
   });
 
   it("parses synthetic MATLAB Level 4 matrix", async () => {

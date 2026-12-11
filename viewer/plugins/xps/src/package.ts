@@ -1,5 +1,6 @@
 import { parseXmlDocument } from "@anyfile/runtime-assets/xml";
-import { BlobReader, BlobWriter, Uint8ArrayWriter, ZipReader, type Entry, type FileEntry } from "@zip.js/zip.js/lib/zip-core-custom.js";
+import { abortError, readBlob } from "@anyfile/viewer-protocol";
+import { BlobReader, ZipReader, type Entry, type FileEntry } from "@zip.js/zip.js/lib/zip-core-custom.js";
 
 import { XPS_LIMITS } from "./limits";
 import { descendantsNamed } from "./xml";
@@ -9,6 +10,24 @@ export class XpsFormatError extends Error {}
 
 const SUPPORTED_METHODS = new Set([0, 8]);
 const PIECE = /^(.*)\/\[(\d+)\](\.last)?\.piece$/;
+const EOCD_SEARCH_BYTES = 22 + 0xffff + 20;
+
+async function hasZipEndRecord(file: Blob, signal: AbortSignal) {
+  const offset = Math.max(0, file.size - EOCD_SEARCH_BYTES);
+  const tail = new Uint8Array(await readBlob(file.slice(offset, file.size), signal));
+  const view = new DataView(tail.buffer, tail.byteOffset, tail.byteLength);
+  for (let index = tail.byteLength - 22; index >= 0; index -= 1) {
+    if (view.getUint32(index, true) === 0x06054b50) return true;
+  }
+  return false;
+}
+
+function concatTwo(a: Uint8Array, b: Uint8Array): Uint8Array {
+  const out = new Uint8Array(a.byteLength + b.byteLength);
+  out.set(a, 0);
+  out.set(b, a.byteLength);
+  return out;
+}
 
 export interface Relationship {
   readonly type: string;
@@ -65,6 +84,7 @@ export class XpsPackage {
   ) {}
 
   static async open(file: Blob, signal: AbortSignal) {
+    if (!(await hasZipEndRecord(file, signal))) throw new XpsFormatError("Missing ZIP end of central directory.");
     const reader = new ZipReader(new BlobReader(file), { useWebWorkers: false, useCompressionStream: true });
     const pkg = new XpsPackage(reader, signal);
     try {
@@ -109,28 +129,101 @@ export class XpsPackage {
   }
 
   async bytes(part: string, limit: number): Promise<Uint8Array> {
-    const entries = this.entries(part, limit);
-    if (entries.length === 1) return entries[0]!.getData(new Uint8ArrayWriter(), { signal: this.signal });
-    const chunks: Uint8Array[] = [];
-    for (const entry of entries) chunks.push(await entry.getData(new Uint8ArrayWriter(), { signal: this.signal }));
-    const out = new Uint8Array(chunks.reduce((sum, chunk) => sum + chunk.length, 0));
+    const chunks = await this.readChunks(part, limit);
+    if (chunks.length === 1) return chunks[0]!;
+    const out = new Uint8Array(chunks.reduce((sum, chunk) => sum + chunk.byteLength, 0));
     let offset = 0;
     for (const chunk of chunks) {
       out.set(chunk, offset);
-      offset += chunk.length;
+      offset += chunk.byteLength;
     }
     return out;
   }
 
   async blob(part: string, limit: number): Promise<Blob> {
-    const entries = this.entries(part, limit);
-    const blobs: Blob[] = [];
-    for (const entry of entries) blobs.push(await entry.getData(new BlobWriter(), { signal: this.signal }));
-    return new Blob(blobs);
+    const chunks = await this.readChunks(part, limit);
+    return new Blob(chunks);
   }
 
-  async text(part: string, limit = XPS_LIMITS.xmlBytes) {
-    return decodeXmlText(await this.bytes(part, limit));
+  /** Streams and decodes an XML part (single or interleaved `.piece` entries) directly without a full raw buffer copy. */
+  async text(part: string, limit = XPS_LIMITS.xmlBytes): Promise<string> {
+    const entries = this.entries(part, limit);
+    let total = 0;
+    let decoder: TextDecoder | undefined;
+    let pending: Uint8Array | undefined;
+    const parts: string[] = [];
+
+    const feed = (chunk: Uint8Array) => {
+      if (!decoder) {
+        const combined = pending ? concatTwo(pending, chunk) : chunk;
+        if (combined.byteLength < 2) {
+          pending = combined.slice();
+          return;
+        }
+        pending = undefined;
+        if (combined[0] === 0xff && combined[1] === 0xfe) {
+          decoder = new TextDecoder("utf-16le");
+          parts.push(decoder.decode(combined.subarray(2), { stream: true }));
+          return;
+        }
+        if (combined[0] === 0xfe && combined[1] === 0xff) {
+          decoder = new TextDecoder("utf-16be");
+          parts.push(decoder.decode(combined.subarray(2), { stream: true }));
+          return;
+        }
+        if (combined[0] === 0x3c && combined[1] === 0x00) {
+          decoder = new TextDecoder("utf-16le");
+          parts.push(decoder.decode(combined, { stream: true }));
+          return;
+        }
+        if (combined[0] === 0x00 && combined[1] === 0x3c) {
+          decoder = new TextDecoder("utf-16be");
+          parts.push(decoder.decode(combined, { stream: true }));
+          return;
+        }
+        decoder = new TextDecoder("utf-8");
+        parts.push(decoder.decode(combined, { stream: true }));
+        return;
+      }
+      parts.push(decoder.decode(chunk, { stream: true }));
+    };
+
+    for (const entry of entries) {
+      const output = new WritableStream<Uint8Array>({
+        write: (chunk) => {
+          if (this.signal.aborted) throw abortError();
+          total += chunk.byteLength;
+          if (total > limit) throw new XpsLimitError("Package part exceeds the limit.");
+          if (chunk.byteLength > 0) feed(chunk);
+        },
+      });
+      await entry.getData(output, { signal: this.signal });
+      if (this.signal.aborted) throw abortError();
+    }
+    if (pending) return new TextDecoder("utf-8").decode(pending);
+    if (decoder) parts.push(decoder.decode());
+    return parts.join("");
+  }
+
+  private async readChunks(part: string, limit: number): Promise<Uint8Array<ArrayBuffer>[]> {
+    const entries = this.entries(part, limit);
+    const chunks: Uint8Array<ArrayBuffer>[] = [];
+    let total = 0;
+    for (const entry of entries) {
+      const output = new WritableStream<Uint8Array>({
+        write: (chunk) => {
+          if (this.signal.aborted) throw abortError();
+          total += chunk.byteLength;
+          if (total > limit) throw new XpsLimitError("Package part exceeds the limit.");
+          const copy = new Uint8Array(chunk.byteLength);
+          copy.set(chunk);
+          chunks.push(copy);
+        },
+      });
+      await entry.getData(output, { signal: this.signal });
+      if (this.signal.aborted) throw abortError();
+    }
+    return chunks;
   }
 
   /** Relationships of `part` from its `_rels/<name>.rels` sibling (empty when absent). */
