@@ -12,8 +12,7 @@ const UNCHECKED_PATHS = /^(third_party|licenses|\.agents|public)\/|\/(examples|f
 // Plugins that predate the real-sample rule. Remove an entry once the plugin gains examples/.
 const PLUGINS_WITHOUT_SAMPLES = new Set([]);
 // Registered plugins without a site page in src/content/manifests.ts.
-// The FFmpeg viewers are fallbacks behind an unpublished extension set.
-const UNPUBLISHED_PLUGINS = new Set(["ffmpeg-audio", "ffmpeg-video"]);
+const UNPUBLISHED_PLUGINS = new Set([]);
 const SAMPLE_DIRECTORIES = ["examples", "fixtures"];
 const NON_SAMPLE = /^(readme|license|notice|sources?)(\.|$)|\.(md|json|txt|py|mjs|ts)$/i;
 const PROBE_BROWSER_GLOBALS = /\b(VideoDecoder|AudioDecoder|AudioContext|Worker|window|document|navigator|DOMParser|createImageBitmap|OffscreenCanvas|HTMLElement)\b/;
