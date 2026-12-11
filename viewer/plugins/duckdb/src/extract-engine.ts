@@ -181,7 +181,6 @@ function detectKind(fileName: string, bytes: Uint8Array): DataFileKind {
 }
 
 async function tryLoadVendorExtension(
-  db: Database,
   connection: Connection,
   context: ExtractContext,
   name: "parquet" | "json",
@@ -193,11 +192,37 @@ async function tryLoadVendorExtension(
   } catch {
     return;
   }
-  db.registerFileBuffer(fileName, extBytes);
+  // DuckDB-Wasm's Node loader spawns a worker that calls fetch() and writes to ~/.duckdb when
+  // XMLHttpRequest is absent (and hangs on non-URLs). A scoped synchronous XHR shim feeds the
+  // verified vendor bytes straight into DuckDB's in-memory Emscripten FS with no network or disk I/O.
+  const targetUrl = `anyfile-vendor://${fileName}`;
+  const globalObj = globalThis as { XMLHttpRequest?: unknown };
+  const prevXhr = globalObj.XMLHttpRequest;
+  globalObj.XMLHttpRequest = class {
+    status = 404;
+    response: ArrayBuffer = new ArrayBuffer(0);
+    responseType = "";
+    private url = "";
+    open(_method: string, url: string) {
+      this.url = String(url);
+    }
+    send() {
+      if (this.url === targetUrl) {
+        this.status = 200;
+        this.response = new Uint8Array(extBytes).buffer;
+      } else {
+        this.status = 404;
+      }
+    }
+  };
   try {
-    connection.query(`LOAD ${quoteString(fileName)}`);
+    connection.query(`LOAD ${quoteString(targetUrl)}`);
   } finally {
-    try { db.dropFile(fileName); } catch { /* ignore */ }
+    if (prevXhr === undefined) {
+      delete globalObj.XMLHttpRequest;
+    } else {
+      globalObj.XMLHttpRequest = prevXhr;
+    }
   }
 }
 
@@ -220,7 +245,7 @@ async function openSession(db: Database, io: ReadOnlySourceRuntime, context: Ext
     }
     try {
       if (kind === "parquet" || kind === "json") {
-        await tryLoadVendorExtension(db, connection, context, kind);
+        await tryLoadVendorExtension(connection, context, kind);
       }
       await loadSource(db, io, connection, kind, context);
     } catch (error) {

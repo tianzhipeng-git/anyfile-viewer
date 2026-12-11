@@ -50,6 +50,14 @@ describe("duckdb ./extract", () => {
         sampleQuery: "SELECT event_type, count(*) AS n FROM data GROUP BY ALL ORDER BY 1",
         smallMaxBytes: 120,
       },
+      {
+        name: "people.parquet",
+        filePath: resolve(EXAMPLES, "people.parquet"),
+        invalidBytes: new TextEncoder().encode("PAR1not a valid parquet file"),
+        sampleQuery: "SELECT name, department FROM data WHERE active ORDER BY id",
+        filter: "ada",
+        smallMaxBytes: 120,
+      },
     ]);
   }, 60_000);
 
@@ -81,8 +89,53 @@ describe("duckdb ./extract", () => {
     await expect(query("analytics.ddb", "SELECT * FROM missing_table")).rejects.toMatchObject({ code: "invalid-argument" });
   });
 
-  it("reports formats that need an extension DuckDB cannot fetch offline", async () => {
-    await expect(extractor.inspect(contextFor("people.parquet"))).rejects.toMatchObject({ code: "runtime-unavailable" });
+  it("reads and queries Parquet and JSON/JSONL offline using vendored extensions", async () => {
+    const parquetInspected = await extractor.inspect(contextFor("people.parquet"));
+    expect(parquetInspected.metadata).toMatchObject({ format: "parquet", tableCount: 1 });
+    expect(parquetInspected.targets).toEqual([{ id: "table:data", title: "people.parquet", kind: "table", size: 3 }]);
+
+    const parquetRead = await extractor.read(contextFor("people.parquet"), { maxBytes: DEFAULT_READ_MAX_BYTES });
+    expect(parquetRead.content).toContain("| 1 | Ada Lovelace | Research | true | 1843-01-01 |");
+
+    const parquetQuery = await query("people.parquet", "SELECT department, count(*) AS n FROM data GROUP BY ALL ORDER BY 1");
+    expect(parquetQuery.content).toContain("| Research | 2 |");
+
+    const jsonlBytes = new TextEncoder().encode(
+      '{"id":1,"name":"Ada Lovelace","active":true}\n{"id":2,"name":"Grace Hopper","active":false}\n',
+    );
+    const jsonContext = () => ({
+      source: createBufferBinarySource(jsonlBytes, "records.jsonl"),
+      file: new File([jsonlBytes], "records.jsonl"),
+      vendor: createNodeVendorAssets(),
+      signal: new AbortController().signal,
+    });
+    const jsonInspected = await extractor.inspect(jsonContext());
+    expect(jsonInspected.metadata).toMatchObject({ format: "json", tableCount: 1 });
+    expect(jsonInspected.targets).toEqual([{ id: "table:data", title: "records.jsonl", kind: "table", size: 2 }]);
+
+    const jsonQuery = await extractor.query!(jsonContext(), {
+      sql: "SELECT name FROM data WHERE active ORDER BY id",
+      maxBytes: DEFAULT_READ_MAX_BYTES,
+    });
+    expect(jsonQuery.content).toContain("| Ada Lovelace |");
+    expect(jsonQuery.content).not.toContain("Grace Hopper");
+  });
+
+  it("reports runtime-unavailable when a required extension asset is missing offline", async () => {
+    const baseVendor = createNodeVendorAssets();
+    const ctx = {
+      ...contextFor("people.parquet"),
+      vendor: {
+        url: (path: string) => baseVendor.url(path),
+        bytes: (path: string) => {
+          if (path.includes("extensions/")) {
+            return Promise.reject(new Error("missing extension"));
+          }
+          return baseVendor.bytes(path);
+        },
+      },
+    };
+    await expect(extractor.inspect(ctx)).rejects.toMatchObject({ code: "runtime-unavailable" });
   });
 
   it("supports query() cursor pagination, EXPLAIN, and column names like load", async () => {
@@ -127,12 +180,22 @@ describe("duckdb ./extract", () => {
     expect(ddbInspected.metadata).toMatchObject({ format: "database" });
 
     const parquetBytes = new Uint8Array(readFileSync(resolve(EXAMPLES, "people.parquet")));
-    await expect(extractor.inspect({
+    const parquetInspected = await extractor.inspect({
       source: createBufferBinarySource(parquetBytes, "renamed.bin"),
       file: new File([parquetBytes], "renamed.bin"),
       vendor: createNodeVendorAssets(),
       signal: new AbortController().signal,
-    })).rejects.toMatchObject({ code: "runtime-unavailable" });
+    });
+    expect(parquetInspected.metadata).toMatchObject({ format: "parquet" });
+
+    const jsonBytes = new TextEncoder().encode('[{"id":1,"city":"London"}]');
+    const jsonInspected = await extractor.inspect({
+      source: createBufferBinarySource(jsonBytes, "renamed.dat"),
+      file: new File([jsonBytes], "renamed.dat"),
+      vendor: createNodeVendorAssets(),
+      signal: new AbortController().signal,
+    });
+    expect(jsonInspected.metadata).toMatchObject({ format: "json" });
 
     const csvBytes = new Uint8Array(readFileSync(resolve(EXAMPLES, "people.csv")));
     const csvInspected = await extractor.inspect({
