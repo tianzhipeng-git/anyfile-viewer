@@ -99,7 +99,13 @@ async function readOutline(pkg: XpsPackage, documents: readonly string[], target
   return roots;
 }
 
-export async function loadXpsDocument(pkg: XpsPackage): Promise<XpsDocumentModel> {
+export interface LoadXpsOptions {
+  /** Parse `DocumentStructure` outline XML parts (skip when only reading page text). */
+  readonly loadOutline?: boolean;
+}
+
+export async function loadXpsDocument(pkg: XpsPackage, options: LoadXpsOptions = {}): Promise<XpsDocumentModel> {
+  const shouldLoadOutline = options.loadOutline ?? true;
   const sequence = await findSequencePart(pkg);
   const out: DocumentPages = { pages: [], targets: new Map() };
   const documents: string[] = [];
@@ -120,7 +126,7 @@ export async function loadXpsDocument(pkg: XpsPackage): Promise<XpsDocumentModel
   const pages = out.pages.filter((page) => pkg.has(page.part));
   if (pages.length === 0) throw new XpsFormatError("The package has no fixed pages.");
   // Outline indices refer to the unfiltered list; only drop it when pages went missing.
-  const outline = pages.length === out.pages.length ? await readOutline(pkg, documents, out.targets) : [];
+  const outline = shouldLoadOutline && pages.length === out.pages.length ? await readOutline(pkg, documents, out.targets) : [];
   return { pages, outline, openXps, documents };
 }
 

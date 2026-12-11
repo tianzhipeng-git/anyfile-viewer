@@ -153,6 +153,7 @@ export function parseContent(source: string, format: "xmind-json" | "xmind-xml" 
 }
 
 async function readText(file: File, signal: AbortSignal): Promise<string> {
+  if (file.size > LIMITS.content) throw limit();
   const reader = file.slice(0, file.size).stream().getReader();
   const cancel = () => { void reader.cancel().catch(() => {}); };
   signal.addEventListener("abort", cancel, { once: true });
@@ -183,6 +184,7 @@ export async function readMindMap(file: File, signal: AbortSignal, workspace?: W
   checkAbort(signal);
   if (file.size > LIMITS.file) throw limit();
   if (/\.mm$/i.test(file.name)) {
+    if (file.size > LIMITS.content) throw limit();
     const sheets = parseContent(await readText(file, signal), "mm", signal);
     if (assets) await loadAssets(sheets, signal, undefined, workspace);
     return sheets;

@@ -21,7 +21,7 @@ async function openModel(context: ExtractContext): Promise<ModelDocument> {
   const { source, signal } = context;
   if (signal.aborted) throw abortError();
   try {
-    return await parseModel({ size: source.size, readHead: (length) => source.read(0, length, signal) }, signal);
+    return await parseModel({ size: source.size, readRange: (offset, length, s) => source.read(offset, length, s) }, signal);
   } catch (error) {
     if (isViewerAbortError(error)) throw error;
     const message = error instanceof Error ? error.message : "Failed to parse model weights header.";

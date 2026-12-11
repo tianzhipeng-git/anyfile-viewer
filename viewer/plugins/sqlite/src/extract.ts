@@ -19,7 +19,9 @@ import {
 
 const PLUGIN_ID = "sqlite-database";
 const SQLITE_MAGIC = "SQLite format 3\0";
+const SQLITE_HEADER_BYTES = 100;
 const MAX_IN_MEMORY_BYTES = 64 * 1024 * 1024;
+const FALLBACK_CHUNK_BYTES = 2 * 1024 * 1024;
 /** Above this size `inspect` skips `COUNT(*)`, which is a full scan per table. */
 const MAX_ROW_COUNT_BYTES = 256 * 1024 * 1024;
 /** Source rows scanned per filtered page before handing back a cursor. */
@@ -60,16 +62,58 @@ function quoteIdent(name: string): string {
   return `"${name.replaceAll('"', '""')}"`;
 }
 
-async function openReadOnlyDb(context: ExtractContext): Promise<DatabaseSync> {
-  if (context.signal.aborted) throw abortError();
-  const header = await context.source.read(0, 16, context.signal);
-  if (header.byteLength < 16) {
+function validateSqliteHeader(header: Uint8Array): void {
+  if (header.byteLength < SQLITE_HEADER_BYTES) {
     throw new AgentError("invalid-file", "File is too small to be a SQLite database.", { pluginId: PLUGIN_ID });
   }
-  const magic = new TextDecoder("ascii").decode(header);
+  const magic = new TextDecoder("ascii").decode(header.subarray(0, 16));
   if (magic !== SQLITE_MAGIC) {
     throw new AgentError("invalid-file", "File does not start with the SQLite 3 magic header.", { pluginId: PLUGIN_ID });
   }
+  const view = new DataView(header.buffer, header.byteOffset, header.byteLength);
+  const rawPageSize = view.getUint16(16, false);
+  const validPageSize = rawPageSize === 1 || (rawPageSize >= 512 && rawPageSize <= 32768 && (rawPageSize & (rawPageSize - 1)) === 0);
+  if (!validPageSize) {
+    throw new AgentError("invalid-file", "SQLite header contains an invalid page size.", { pluginId: PLUGIN_ID });
+  }
+  const writeVersion = header[18]!;
+  const readVersion = header[19]!;
+  if ((writeVersion !== 1 && writeVersion !== 2) || (readVersion !== 1 && readVersion !== 2)) {
+    throw new AgentError("invalid-file", "SQLite header contains an unsupported format version.", { pluginId: PLUGIN_ID });
+  }
+}
+
+async function readFallbackDatabaseBytes(context: ExtractContext): Promise<Uint8Array> {
+  const totalSize = context.source.size;
+  if (totalSize > MAX_IN_MEMORY_BYTES) {
+    throw new AgentError("resource-limit", "In-memory SQLite buffer exceeds size limit.", { pluginId: PLUGIN_ID });
+  }
+  const bytes = new Uint8Array(totalSize);
+  let offset = 0;
+  while (offset < totalSize) {
+    if (context.signal.aborted) throw abortError();
+    const toRead = Math.min(FALLBACK_CHUNK_BYTES, totalSize - offset);
+    const chunk = await context.source.read(offset, toRead, context.signal);
+    if (context.signal.aborted) throw abortError();
+    if (chunk.byteLength === 0) {
+      throw new AgentError("invalid-file", "Unexpected end of SQLite stream while reading fallback buffer.", { pluginId: PLUGIN_ID });
+    }
+    if (offset + chunk.byteLength > totalSize || offset + chunk.byteLength > MAX_IN_MEMORY_BYTES) {
+      throw new AgentError("resource-limit", "In-memory SQLite buffer exceeds size limit.", { pluginId: PLUGIN_ID });
+    }
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return bytes;
+}
+
+async function openReadOnlyDb(context: ExtractContext): Promise<DatabaseSync> {
+  if (context.signal.aborted) throw abortError();
+  if (context.source.size < SQLITE_HEADER_BYTES) {
+    throw new AgentError("invalid-file", "File is too small to be a SQLite database.", { pluginId: PLUGIN_ID });
+  }
+  const header = await context.source.read(0, SQLITE_HEADER_BYTES, context.signal);
+  validateSqliteHeader(header);
 
   let db: DatabaseSync | undefined;
   try {
@@ -79,10 +123,7 @@ async function openReadOnlyDb(context: ExtractContext): Promise<DatabaseSync> {
       url.searchParams.set("immutable", "1");
       db = new DatabaseSync(url, { readOnly: true, allowExtension: false, readBigInts: true });
     } else {
-      if (context.source.size > MAX_IN_MEMORY_BYTES) {
-        throw new AgentError("resource-limit", "In-memory SQLite buffer exceeds size limit.", { pluginId: PLUGIN_ID });
-      }
-      const bytes = await context.source.read(0, context.source.size, context.signal);
+      const bytes = await readFallbackDatabaseBytes(context);
       db = new DatabaseSync(":memory:", { allowExtension: false, readBigInts: true });
       db.deserialize(bytes);
     }
@@ -93,7 +134,7 @@ async function openReadOnlyDb(context: ExtractContext): Promise<DatabaseSync> {
     } catch {
       // Ignore close errors while handling an initialization failure.
     }
-    if (error instanceof AgentError) throw error;
+    if (error instanceof AgentError || isViewerAbortError(error)) throw error;
     throw new AgentError(
       "invalid-file",
       error instanceof Error ? error.message : "Failed to open SQLite database.",

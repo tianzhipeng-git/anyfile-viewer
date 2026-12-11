@@ -1,4 +1,4 @@
-import { abortError } from "@anyfile/viewer-protocol";
+import { abortError, readStreamBounded } from "@anyfile/viewer-protocol";
 
 import { decodeIwaStream, readIwaObjects, type IwaObject } from "./iwa";
 import { buildLegacyModel } from "./legacy";
@@ -26,22 +26,20 @@ async function readIwaFiles(pkg: IworkPackage, prefix: string, app: IworkApp, si
   return files;
 }
 
-async function readLegacyXml(pkg: IworkPackage, path: string) {
+async function readLegacyXml(pkg: IworkPackage, path: string, signal: AbortSignal) {
   const blob = await pkg.blob(path, IWORK_LIMITS.entryBytes);
   if (!path.endsWith(".gz")) return blob.text();
-  const chunks: Uint8Array<ArrayBuffer>[] = [];
-  let size = 0;
-  const reader = blob.stream().pipeThrough(new DecompressionStream("gzip")).getReader();
   try {
-    for (let read = await reader.read(); !read.done; read = await reader.read()) {
-      size += read.value.length;
-      if (size > IWORK_LIMITS.expandedBytes) throw new PackageLimitError("Expanded XML exceeds the limit.");
-      chunks.push(read.value);
-    }
-  } finally {
-    await reader.cancel().catch(() => undefined);
+    const bytes = await readStreamBounded(
+      blob.stream().pipeThrough(new DecompressionStream("gzip")),
+      IWORK_LIMITS.expandedBytes,
+      signal,
+    );
+    return new TextDecoder("utf-8").decode(bytes);
+  } catch (error) {
+    if (error instanceof RangeError) throw new PackageLimitError("Expanded XML exceeds the limit.");
+    throw error;
   }
-  return new Blob(chunks).text();
 }
 
 /** Resolves a data id to an existing `Data/` entry, preferring the recorded file name. */
@@ -64,7 +62,7 @@ export async function buildIworkModel(
   signal: AbortSignal,
 ): Promise<IworkModel> {
   if (layout.kind === "xml") {
-    const model = buildLegacyModel(app, await readLegacyXml(pkg, layout.index));
+    const model = buildLegacyModel(app, await readLegacyXml(pkg, layout.index, signal));
     const sections = model.sections.map((section) => ({ ...section, image: section.image ? layout.prefix + section.image : undefined }));
     return { ...model, sections };
   }
