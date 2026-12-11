@@ -128,6 +128,7 @@ export const PWA_FILE_HANDLER_GROUPS: readonly PwaFileHandlerGroup[] = [
       "application/x-figma": [".fig"],
       "application/x-sketch": [".sketch"],
       "image/openraster": [".ora"],
+      "application/vnd.corel-draw": [".cdr", ".cdt", ".cmx"],
       "application/x-krita": [".kra"],
       "font/ttf": [".ttf"],
       "font/otf": [".otf"],

@@ -7,12 +7,12 @@ Browse the searchable online directory at [`/en/formats`](https://www.anyfile.to
 
 | Metric | Count |
 | --- | ---: |
-| Registered viewer plugins | 72 |
-| Unique declared extensions | 463 |
-| Agent structured extraction (`inspect` / `read`) | 51 |
+| Registered viewer plugins | 73 |
+| Unique declared extensions | 466 |
+| Agent structured extraction (`inspect` / `read`) | 52 |
 | Agent read-only SQL (`query`) | 2 |
 | Agent fast Node PNG render (`renderImage`) | 8 |
-| Agent headless Chromium render (`render`) | 63 |
+| Agent headless Chromium render (`render`) | 64 |
 
 ## Plugin Capability Matrix
 
@@ -32,6 +32,7 @@ Browse the searchable online directory at [`/en/formats`](https://www.anyfile.to
 | `camera-raw` | [`camera-raw`](../viewer/plugins/camera-raw/README.md) | `.arw`, `.cr2`, `.cr3`, `.crw`, `.dng`, `.nef`, `.nrw`, `.orf`, `.pef`, `.raf`, `.raw`, `.rw2`, `.rwl`, `.sr2`, `.srf` | Yes | Yes | — | Node PNG | — | none |
 | `chm-reader` | [`chm`](../viewer/plugins/chm/README.md) | `.chm` | Yes | Yes | — | Chromium PNG | — | none |
 | `comic-book-reader` | [`comic-book`](../viewer/plugins/comic-book/README.md) | `.cb7`, `.cbr`, `.cbt`, `.cbz` | Yes | Yes | — | Chromium PNG | — | none |
+| `coreldraw` | [`coreldraw`](../viewer/plugins/coreldraw/README.md) | `.cdr`, `.cdt`, `.cmx` | Yes | Yes | — | Chromium PNG | — | none |
 | `design-source` | [`design-source`](../viewer/plugins/design-source/README.md) | `.fig`, `.sketch` | Yes | Yes | — | Chromium PNG | — | none |
 | `dev-array-viewer` | [`dev-array`](../viewer/plugins/dev-array/README.md) | `.npy`, `.npz` | Yes | Yes | — | Chromium PNG | — | none |
 | `dev-native-binary-viewer` | [`dev-native-binary`](../viewer/plugins/dev-native-binary/README.md) | `.a`, `.bundle`, `.dll`, `.dylib`, `.elf`, `.exe`, `.lib`, `.node`, `.o`, `.obj`, `.out`, `.rlib`, `.so` | Yes | Yes | — | Chromium PNG | — | none |

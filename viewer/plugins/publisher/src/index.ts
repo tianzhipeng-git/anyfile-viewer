@@ -10,7 +10,7 @@ import { EngineError } from "./engine";
 import { publisherManifest } from "./manifest";
 import { publisherCopy } from "./messages";
 import { probePublisher } from "./probe";
-import { parseSvgPage } from "./svg-page";
+import { SvgPageError, parseSvgPage } from "./svg-page";
 import { INPUT_LIMIT } from "./types";
 import { createPublisherView } from "./view";
 import { PublisherWorkerClient } from "./worker-client";
@@ -75,7 +75,7 @@ async function openPublisher(context: OpenViewerContext): Promise<ViewerControll
     dispose();
     if (signal.aborted || isViewerAbortError(error)) throw abortError();
     if (error instanceof ViewerError) throw error;
-    if (error instanceof EngineError) {
+    if (error instanceof EngineError || error instanceof SvgPageError) {
       throw new ViewerError(error.code, error.code === "resource-limit" ? copy.limit : copy.invalid, { cause: error });
     }
     throw new ViewerError("open-failed", copy.invalid, { cause: error });

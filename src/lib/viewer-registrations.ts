@@ -37,6 +37,7 @@ const browserViewerLoaders: Readonly<Record<string, () => Promise<FileViewerPlug
   "photoshop-document": async () => (await import("@anyfile/photoshop-viewer")).photoshopViewer,
   "ora-krita": async () => (await import("@anyfile/ora-krita-viewer")).oraKritaViewer,
   "design-source": async () => (await import("@anyfile/design-source-viewer")).designSourceViewer,
+  "coreldraw": async () => (await import("@anyfile/coreldraw-viewer")).coreldrawViewer,
   "microsoft-project": async () => (await import("@anyfile/mpp-viewer")).mppViewer,
   "microsoft-publisher": async () => (await import("@anyfile/publisher-viewer")).publisherViewer,
   "pdfjs-pdf": async () => (await import("@anyfile/pdf-viewer")).pdfViewer,

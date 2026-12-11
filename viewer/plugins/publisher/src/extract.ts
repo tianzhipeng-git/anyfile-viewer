@@ -11,7 +11,7 @@ import {
   type StructuredExtractor,
 } from "@anyfile/viewer-protocol";
 import { EngineError, openPublication, readPageSvg, type PublisherModule } from "./engine";
-import { formatPageInches, parseSvgPage, type ParsedSvgPage } from "./svg-page";
+import { SvgPageError, formatPageInches, parseSvgPage, type ParsedSvgPage } from "./svg-page";
 import { INPUT_LIMIT, RUNTIME_BASE } from "./types";
 
 const PLUGIN_ID = "microsoft-publisher";
@@ -67,7 +67,8 @@ async function openPages(context: ExtractContext, target?: string) {
     return { count: opened.pages, metadata: opened.metadata, pages };
   } catch (error) {
     if (error instanceof AgentError || isViewerAbortError(error)) throw error;
-    const limit = error instanceof EngineError && error.code === "resource-limit";
+    const limit =
+      (error instanceof EngineError || error instanceof SvgPageError) && error.code === "resource-limit";
     throw new AgentError(
       limit ? "resource-limit" : "invalid-file",
       limit
