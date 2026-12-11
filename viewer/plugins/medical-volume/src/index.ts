@@ -10,7 +10,8 @@ import {
 import { ResourceScope } from "@anyfile/viewer-rendering";
 import { medicalVolumeManifest } from "./manifest";
 import { getMedicalVolumeCopy } from "./messages";
-import { getVoxelValue, parseVolumeFile, voxelToPhysical } from "./parser";
+import { getVoxelValue, voxelToPhysical } from "./parser";
+import { parseVolumeInWorker } from "./worker-client";
 import {
   getPlaneSliceCount,
   renderSliceRgba,
@@ -151,7 +152,7 @@ export const medicalVolumeViewer: FileViewerPlugin = {
       scope.listen(signal, "abort", dispose, { once: true });
       reportProgress({ stage: "decoding", message: copy.loading });
 
-      const volume = await parseVolumeFile(file, signal, { relativePath, workspace });
+      const volume = await parseVolumeInWorker(file, signal, { relativePath, workspace });
       if (signal.aborted || disposed) throw abortError();
 
       const ui = createMedicalVolumeUi(volume, copy);

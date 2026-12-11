@@ -1,4 +1,5 @@
 import { create3dViewer, disposeObject } from "@anyfile/rendering-3d";
+import { runWorkerTask } from "@anyfile/runtime-assets";
 import {
   abortError,
   selectMessages,
@@ -22,41 +23,13 @@ function formatUnits(metersPerUnit: number | undefined): string | undefined {
 }
 
 function decodeInWorker(file: File, signal: AbortSignal): Promise<DecodedScene3d> {
-  if (signal.aborted) return Promise.reject(abortError());
-  return new Promise<DecodedScene3d>((resolve, reject) => {
-    const worker = new Worker(new URL("./scene.worker.ts", import.meta.url), { type: "module" });
-    let settled = false;
-    const cleanup = () => {
-      clearTimeout(timer);
-      signal.removeEventListener("abort", onAbort);
-      worker.terminate();
-    };
-    const finish = (fn: () => void) => {
-      if (settled) return;
-      settled = true;
-      cleanup();
-      fn();
-    };
-    const onAbort = () => finish(() => reject(abortError()));
-    const timer = setTimeout(() => {
-      finish(() => reject(new ViewerError("resource-limit", "3D scene decoding timed out.")));
-    }, SCENE_3D_LIMITS.decodeTimeoutMs);
-
-    signal.addEventListener("abort", onAbort, { once: true });
-    worker.onmessage = (event: MessageEvent<{ result?: DecodedScene3d; error?: { code: ViewerError["code"]; message: string } }>) => {
-      const { result, error } = event.data;
-      if (error) {
-        finish(() => reject(new ViewerError(error.code, error.message)));
-      } else if (result) {
-        finish(() => resolve(result));
-      } else {
-        finish(() => reject(new ViewerError("invalid-file", "Empty worker response.")));
-      }
-    };
-    worker.onerror = () => {
-      finish(() => reject(new ViewerError("invalid-file", "3D scene worker failed.")));
-    };
-    worker.postMessage({ file });
+  return runWorkerTask<{ file: File }, DecodedScene3d>({
+    createWorker: () => new Worker(new URL("./scene.worker.ts", import.meta.url), { type: "module" }),
+    request: { file },
+    signal,
+    timeoutMs: SCENE_3D_LIMITS.decodeTimeoutMs,
+    timeoutError: { code: "resource-limit", message: "3D scene decoding timed out." },
+    workerError: { code: "invalid-file", message: "3D scene worker failed." },
   });
 }
 
