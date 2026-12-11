@@ -23,6 +23,8 @@ import { lotus123Format } from "./123";
 import { threeGpFormat } from "./3gp";
 import { aacFormat } from "./aac";
 import { aiFormat } from "./ai";
+import { aifFormat } from "./aif";
+import { aviFormat } from "./avi";
 import { aabFormat } from "./aab";
 import { apngFormat } from "./apng";
 import { apkFormat } from "./apk";
@@ -58,6 +60,7 @@ import { xpsFormat } from "./xps";
 import { ofdFormat } from "./ofd";
 import { etFormat } from "./et";
 import { flacFormat } from "./flac";
+import { flvFormat } from "./flv";
 import { fodsFormat } from "./fods";
 import { geotiffFormat } from "./geotiff";
 import { gifFormat } from "./gif";
@@ -98,6 +101,7 @@ import { mdFormat } from "./md";
 import { mkaFormat } from "./mka";
 import { mkvFormat } from "./mkv";
 import { movFormat } from "./mov";
+import { mpgFormat } from "./mpg";
 import { mp3Format } from "./mp3";
 import { mp4Format } from "./mp4";
 import { nefFormat } from "./nef";
@@ -155,6 +159,8 @@ import { vsixFormat } from "./vsix";
 import { wasmFormat } from "./wasm";
 import { warFormat } from "./war";
 import { wavFormat } from "./wav";
+import { wmaFormat } from "./wma";
+import { wmvFormat } from "./wmv";
 import { wb1Format } from "./wb1";
 import { webpFormat } from "./webp";
 import { webmFormat } from "./webm";
@@ -185,12 +191,14 @@ export const formatContents: readonly FormatContent[] = [
   threeGpFormat,
   aacFormat,
   aiFormat,
+  aifFormat,
   aabFormat,
   apngFormat,
   apkFormat,
   arwFormat,
   arrowFormat,
   avifFormat,
+  aviFormat,
   bmpFormat,
   brFormat,
   bz2Format,
@@ -220,6 +228,7 @@ export const formatContents: readonly FormatContent[] = [
   etFormat,
   figFormat,
   flacFormat,
+  flvFormat,
   fodsFormat,
   geotiffFormat,
   gifFormat,
@@ -263,6 +272,7 @@ export const formatContents: readonly FormatContent[] = [
   mkaFormat,
   mkvFormat,
   movFormat,
+  mpgFormat,
   mp3Format,
   mp4Format,
   mppFormat,
@@ -332,6 +342,8 @@ export const formatContents: readonly FormatContent[] = [
   ...nativeBinaryFormats,
   warFormat,
   wavFormat,
+  wmaFormat,
+  wmvFormat,
   wb1Format,
   woffFormat,
   webmFormat,
