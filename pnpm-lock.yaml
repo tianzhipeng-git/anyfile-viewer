@@ -1081,6 +1081,9 @@ importers:
 
   viewer/plugins/medical-volume:
     dependencies:
+      '@anyfile/runtime-assets':
+        specifier: workspace:*
+        version: link:../../runtime-assets
       '@anyfile/viewer-protocol':
         specifier: workspace:*
         version: link:../../protocol
@@ -1471,6 +1474,9 @@ importers:
       '@anyfile/rendering-3d':
         specifier: workspace:*
         version: link:../../rendering-3d
+      '@anyfile/runtime-assets':
+        specifier: workspace:*
+        version: link:../../runtime-assets
       '@anyfile/viewer-protocol':
         specifier: workspace:*
         version: link:../../protocol

@@ -3,6 +3,9 @@ export const MAX_VOLUME_DECOMPRESSED_BYTES = 512 * 1024 * 1024;
 export const MAX_VOLUME_VOXELS = 128 * 1024 * 1024;
 export const MAX_SLICE_DIMENSION = 8192;
 
+/** Ceiling for decoding a single volume on the worker thread. */
+export const VOLUME_DECODE_TIMEOUT_MS = 120_000;
+
 export type VolumeFormatKind = "nifti-1" | "nifti-2" | "nrrd";
 
 export type VolumeDataType =

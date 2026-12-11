@@ -1,8 +1,9 @@
 import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ViewerError } from "@anyfile/viewer-protocol";
 import { createViewerTestContext, expectPreviewReported } from "@anyfile/viewer-test";
 import { medicalVolumeViewer } from "./index";
+import { parseVolumeBytes } from "./parser";
 
 function loadFixtureFile(name: string): File {
   const buf = readFileSync(`examples/${name}`);
@@ -10,7 +11,45 @@ function loadFixtureFile(name: string): File {
   return new File([bytes], name);
 }
 
+/** In-process stand-in for the volume worker so the viewer runs without a real Worker. */
+class MockWorker {
+  onmessage: ((event: MessageEvent) => void) | null = null;
+  onerror: ((event: Event) => void) | null = null;
+  terminated = false;
+
+  postMessage(payload: { file: File }) {
+    void (async () => {
+      if (this.terminated) return;
+      try {
+        const bytes = new Uint8Array(await payload.file.arrayBuffer());
+        const volume = await parseVolumeBytes(bytes, new AbortController().signal);
+        if (!this.terminated) this.onmessage?.({ data: { result: volume } } as MessageEvent);
+      } catch (error) {
+        if (this.terminated) return;
+        const err = error instanceof ViewerError
+          ? { code: error.code, message: error.message }
+          : { code: "invalid-file", message: String(error) };
+        this.onmessage?.({ data: { error: err } } as MessageEvent);
+      }
+    })();
+  }
+
+  terminate() {
+    this.terminated = true;
+  }
+}
+
 describe("medicalVolumeViewer plugin lifecycle", () => {
+  const originalWorker = globalThis.Worker;
+
+  beforeEach(() => {
+    (globalThis as unknown as { Worker: typeof MockWorker }).Worker = MockWorker;
+  });
+
+  afterEach(() => {
+    (globalThis as unknown as { Worker: typeof Worker }).Worker = originalWorker;
+  });
+
   it("opens a real NIfTI volume, renders tri-planar controls, and cleans up on dispose", async () => {
     const file = loadFixtureFile("brain-phantom.nii");
     const test = createViewerTestContext(file);

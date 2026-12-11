@@ -1,4 +1,10 @@
 export {
+  runWorkerTask,
+  type OneShotWorkerMessage,
+  type RunWorkerTaskOptions,
+} from "./run-worker-task";
+
+export {
   createWorkerRpcClient,
   type WorkerRpcClient,
   type WorkerRpcClientOptions,
