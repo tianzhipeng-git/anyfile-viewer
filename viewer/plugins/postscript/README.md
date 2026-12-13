@@ -8,6 +8,7 @@
 - **格式入口**：`.eps`、`.epsf`、`.epsi`、`.ps`、`.ai`
 - **能力**：PS/EPS 文档页面预览；兼容 PDF 的 `.ai` 由 PDF.js 插件通过签名识别处理。
 - **数据处理**：文件在浏览器本地只读处理，不上传。
+- **Agent 提取**（`./extract`）：免 Chromium 读取 DSC 元数据与文档文本，详见下文「Agent 结构化提取」。
 
 ## 实现原理
 
@@ -30,6 +31,15 @@
 - 输入最大 128 MiB、单次 Canvas 渲染最多 1600 万像素、单次初始化/解释/栅格化最多 20 秒（超时直接终止 Worker 防无限循环）。
 - 浏览器 WASM 无法使用系统字体，未内嵌字体由 stet 内置 URW 度量兼容字体替代；不自动获取文档引用的远程文件或字体，按主要内容等级 3 提供查看。
 - 不提供文本选择、矢量编辑、打印、格式转换或 Illustrator 完整文档语义。
+
+## Agent 结构化提取（`./extract`）
+
+[src/extract.ts](src/extract.ts) 为 Agent 宿主提供只读提取，纯文本解析（[src/dsc.ts](src/dsc.ts)）与浏览器共享，不经 Worker、不用 WASM：
+
+- `metadata` 目标：DSC 注释字段（`Creator`/`Title`/`CreationDate`/`BoundingBox`/`LanguageLevel` 等）、容器类型（PostScript / DOS EPS）、页数、以 PostScript 点表示的尺寸，以及 `%%Pages` 与 `%%Page:` 统计的页数。
+- `text` 目标：扫读前 4 MiB 源文件，按顺序提取 `show`/`ashow`/`widthshow`/`xyshow` 等文本操作符的字面量字符串（处理转义括号与八进制转义）。
+- `source` 目标：整个 PostScript 源文本，支持 `filter` 关键字过滤与分页。
+- 只做有界头部/尾部注释区扫描与字面量收集，不执行 PostScript 程序；非 PostScript 输入返回 `invalid-file`。
 
 ## 开发与验证
 

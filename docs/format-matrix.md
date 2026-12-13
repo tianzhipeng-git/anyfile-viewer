@@ -9,7 +9,7 @@ Browse the searchable online directory at [`/en/formats`](https://www.anyfile.to
 | --- | ---: |
 | Registered viewer plugins | 73 |
 | Unique declared extensions | 466 |
-| Agent structured extraction (`inspect` / `read`) | 52 |
+| Agent structured extraction (`inspect` / `read`) | 53 |
 | Agent read-only SQL (`query`) | 2 |
 | Agent fast Node PNG render (`renderImage`) | 8 |
 | Agent headless Chromium render (`render`) | 64 |
@@ -78,7 +78,7 @@ Browse the searchable online directory at [`/en/formats`](https://www.anyfile.to
 | `photoshop-document` | [`photoshop`](../viewer/plugins/photoshop/README.md) | `.psb`, `.psd` | Yes | Yes | — | Node PNG | — | none |
 | `pixelmator-pxd` | [`pixelmator-pxd`](../viewer/plugins/pixelmator-pxd/README.md) | `.pxd` | Yes | — | — | Chromium PNG | — | none |
 | `point-cloud` | [`point-cloud`](../viewer/plugins/point-cloud/README.md) | `.las`, `.laz`, `.pcd`, `.xyz` | Yes | — | — | Chromium PNG | — | none |
-| `postscript-document` | [`postscript`](../viewer/plugins/postscript/README.md) | `.ai`, `.eps`, `.epsf`, `.epsi`, `.ps` | Yes | — | — | Chromium PNG | — | none |
+| `postscript-document` | [`postscript`](../viewer/plugins/postscript/README.md) | `.ai`, `.eps`, `.epsf`, `.epsi`, `.ps` | Yes | Yes | — | Chromium PNG | — | none |
 | `powerpoint-presentation` | [`powerpoint`](../viewer/plugins/powerpoint/README.md) | `.pptx` | Yes | Yes | — | Chromium PNG | — | none |
 | `print-3d` | [`print-3d`](../viewer/plugins/print-3d/README.md) | `.3mf`, `.amf` | Yes | — | — | Chromium PNG | — | none |
 | `safe-svg` | [`svg`](../viewer/plugins/svg/README.md) | `.svg`, `.svgz` | Yes | Yes | — | Chromium PNG | — | none |
