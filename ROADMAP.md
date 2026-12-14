@@ -12,6 +12,18 @@
 - 每周 review：`docs/dev-loop/agent-weekly-review.md`
 
 ## 需求
+- [ ] 中 | 修复 `dji-osmo`（`viewer/plugins/dji-osmo`）对有效 `.osv` 误触发 `probe-rejected:isobmff` 回退的问题 | GA4 近 7 天真实用户 6/6 次全部回退、0 次成功（2 名用户，集中在 `100mb_1gb` 与 `over_1gb`）
+- [ ] 中 | 修复 `mesh-3d`（`viewer/plugins/mesh-3d`）打开 `.skp` 的 100% 失败问题 | GA4 近 7 天 4 名用户 4/4 次全部失败（3 次 `100mb_1gb` 触发 `resource-limit`，1 次 `10_100mb` 耗时 24.4s 报 `invalid-file`）
+- [ ] 中 | 优化 `insta360`（`viewer/plugins/insta360`）大于 1GB `.insv` 探测与初始化耗时，并排查 `.insv`/`.insp` 探测拒收问题 | GA4 近 7 天 36 次成功打开 `viewer_initialized` 平均耗时 15.5s（对比 `gopro-max` `.360` 仅 132ms），另有 10 次未解析阶段取消平均等待 46.7s，以及 10 次 `.insv` `probe-rejected:isobmff` 与 1 次 `.insp` `probe-rejected:jpeg` 回退
+- [ ] 中 | 排查并修复 `mesh-3d`（`viewer/plugins/mesh-3d`）真实 `.glb` / `.fbx` 文件的 `invalid-file` 失败问题 | GA4 近 7 天真实用户 `.glb` 失败 4 次、`.fbx` 失败 2 次（`1_10mb`，均报 `invalid-file`，与 glTF 压缩扩展支持互补）
+- [ ] 低 | 为 `excel-workbook`（`viewer/plugins/excel`）、`browser-audio`（`viewer/plugins/browser-audio`）与 `dev-array-viewer`（`viewer/plugins/dev-array`）补齐 `reportPreview` 预览上报 | GA4 近 7 天产生 13 次 `unmeasured`（`no-preview-signal`）与 9 次缺失 `open_result` 事件（覆盖 `.slk`/`.xlsx`/`.csv`/`.aac`/`.npz`）
+- [ ] 低 | 为 `gopro-max`（`viewer/plugins/gopro-max`）新增 `.36p`（GoPro MAX 360 照片）支持 | GA4 近 7 天出现 3 次 `unsupported-format` 回退（`1_10mb`），与现有 `gopro-max` `.360` 高频成功使用（22 次）高度契合
+- [ ] 低 | 为 `powerpoint-presentation`（`viewer/plugins/powerpoint`）补齐 `.ppsx` 放映文件支持 | `viewer/plugins/powerpoint/README.md` 明确列为未支持；与 `.pptx` 同属 OOXML 结构，补齐成本低
+- [ ] 低 | 为 `http-archive`（`viewer/plugins/har`）与 `bittorrent-metadata`（`viewer/plugins/torrent`）补齐有界内容 `probe.ts` | 两插件 README 均记录当前仅凭扩展名路由、缺少内容探测，错改后缀或损坏文件易直接进入无效打开
+- [ ] 低 | 为 `mbox-archive`（`viewer/plugins/mbox`）与 `iso-image`（`viewer/plugins/iso`）补齐 `openEntry` 子项/附件直读能力 | 两插件已能解析邮件附件与镜像目录，补齐后 Agent 可直接用 `--entry` 读取或渲染 `.mbox` 附件与 `.iso` 内嵌文件，无需解包落盘
+- [ ] 低 | 为 `pdfjs-pdf`（`viewer/plugins/pdf`）的 `./extract` 补齐 AcroForm 表单字段、批注与内嵌附件（`openEntry`）提取 | 当前 `./extract` 仅读正文与大纲，PDF 表单填报值、审阅批注及内嵌附件（如电子发票 XML、PDF Portfolio）对 Agent 不可见
+- [ ] 低 | 为 `comic-book-reader`（`viewer/plugins/comic-book`）补齐 Node 侧 `renderImage` 与 `openEntry` 单页直读 | 漫画包内嵌页本身为光栅图，当前 `anyfile render` 需冷启动浏览器且忽略 `target`，补齐后可免浏览器按页出图与直读
+- [ ] 中 | 为 `anyfile render`（`viewer/agent`）支持多 `target` 批量渲染与单次浏览器复用 | CLI 模式逐页渲染多页扫描件 PDF、PPTX 或多视图工程图会重复冷启动 Chromium 并消耗多轮 Agent 调用，支持批量目标渲染可显著降低延迟
 - [ ] 中 | 补齐未支持按 `target` 渲染的表格、文档与设计类插件的渲染目标支持 | 核实 `word-document`/`powerpoint-presentation`/`legacy-office` 已支持；剩余 `excel-workbook`、`xps-reader`、`visio`、`iwork`、`design-source`、`mind-map`、`comic-book-reader`、`microsoft-project` 及电子书插件（`epub-reader`/`mobi-reader`/`fictionbook-reader`/`chm-reader`）仍返回 `targetIgnored: true`，且需统一 `word-document`/`legacy-office` 的 `section:N` 与 `page:N` 目标命名
 - [ ] 中 | 支持文件内跨 target 全文关键字搜索 | 当前 `--filter` 仅限单 target，面对多页 PDF、多 sheet Excel 或多文件夹 PST 需逐个轮询，跨 target 搜索可大幅减少 Agent 轮次与 token
 - [ ] 中 | 为表格类文件（Excel / CSV / TSV）增加只读筛选与列投影/查询能力 | 大型表格仅靠分页 Markdown 读取极易触发字节截断，补齐只读筛选或 SQL 查询可大幅提升 Agent 数据分析效率
@@ -19,10 +31,21 @@
 - [ ] 中 | 为音视频插件（`browser-audio`、`browser-video`、`non-native-audio`、`non-native-video`、`ffmpeg-audio`、`ffmpeg-video`）补齐容器元数据与内嵌字幕 `./extract` | 目前音视频插件均无 `./extract`，Agent 无法低成本获取时长、编码、音轨/字幕轨清单或内嵌文本字幕
 - [ ] 中 | 为分层设计插件 `ora-krita`（`.ora`/`.kra`）与 `pixelmator-pxd`（`.pxd`）补齐 `./extract` 与 Node 侧 `renderImage` | 补齐图层树/画布元数据提取与免浏览器合图预览，与 `photoshop-document` 能力对齐
 - [ ] 中 | 为 `mesh-3d`（`viewer/plugins/mesh-3d`）补齐 glTF/GLB 的 Draco、Meshopt 与 KTX2 压缩扩展支持 | `docs/domains/3d.md` 与 `viewer/plugins/mesh-3d/README.md` 列为缺口，现代 glTF/GLB 普遍启用压缩
+- [ ] 中 | 为 `point-cloud`（`viewer/plugins/point-cloud`）补齐二进制 PCD（`binary` / `binary_compressed`）与颜色/强度属性着色 | `docs/domains/3d.md` 与 `viewer/plugins/point-cloud/README.md` 列为缺口，ROS/LiDAR 场景绝大多数 `.pcd` 为二进制格式
+- [ ] 中 | 为 `dicom`（`viewer/plugins/dicom`）补齐 RLE 与常见 JPEG 压缩传输语法的像素解码 | `docs/domains/images.md` 与 `viewer/plugins/dicom/README.md` 记录压缩传输语法当前仅展示元数据，临床导出 DICOM 普遍启用压缩
 - [ ] 中 | 为 `sqlite-database`（`viewer/plugins/sqlite`）与 `duckdb-data`（`viewer/plugins/duckdb`）Web 端增加只读 SQL 查询控制台 | 两者 README 均记录 Web 端仅支持内置分页，不支持自定义只读 SQL 查询
+- [ ] 中 | `archive-metadata-viewer` 补齐 `.7z` 归档目录查看与 `--entry` 子项读取 | macOS 与浏览器原生打不开 `.7z`，搜索需求高；同步在 `viewer/plugins/archive/src/extract.ts` 接入 `openEntry` 完善 Agent 读取能力
+- [ ] 低 | 新增 Jupyter Notebook 查看器与 `./extract`（`.ipynb`） | `open ipynb file online without jupyter` 搜索需求高，开发者常需免启 Python 环境本地预览代码/Markdown/输出，同时为 Agent 过滤内嵌图片避免上下文膨胀
+- [ ] 低 | 新增金融对账单查看器与 `./extract`（`.ofx` / `.qfx` / `.qbo`） | 银行导出与 QuickBooks/Quicken 标准财务格式，高度隐私敏感绝不愿上传且无付费软件难以查看，支持本地交易汇总与 Agent 读取
+- [ ] 低 | 新增 PyTorch / Pickle 静态安全检视支持（`.pkl` / `.pickle` / `.pt` / `.pth`，扩展 `ml-weights` 或独立插件） | `docs/domains/developer.md` 候选；零反序列化执行即可静态检查张量结构与可疑全局引用，满足 ML 开发者与 Agent 安全审计需求
+- [ ] 中 | 新增 OpenDocument 文稿与演示查看器及 `./extract`（`.odt` / `.odp`） | 当前仅在 `archive-metadata-viewer` 显示 ZIP 容器目录（`word`/`powerpoint` README 均列为不支持）；LibreOffice 与政务办公高频格式，免装桌面套件本地查看与 Agent 读取刚需强
+- [ ] 中 | 新增商业智能报表查看器与 `./extract`（`.pbix` / `.pbit` / `.twb` / `.twbx`） | Power BI（macOS 无原生客户端）与 Tableau 属重型桌面软件且含企业机密指标严禁上传，支持本地检视数据模型、计算字段与页面结构
+- [ ] 中 | 新增 Windows 元文件矢量查看器（`.wmf` / `.emf`） | `docs/domains/images.md` 候选；遗留 Office 与 CAD 导出高频矢量格式，macOS/Linux 与浏览器原生无法打开（`open emf on mac` 搜索痛点强）
+- [ ] 中 | 新增性能剖析查看器（`.cpuprofile` / `.heapsnapshot` / `.pprof`） | `docs/domains/developer.md` 候选；纯本地展示热点与内存摘要，线上性能诊断数据敏感不愿上传
+- [ ] 中 | 新增 Apache ORC 列式数据查看器与 `./extract`（`.orc`） | Hive/Spark/Trino 数据湖高频二进制列式导出格式，与已支持的 Parquet/Arrow 互补；生产数据隐私敏感且无 Java/PyArrow 时 Agent 无法直接解析
+- [ ] 中 | 新增临床生理信号波形查看器与 `./extract`（`.edf` / `.bdf`） | 睡眠监测与临床 EEG/ECG 通用二进制格式，患者健康数据高度隐私敏感严禁上传，常规依赖 EDFbrowser/MATLAB
 - [ ] 中 | 新增邮件查看器（`.eml` / `.msg`） | 解析 RFC 5322 MIME 与 Outlook CFBF `.msg`，展示安全清理正文与附件清单；无 Outlook 打开 `.msg` 搜索痛点极强，邮件高度隐私敏感不愿上传
 - [ ] 中 | 新增 Microsoft Access 数据库查看器（`.mdb` / `.accdb`） | `open mdb/accdb online` 与 macOS 查看 Access 搜索痛点极强（Mac/Linux 无原生软件，数据库高度机密）；支持表结构与分页数据查看
-- [ ] 中 | `archive-metadata-viewer` 补齐 `.7z` 归档目录查看与 `--entry` 子项读取 | macOS 与浏览器原生打不开 `.7z`，搜索需求高；同步在 `viewer/plugins/archive/src/extract.ts` 接入 `openEntry` 完善 Agent 读取能力
 - [ ] 中 | 新增 JPEG 2000 图像支持（`.jp2` / `.j2k` / `.jpx`） | 标准 JP2 图像当前降级为 hex viewer；GIS、医学影像与档案数字化高频使用，非 Safari 浏览器原生不支持
 - [ ] 中 | 新增网络抓包查看器（`.pcap` / `.pcapng`） | 解析包头与常见 TCP/UDP/DNS/HTTP 摘要、筛选与载荷检查；排查问题常需安装 Wireshark，流量数据极度敏感不愿上传
 - [ ] 中 | 新增地理轨迹与矢量数据查看器（`.geojson` / `.gpx` / `.kml` / `.shp`） | 纯本地 2D 坐标投影与属性表展示（不请求在线地图瓦片）；替代 QGIS / Google Earth，符合地理数据免上传场景
@@ -35,8 +58,7 @@
 - [ ] 低 | 在 `scripts/check-repo.mjs` 增加上游依赖与许可资产版本一致性门禁 | 校验 `src/content/plugins.ts` 的 `upstream(...)` 与 `scripts/prepare-license-assets.mjs` 声明的 npm 包版本与 `viewer/plugins/*/package.json` 一致，防止升级依赖后站点署名与许可路径滞后
 - [ ] 中 | 在 `@anyfile/runtime-assets` 新增 `createSerializedWorkerClient` 并渐进迁移插件 Worker | 与 `runWorkerTask` 配套覆盖一次性与常驻串行队列 Worker，优先迁移 `mesh-3d` 与 Librevenge 系插件，统一错误/中止/超时与生命周期管理
 - [ ] 中 | 抽取 Librevenge / Emscripten SVG-Paged 共享插件工厂并迁移 `publisher`/`coreldraw`/`visio` | 提供 `createSvgEngineWorker`、`createSvgEngineViewer`、`createSvgEngineExtractor` 共享工厂，收口三者重复的 Emscripten Worker、分页画布壳层与 `./extract` 样板
-- [ ] 中 | 在 `@anyfile/viewer-protocol` 新增 `blobToBinarySource(blob)` 并抽取有界 ZIP 共享辅助 | 统一 `hasZipEndRecord` 与 `WritableStream` 限流条目解压辅助，迁移 `iwork`/`ofd`/`xps`/`ora-krita`/`pixelmator-pxd` 复用
-- [ ] 中 | 抽取共享有界 ZIP 与压缩原语（`@anyfile/viewer-protocol/compression` 或 `@anyfile/viewer-io`） | 统一 `isGzipMagic` / `gunzipBounded` / `gunzipPrefix` / `inflateBounded` 与带 EOCD 校验/防炸弹上限的随机访问 `openBoundedZip`，消除 `scene-3d`/`ora-krita`/`medical-volume`/`ofd`/`xps`/`iwork` 等 7+ 插件重复手写 ZIP 与 `DecompressionStream` 包装
+- [ ] 中 | 抽取共享有界 ZIP、压缩原语与 `blobToBinarySource` 辅助（`@anyfile/viewer-protocol`） | 统一 `scene-3d`、`ora-krita`、`medical-volume`、`ofd`、`xps`、`iwork`、`pixelmator-pxd` 重复的有界 ZIP 随机访问、防炸弹限流解压与 gzip/inflate 封装
 - [ ] 中 | 推进 Manifest 驱动的插件接线与能力代码生成 | 将领域/图标/PWA 元数据收口至插件 `manifest.ts` 或 `policy.json`，扩展构建期 codegen 生成 Web 注册表、PWA 映射与更完整的 Agent `anyfile formats` 能力清单（含 `./extract`/`sql`/`renderImage`），将单插件接线从 ~10 文件降至 ~3 文件
 - [ ] 中 | 建设可组合 2D Canvas / 科学查看器壳层与共享像素辅助（`@anyfile/viewer-ui` + `@anyfile/viewer-rendering`） | 提供统一主题工具栏、状态栏、可折叠元数据抽屉、缩放/适应与 `captureImage()` 钩子的 `CanvasViewerShell`，抽取 `toneMapRgba32f`/`applyChannelMode` 共享像素辅助，并在 `check:repo` 增加未知 `--viewer-*` CSS 变量检查
 - [ ] 中 | 抽取 dji-osmo / gopro-max / insta360 的双轨播放与全景渲染到共享包 | DJI 与 GoPro playback 约 375 行仅 64 行不同；需人工浏览器验收三种相机样例
