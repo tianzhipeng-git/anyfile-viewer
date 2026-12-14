@@ -152,6 +152,7 @@ export const PWA_FILE_HANDLER_GROUPS: readonly PwaFileHandlerGroup[] = [
       "video/x-insta360": [".insv", ".lrv"],
       "image/x-insta360": [".insp"],
       "video/x-gopro-360": [".360"],
+      "image/x-gopro-360-photo": [".36p"],
       "video/x-dji-osv": [".osv"],
     },
   },

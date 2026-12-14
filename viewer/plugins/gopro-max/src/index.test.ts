@@ -65,6 +65,17 @@ describe("GoPro MAX viewer lifecycle", () => {
     expect(test.container.children).toHaveLength(0);
   });
 
+  it("renders and disposes an equirectangular MAX2 .36p photo", async () => {
+    const close = vi.fn();
+    vi.stubGlobal("createImageBitmap", vi.fn().mockResolvedValue({ width: 7680, height: 3840, close }));
+    const test = context(new File([goProMaxPhotoBytes({ model: "GoPro Max 2", width: 7680, height: 3840 })], "panorama.36p"));
+    const controller = await goProMaxViewer.open(test.context);
+    expect(test.container.querySelector(".anyfile-gopro-max-viewer__canvas")).not.toBeNull();
+    expect(test.progress.map(({ stage }) => stage)).toEqual(["reading", "decoding-image", "ready"]);
+    await controller.dispose();
+    expect(close).toHaveBeenCalledOnce();
+  });
+
   it("initializes and disposes dual-track video playback", async () => {
     const test = context(new File([goProMaxVideoBytes()], "capture.360"));
     const controller = await goProMaxViewer.open(test.context);
@@ -75,7 +86,7 @@ describe("GoPro MAX viewer lifecycle", () => {
   });
 
   it("rejects a lookalike file and leaves no DOM behind", async () => {
-    const test = context(new File([goProMaxPhotoBytes("Other")], "panorama.jpg"));
+    const test = context(new File([goProMaxPhotoBytes({ model: "Other" })], "panorama.jpg"));
     await expect(goProMaxViewer.open(test.context)).rejects.toMatchObject({ code: "invalid-file" });
     expect(test.container.children).toHaveLength(0);
   });

@@ -10,7 +10,7 @@ export const goProMaxManifest: ViewerPluginManifest = {
   formats: [
     {
       name: { en: "GoPro MAX panorama photo", "zh-CN": "GoPro MAX 全景照片" },
-      extensions: [".jpg", ".jpeg"],
+      extensions: [".jpg", ".jpeg", ".36p"],
       mimeTypes: ["image/jpeg"],
     },
     {

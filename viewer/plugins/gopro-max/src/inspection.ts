@@ -12,7 +12,7 @@ export async function inspectGoProMaxFile(
 ): Promise<GoProMaxInspection | undefined> {
   const extension = context.file.name.slice(context.file.name.lastIndexOf(".")).toLowerCase();
   if (extension === ".360") return inspectGoProMaxVideo(context.file, context.signal);
-  if (extension === ".jpg" || extension === ".jpeg") {
+  if (extension === ".jpg" || extension === ".jpeg" || extension === ".36p") {
     const bytes = await readBlob(context.file.slice(0, Math.min(context.file.size, JPEG_PROBE_BYTES)), context.signal);
     return inspectGoProMaxPhoto(bytes);
   }

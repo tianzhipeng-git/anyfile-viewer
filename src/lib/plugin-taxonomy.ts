@@ -39,7 +39,7 @@ export const PLUGIN_FILE_KINDS: readonly PluginFileKind[] = [
   { id: "excel-workbook", kind: "spreadsheet" },
 
   { id: "dji-osmo", kind: "image", only: [".jpg", ".jpeg"] },
-  { id: "gopro-max", kind: "image", only: [".jpg", ".jpeg"] },
+  { id: "gopro-max", kind: "image", only: [".jpg", ".jpeg", ".36p"] },
   { id: "insta360", kind: "image", only: [".insp", ".dng"] },
   { id: "browser-image", kind: "image" },
   { id: "modern-raster", kind: "image" },

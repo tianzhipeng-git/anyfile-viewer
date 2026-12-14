@@ -72,7 +72,7 @@ async function openGoProMax(context: OpenViewerContext): Promise<ViewerControlle
     elements.reset.addEventListener("click", resetListener);
     if (inspection.kind === "photo") {
       reportProgress({ stage: "decoding-image", message: copy.decoding });
-      bitmap = await decodeGoProMaxPhoto(file, signal, copy.invalid, copy.unsupported);
+      bitmap = await decodeGoProMaxPhoto(file, signal, copy.invalid, copy.unsupported, inspection.width, inspection.height);
       renderer.setEquirectangularSource(bitmap, inspection.width, inspection.height);
     } else {
       reportProgress({ stage: "loading-media", message: copy.loading });
