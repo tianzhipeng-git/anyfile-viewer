@@ -1,14 +1,14 @@
 # PowerPoint 查看器 (`powerpoint-presentation`)
 
-在浏览器中预览 Office Open XML 格式的演示文稿（`.pptx`）。
+在浏览器中预览 Office Open XML 格式的演示文稿（`.pptx` 与 `.ppsx` 放映文稿）。
 
 ## 基本介绍
 
 - **插件 ID**：`powerpoint-presentation`
-- **支持格式**：`.pptx`（`application/vnd.openxmlformats-officedocument.presentationml.presentation`）
+- **支持格式**：`.pptx`（`application/vnd.openxmlformats-officedocument.presentationml.presentation`）、`.ppsx`（`application/vnd.openxmlformats-officedocument.presentationml.slideshow`，PowerPoint 放映文稿）
 - **能力**：幻灯片列表渲染、懒加载媒体与幻灯片、自适应缩放；支持 Agent `./extract` 结构化读取（演示文稿属性、按幻灯片读取正文/列表/表格、演讲者备注与批注）
-- **示例文件**：`examples/demo.pptx`
-- **不支持**：旧版 `.ppt`、`.odp`、宏、动画播放
+- **示例文件**：`examples/demo.pptx`、`examples/demo.ppsx`（同一内容，`slideshow.main+xml` 内容类型）
+- **不支持**：旧版 `.ppt`、`.odp`、宏、动画播放（`.ppsx` 仅按普通轮播页展示，不自动进入放映）
 
 ## 实现原理
 
@@ -39,7 +39,7 @@
 
 ## 已知限制
 
-- 仅 `.pptx`，不支持 `.ppt`、`.odp`、`.ppsx`
+- 仅 `.pptx` / `.ppsx`，不支持 `.ppt`、`.odp`
 - 128 MiB 文件大小硬上限
 - 不播放动画、过渡效果、音视频自动播放
 - 复杂 SmartArt、3D 模型、嵌入 Excel 图表等可能渲染不完整

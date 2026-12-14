@@ -54,7 +54,7 @@ afterEach(() => {
 describe("PowerPoint viewer protocol compliance", () => {
   it("publishes a valid PPTX manifest", () => {
     expect(() => validateManifest(powerpointManifest)).not.toThrow();
-    expect(powerpointManifest.formats.flatMap((format) => format.extensions)).toEqual([".pptx"]);
+    expect(powerpointManifest.formats.flatMap((format) => format.extensions)).toEqual([".pptx", ".ppsx"]);
   });
 
   it("renders locally with lazy, windowed options and disposes repeatedly", async () => {

@@ -49,6 +49,7 @@ export const PWA_FILE_HANDLER_GROUPS: readonly PwaFileHandlerGroup[] = [
       "application/rtf": [".rtf"],
       "application/vnd.oasis.opendocument.text": [".odt"],
       "application/vnd.openxmlformats-officedocument.presentationml.presentation": [".pptx"],
+      "application/vnd.openxmlformats-officedocument.presentationml.slideshow": [".ppsx"],
       "application/vnd.ms-powerpoint": [".ppt"],
       "application/vnd.oasis.opendocument.presentation": [".odp"],
       "application/vnd.ms-project": [".mpp"],

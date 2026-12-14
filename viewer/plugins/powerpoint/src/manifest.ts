@@ -10,6 +10,12 @@ export const powerpointManifest = {
     mimeTypes: [
       "application/vnd.openxmlformats-officedocument.presentationml.presentation",
     ],
+  }, {
+    name: { en: "PowerPoint Open XML show", "zh-CN": "PowerPoint Open XML 放映文稿" },
+    extensions: [".ppsx"],
+    mimeTypes: [
+      "application/vnd.openxmlformats-officedocument.presentationml.slideshow",
+    ],
   }],
   workspaceAccess: "none",
 } as const satisfies ViewerPluginManifest;

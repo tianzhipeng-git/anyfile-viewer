@@ -9,7 +9,7 @@ const EXTENSIONS: readonly (readonly [string, ArchiveFormatId])[] = [
   [".crate", "gzip"], [".jmod", "jmod"],
   [".tzst", "zstd"], [".tbz2", "bzip2"], [".tbz", "bzip2"],
   ...[".zip", ".jar", ".war", ".ear", ".apk", ".aab", ".ipa", ".epub", ".odt",
-    ".ods", ".odp", ".odg", ".odf", ".docx", ".xlsx", ".pptx", ".nupkg", ".snupkg",
+    ".ods", ".odp", ".odg", ".odf", ".docx", ".xlsx", ".pptx", ".ppsx", ".nupkg", ".snupkg",
     ".vsix", ".whl", ".xpi", ".cbz", ".kmz", ".usdz", ".egg", ".pyz", ".pyzw"].map((item) => [item, "zip"] as const),
   [".rar", "rar"], [".cbr", "rar"], [".cbt", "tar"],
   [".tar", "tar"], [".gz", "gzip"], [".xz", "xz"], [".zst", "zstd"],
