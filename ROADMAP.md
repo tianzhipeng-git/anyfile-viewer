@@ -13,8 +13,7 @@
 
 ## 需求
 - [ ] 中 | 修复 `dji-osmo`（`viewer/plugins/dji-osmo`）对有效 `.osv` 误触发 `probe-rejected:isobmff` 回退的问题 | GA4 近 7 天真实用户 6/6 次全部回退、0 次成功（2 名用户，集中在 `100mb_1gb` 与 `over_1gb`）
-- [ ] 中 | 修复 `mesh-3d`（`viewer/plugins/mesh-3d`）打开 `.skp` 的 100% 失败问题 | GA4 近 7 天 4 名用户 4/4 次全部失败（3 次 `100mb_1gb` 触发 `resource-limit`，1 次 `10_100mb` 耗时 24.4s 报 `invalid-file`）
-- [ ] 中 | 优化 `insta360`（`viewer/plugins/insta360`）大于 1GB `.insv` 探测与初始化耗时，并排查 `.insv`/`.insp` 探测拒收问题 | GA4 近 7 天 36 次成功打开 `viewer_initialized` 平均耗时 15.5s（对比 `gopro-max` `.360` 仅 132ms），另有 10 次未解析阶段取消平均等待 46.7s，以及 10 次 `.insv` `probe-rejected:isobmff` 与 1 次 `.insp` `probe-rejected:jpeg` 回退
+- [ ] 中 | 优化 `insta360`（`viewer/plugins/insta360`）大于 1GB `.insv` 探测与初始化耗时，并补齐剩余边界 `.insv` 探测拒收场景 | GA4 近 7 天 36 次成功打开 `viewer_initialized` 平均耗时 15.5s（对比 `gopro-max` `.360` 仅 132ms），另有 10 次未解析阶段取消平均等待 46.7s；`origin/dev` 仍未解决重复 `moov` 扫描 / FFmpeg WASM 回退耗时，以及多音轨（`audioTracks > 1`）、非 AAC/无音轨双轨、改名配对文件与 `moov > 16 MiB` 探测拒收
 - [ ] 中 | 排查并修复 `mesh-3d`（`viewer/plugins/mesh-3d`）真实 `.glb` / `.fbx` 文件的 `invalid-file` 失败问题 | GA4 近 7 天真实用户 `.glb` 失败 4 次、`.fbx` 失败 2 次（`1_10mb`，均报 `invalid-file`，与 glTF 压缩扩展支持互补）
 - [ ] 低 | 为 `excel-workbook`（`viewer/plugins/excel`）、`browser-audio`（`viewer/plugins/browser-audio`）与 `dev-array-viewer`（`viewer/plugins/dev-array`）补齐 `reportPreview` 预览上报 | GA4 近 7 天产生 13 次 `unmeasured`（`no-preview-signal`）与 9 次缺失 `open_result` 事件（覆盖 `.slk`/`.xlsx`/`.csv`/`.aac`/`.npz`）
 - [ ] 低 | 为 `gopro-max`（`viewer/plugins/gopro-max`）新增 `.36p`（GoPro MAX 360 照片）支持 | GA4 近 7 天出现 3 次 `unsupported-format` 回退（`1_10mb`），与现有 `gopro-max` `.360` 高频成功使用（22 次）高度契合
