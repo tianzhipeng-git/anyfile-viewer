@@ -20,7 +20,7 @@ export const mboxFormat = defineFormat(
     limitations: [
       "Attachments are listed but not downloaded or rendered",
       "Encrypted, DRM-protected or password-protected messages are not decrypted",
-      "Archives above 512 MiB, or very large mailboxes, index without archive-wide statistics",
+      "Archives of 512 MiB or larger are rejected; mailboxes with more than 2,000 messages cap the summary list at 2,000 entries and skip archive-wide statistics",
       "Malformed messages that do not follow RFC 5322 may show garbled subjects or bodies",
     ],
     faq: [
@@ -57,7 +57,7 @@ export const mboxFormat = defineFormat(
     limitations: [
       "附件只会列出，不会下载或渲染",
       "加密、DRM 保护或受密码保护的邮件不会被解密",
-      "超过 512 MiB 或超大的邮箱只做索引，不统计整档信息",
+      "达到或超过 512 MiB 的归档会被拒绝；邮件数超过 2,000 封时摘要列表仅展示前 2,000 封且不统计整档信息",
       "不符合 RFC 5322 的异常邮件可能显示乱码主题或正文",
     ],
     faq: [

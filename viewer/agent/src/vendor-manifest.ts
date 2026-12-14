@@ -57,8 +57,8 @@ function readDefaultVendorManifestRaw(): unknown {
   const candidates = [
     join(here, "vendor-manifest.json"),
     resolve(here, "../vendor-manifest.json"),
-    resolve(here, "../dist/vendor-manifest.json"),
     resolve(here, "../../../public/vendor/manifest.json"),
+    resolve(here, "../dist/vendor-manifest.json"),
   ];
   for (const candidate of candidates) {
     if (!existsSync(candidate)) continue;

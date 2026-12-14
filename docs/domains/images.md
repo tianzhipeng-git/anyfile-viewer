@@ -4,7 +4,7 @@
 
 ## 1. 架构与渲染约定
 
-- **插件分族**：`browser-image`（原生栅格与可控动画）、`safe-svg`（安全清理 SVG/SVGZ）、`general-raster`（TGA/Netpbm/TIFF/BigTIFF/OME-TIFF）、`hdr-image`（OpenEXR/Radiance HDR 高动态范围与 360° HDRI）、`gpu-texture`（DDS/KTX/KTX2 GPU 纹理）、`modern-raster`（JPEG XL/HEIC）、`camera-raw`（LibRaw RAW）、`photoshop`（PSD/PSB 合成图）、`pixelmator-pxd`、`design-source`（Figma `.fig` 与 Sketch `.sketch` 设计源文件）、`ora-krita`（OpenRaster `.ora` 与 Krita `.kra` 分层图像）、`dicom`（医学影像）、`medical-volume`（NIfTI/NRRD 三维/四维体数据）、全景照片（`dji-osmo`、`gopro-max`、`insta360`）。
+- **插件分族**：`browser-image`（原生栅格与可控动画）、`safe-svg`（安全清理 SVG/SVGZ）、`coreldraw`（CorelDRAW `.cdr`/`.cdt`/`.cmx` 矢量图）、`general-raster`（TGA/Netpbm/TIFF/BigTIFF/OME-TIFF）、`hdr-image`（OpenEXR/Radiance HDR 高动态范围与 360° HDRI）、`gpu-texture`（DDS/KTX/KTX2 GPU 纹理）、`modern-raster`（JPEG XL/HEIC）、`camera-raw`（LibRaw RAW）、`photoshop`（PSD/PSB 合成图）、`pixelmator-pxd`、`design-source`（Figma `.fig` 与 Sketch `.sketch` 设计源文件）、`ora-krita`（OpenRaster `.ora` 与 Krita `.kra` 分层图像）、`dicom`（医学影像）、`medical-volume`（NIfTI/NRRD 三维/四维体数据）、全景照片（`dji-osmo`、`gopro-max`、`insta360`）。
 - **像素契约**：不建设统一 `ImageDocument`；所有自解码路径必须明确位深、通道排列、alpha 预乘状态、方向与色彩空间，严禁重复应用 EXIF orientation、ICC 转换、alpha 预乘或 tone mapping。
 - **渲染器选型**：原生格式直接用 `<img>` + Object URL（避免 JS 复制整文件与额外 RGBA 缓冲，支持 ImageDecoder 的动画按需启用帧控制）；自解码栅格用 Worker 解码 + `Transferable` RGBA8 交给 `@anyfile/viewer-rendering`（`InteractiveViewport` / `CanvasSurface`）；全景与科学影像使用专用 WebGL/Canvas 渲染。
 - **安全与隐私**：`safe-svg` 拒绝 DOCTYPE 并移除脚本、`foreignObject`、SMIL 动画、事件属性、`<style>` 与非本地 URL 后以新 `image/svg+xml` Blob 交给 `<img>`；所有图片插件不请求文件内远程 URL。
@@ -17,6 +17,7 @@
 | JPEG / PNG / APNG / GIF / WebP / AVIF | `.jpg` `.png` `.apng` `.gif` `.webp` `.avif` 等 | `browser-image` | 3–4 | verified | 原生 `<img>`（probe ≤1 MiB）；GIF/APNG/动画 WebP/AVIF 按需启用 ImageDecoder 帧控制（128 MiB / 8192 边 / 16 Mi 单帧 / 64 Mi 总像素 / 1 万帧）；`.heif`/`.heifs`/`.hif` 仅接受 `avif`/`avis` brand |
 | BMP / ICO / CUR | `.bmp` `.dib` `.ico` `.cur` | `browser-image` | 3 | verified | 原生 `<img>` 解码，不提供 ICO 多尺寸导航 |
 | SVG / SVGZ | `.svg` `.svgz` | `safe-svg` | 3 | implemented | 安全清理后 `<img>` 预览；输入与解压上限 128 MiB、10 万元素；代码查看器保留源码检查 |
+| CorelDRAW / CMX | `.cdr` `.cdt` `.cmx` | `coreldraw` | 3–4 | implemented | 自建 `libcdr 0.1.11-anyfile.1` Worker WASM 解析并通过隔离 `<img>`→`<canvas>` 分页渲染，含 `./extract`；≤128 MiB / ≤512 页 / 单页 SVG ≤16 MiB / 总 SVG ≤64 MiB / 单页渲染 ≤400 万像素 |
 | TGA / Netpbm | `.tga` `.icb` `.vda` `.vst` `.pnm` `.pbm` `.pgm` `.ppm` `.pam` | `general-raster` | 4 | verified | Worker 解码；输入 ≤256 MiB、单页 ≤64 Mi 像素、Canvas 单边 ≤8192 px |
 | TIFF / BigTIFF / Pyramidal / OME-TIFF | `.tif` `.tiff` `.tf8` `.btf` `.btiff` `.ptif` `.ome.tif` 等 | `general-raster` | 3–4 | verified / implemented | `geotiff@3.0.5` 分片读取，≤1024 页 / 64 Mi 像素；带 ICC 标注未应用（等级 3）；BigTIFF 完整大文件回归与 OME Z/C/T 维度待补 |
 | GeoTIFF / COG | `.gtif` `.gtiff` `.geotif` `.geotiff` | `general-raster` | 3 | implemented | 按普通 TIFF 查看像素/页面，检测到空间标签时提示未解释 CRS/坐标/波段 |
