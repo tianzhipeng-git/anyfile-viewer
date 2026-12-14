@@ -6,11 +6,15 @@ const media = vi.hoisted(() => ({
   contextClose: vi.fn(),
   sourceStart: vi.fn(),
   getCanvas: vi.fn(),
+  getAudioBuffer: vi.fn(),
+  audioTracks: [] as Array<{ id: string; getCodec: () => Promise<string>; getFirstTimestamp: () => Promise<number>; canDecode: () => Promise<boolean> }>,
+  selectedAudioTrack: undefined as { id: string } | undefined,
   canDecode: vi.fn(async () => false),
 }));
 
 vi.mock("mediabunny", () => {
   const MP4 = {};
+  const QTFF = {};
   const videoTracks = [0, 1].map((index) => ({
     index,
     getCodec: async () => "hevc",
@@ -19,19 +23,15 @@ vi.mock("mediabunny", () => {
     getFirstTimestamp: async () => 0,
     canDecode: media.canDecode,
   }));
-  const audioTrack = {
-    getCodec: async () => "aac",
-    getFirstTimestamp: async () => 0,
-    canDecode: media.canDecode,
-  };
   return {
     MP4,
+    QTFF,
     BlobSource: class BlobSource {},
     Input: class Input {
       canRead = async () => true;
       getFormat = async () => MP4;
       getVideoTracks = async () => videoTracks;
-      getAudioTracks = async () => [audioTrack];
+      getAudioTracks = async () => media.audioTracks;
       getDurationFromMetadata = async () => 4;
       dispose = media.inputDispose;
     },
@@ -44,7 +44,8 @@ vi.mock("mediabunny", () => {
       }
     },
     AudioBufferSink: class AudioBufferSink {
-      getBuffer = async () => ({ buffer: {}, timestamp: 0, duration: 0.1 });
+      constructor(track: { id: string }) { media.selectedAudioTrack = track; }
+      getBuffer = () => media.getAudioBuffer();
       async *buffers(timestamp: number) { yield { buffer: {}, timestamp, duration: 0.1 }; }
     },
   };
@@ -78,6 +79,14 @@ const inspection = {
 } satisfies Insta360VideoInspection;
 
 beforeEach(() => {
+  media.selectedAudioTrack = undefined;
+  media.audioTracks = [{
+    id: "aac-0",
+    getCodec: async () => "aac",
+    getFirstTimestamp: async () => 0,
+    canDecode: media.canDecode,
+  }];
+  media.getAudioBuffer.mockResolvedValue({ buffer: {}, timestamp: 0, duration: 0.1 });
   media.getCanvas.mockImplementation(async (_index: number, timestamp: number) => ({
     canvas: document.createElement("canvas"), timestamp, duration: 1 / 25,
   }));
@@ -188,5 +197,66 @@ describe("single-file dual-track playback", () => {
     await vi.waitFor(() => expect(media.contextClose).toHaveBeenCalledOnce());
     expect(media.inputDispose).toHaveBeenCalledOnce();
     elements.root.remove();
+  });
+
+  it("prefers the AAC track when multiple audio tracks exist", async () => {
+    media.audioTracks = [
+      { id: "pcm-0", getCodec: async () => "pcm-s16", getFirstTimestamp: async () => 0, canDecode: media.canDecode },
+      { id: "aac-1", getCodec: async () => "aac", getFirstTimestamp: async () => 0, canDecode: media.canDecode },
+    ];
+    const elements = createInsta360ViewerElements("multi.insv", inspection, "en");
+    document.body.append(elements.root);
+    const playback = await DualTrackPlayback.open(
+      new File(["video"], "multi.insv"),
+      inspection,
+      X5_VIDEO_PROJECTION,
+      { setDualFrames: vi.fn() } as never,
+      elements,
+      insta360UiCopy("en"),
+      new AbortController().signal,
+    );
+    expect(media.selectedAudioTrack?.id).toBe("aac-1");
+    expect(elements.volume?.disabled).toBe(false);
+    await playback.dispose();
+    elements.root.remove();
+  });
+
+  it("plays silent and undecodable-audio dual-track files without failing", async () => {
+    media.audioTracks = [];
+    const silentElements = createInsta360ViewerElements("silent.insv", inspection, "en");
+    document.body.append(silentElements.root);
+    const silentPlayback = await DualTrackPlayback.open(
+      new File(["video"], "silent.insv"),
+      inspection,
+      X5_VIDEO_PROJECTION,
+      { setDualFrames: vi.fn() } as never,
+      silentElements,
+      insta360UiCopy("en"),
+      new AbortController().signal,
+    );
+    expect(silentElements.volume?.disabled).toBe(true);
+    silentElements.play!.click();
+    await vi.waitFor(() => expect(silentElements.play?.textContent).toBe("Pause"));
+    await silentPlayback.dispose();
+    silentElements.root.remove();
+
+    media.audioTracks = [
+      { id: "pcm-0", getCodec: async () => "pcm-s16", getFirstTimestamp: async () => 0, canDecode: media.canDecode },
+    ];
+    media.getAudioBuffer.mockRejectedValueOnce(new Error("Unsupported audio codec"));
+    const fallbackElements = createInsta360ViewerElements("pcm.insv", inspection, "en");
+    document.body.append(fallbackElements.root);
+    const fallbackPlayback = await DualTrackPlayback.open(
+      new File(["video"], "pcm.insv"),
+      inspection,
+      X5_VIDEO_PROJECTION,
+      { setDualFrames: vi.fn() } as never,
+      fallbackElements,
+      insta360UiCopy("en"),
+      new AbortController().signal,
+    );
+    expect(fallbackElements.volume?.disabled).toBe(true);
+    await fallbackPlayback.dispose();
+    fallbackElements.root.remove();
   });
 });

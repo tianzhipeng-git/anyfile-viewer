@@ -4,12 +4,15 @@ import { X4_INSV_PROJECTION } from "./projection";
 import type { PanoramaRenderer } from "./panorama-renderer";
 import type { Insta360ViewerElements } from "./ui";
 
-const mocks = vi.hoisted(() => ({ next: vi.fn(), dispose: vi.fn(), closeFrame: vi.fn(), audio: vi.fn(), seek: vi.fn() }));
+const mocks = vi.hoisted(() => ({ init: vi.fn(), next: vi.fn(), dispose: vi.fn(), closeFrame: vi.fn(), audio: vi.fn(), seek: vi.fn() }));
 vi.mock("@anyfile/ffmpeg-playback/client", () => ({
-  initializeFfmpeg: async () => ({
-    openPanorama: async () => ({ duration: 2, width: 1920, height: 1920, videoCodec: "hevc", audioCodec: "aac", audio: true, sampleRate: 48000, channels: 2 }),
-    next: mocks.next, seek: mocks.seek, dispose: mocks.dispose,
-  }),
+  initializeFfmpeg: async () => {
+    mocks.init();
+    return {
+      openPanorama: async () => ({ duration: 2, width: 1920, height: 1920, videoCodec: "hevc", audioCodec: "aac", audio: true, sampleRate: 48000, channels: 2 }),
+      next: mocks.next, seek: mocks.seek, dispose: mocks.dispose,
+    };
+  },
 }));
 import { FfmpegPanoramaPlayback } from "./ffmpeg-playback";
 
@@ -83,7 +86,7 @@ it("waits for half a second on play and after starvation, with a short silent pr
   });
   const session = await FfmpegPanoramaPlayback.open(new File([], "clip.insv"), { setDualFrames() {} } as unknown as PanoramaRenderer,
     X4_INSV_PROJECTION, ui, "en", new AbortController().signal);
-  expect(index).toBeLessThan(15); expect(playback.started).not.toHaveBeenCalled();
+  expect(index).toBe(2); expect(playback.started).not.toHaveBeenCalled();
   gate = 30; ui.play!.click();
   await vi.waitFor(() => expect(index).toBe(30));
   expect(ui.status.textContent).toBe("Buffering panorama…"); expect(playback.started).not.toHaveBeenCalled();
@@ -112,4 +115,10 @@ it("plays the EOF tail even when it is shorter than the buffer target", async ()
   ui.play!.click(); await vi.waitFor(() => expect(playback.started).toHaveBeenCalled());
   playback.context.currentTime = 1; playback.tick();
   expect(ui.play!.textContent).toBe("Replay"); await session.dispose();
+});
+it("fails fast without initializing FFmpeg when cross-origin isolation is disabled", async () => {
+  vi.stubGlobal("crossOriginIsolated", false);
+  await expect(FfmpegPanoramaPlayback.open(new File([], "clip.insv"), { setDualFrames() {} } as unknown as PanoramaRenderer,
+    X4_INSV_PROJECTION, elements(), "en", new AbortController().signal)).rejects.toMatchObject({ code: "unsupported-environment" });
+  expect(mocks.init).not.toHaveBeenCalled();
 });

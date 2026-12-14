@@ -93,11 +93,11 @@ function fullBox(type: string, payload: Uint8Array) {
   return box(type, concatenate(new Uint8Array(4), payload));
 }
 
-function track(handlerType: "vide" | "soun", sampleEntry: Uint8Array) {
+function track(handlerType: "vide" | "soun", sampleEntry: Uint8Array, extraStblBoxes: readonly Uint8Array[] = []) {
   const handler = new Uint8Array(12);
   handler.set(encoder.encode(handlerType), 8);
   const stsd = fullBox("stsd", concatenate(new Uint8Array([0, 0, 0, 1]), sampleEntry));
-  return box("trak", box("mdia", concatenate(box("hdlr", handler), box("minf", box("stbl", stsd)))));
+  return box("trak", box("mdia", concatenate(box("hdlr", handler), box("minf", box("stbl", concatenate(stsd, ...extraStblBoxes))))));
 }
 
 function videoEntry(width = 1024, height = 512, codec: "avc1" | "hvc1" = "avc1") {
@@ -109,11 +109,12 @@ function videoEntry(width = 1024, height = 512, codec: "avc1" | "hvc1" = "avc1")
   return box(codec, concatenate(prefix, config));
 }
 
-function audioEntry(channels = 2) {
+function audioEntry(channels = 2, codec: "mp4a" | "sowt" = "mp4a") {
   const prefix = new Uint8Array(28);
   const view = new DataView(prefix.buffer);
   view.setUint16(16, channels);
   view.setUint16(24, 48000);
+  if (codec === "sowt") return box("sowt", prefix);
   return box("mp4a", concatenate(prefix, fullBox("esds", new Uint8Array([0x05, 0x01, 0x10]))));
 }
 
@@ -198,11 +199,34 @@ function insta360Trailer(model: string) {
   return concatenate(preview, previewMarker, metadata, metadataMarker, offsets, offsetsMarker, header);
 }
 
-export function modernInsvBytes(options: { padding?: number; width?: number; videoTracks?: number; model?: string; codec?: "avc1" | "hvc1" } = {}) {
-  const ftyp = box("ftyp", concatenate(encoder.encode("avc1"), new Uint8Array(4), encoder.encode("avc1isom")));
+export function modernInsvBytes(options: {
+  padding?: number;
+  width?: number;
+  videoTracks?: number;
+  model?: string;
+  codec?: "avc1" | "hvc1";
+  audioCodecs?: readonly ("mp4a" | "sowt")[];
+  stszPaddingBytes?: number;
+  betweenMdatAndMoov?: boolean;
+  brand?: "avc1" | "qt  ";
+} = {}) {
+  const brand = options.brand ?? "avc1";
+  const ftyp = box("ftyp", concatenate(encoder.encode(brand), new Uint8Array(4), encoder.encode(`${brand}isom`)));
   const mdat = extendedMdat(options.padding ?? 96 * 1024);
-  const videoTracks = Array.from({ length: options.videoTracks ?? 2 }, () => track("vide", videoEntry(options.width ?? 3840, options.width ?? 3840, options.codec ?? "hvc1")));
-  const moov = box("moov", concatenate(...videoTracks, track("soun", audioEntry())));
+  const spacer = options.betweenMdatAndMoov ? box("free", new Uint8Array(32)) : new Uint8Array();
+  const stsz = options.stszPaddingBytes ? box("stsz", new Uint8Array(options.stszPaddingBytes)) : undefined;
+  const extraStbl = stsz ? [stsz] : [];
+  const videoTracks = Array.from(
+    { length: options.videoTracks ?? 2 },
+    () => track("vide", videoEntry(options.width ?? 3840, options.width ?? 3840, options.codec ?? "hvc1"), extraStbl),
+  );
+  const audioCodecs = options.audioCodecs ?? ["mp4a"];
+  const audioTracks = audioCodecs.map((audioCodec) => track("soun", audioEntry(2, audioCodec)));
+  const moov = box("moov", concatenate(...videoTracks, ...audioTracks));
   const metadata = insta360Trailer(options.model ?? "X5");
-  return { bytes: concatenate(ftyp, mdat, moov, metadata), moovOffset: ftyp.length + mdat.length, moovBytes: moov.length };
+  return {
+    bytes: concatenate(ftyp, mdat, spacer, moov, metadata),
+    moovOffset: ftyp.length + mdat.length + spacer.length,
+    moovBytes: moov.length,
+  };
 }

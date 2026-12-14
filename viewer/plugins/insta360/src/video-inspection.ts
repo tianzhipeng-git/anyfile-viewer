@@ -1,5 +1,10 @@
 import {
   inspectIsoBmff,
+  locateIsoBmffMoov,
+  readSparseIsoBmffMoov,
+  SPARSE_MOOV_BOX_HEADER_BYTES,
+  SPARSE_MOOV_MAX_BYTES,
+  SPARSE_MOOV_MAX_TOP_LEVEL_BOXES,
   type VideoFileInspection,
 } from "@anyfile/browser-video-viewer/container-inspection";
 
@@ -9,8 +14,7 @@ import { projectionFromInsvCalibration, type PanoramaProjectionProfile } from ".
 import { readBlob } from "@anyfile/viewer-protocol";
 
 const HEADER_BYTES = 64 * 1024;
-const BOX_HEADER_BYTES = 16;
-const MAX_MOOV_BYTES = 16 * 1024 * 1024;
+const MAX_FULL_MOOV_BYTES = 256 * 1024;
 const DEVICE_TAIL_BYTES = 64 * 1024;
 const MIN_LENS_PIXELS = 256;
 const MAX_LENS_PIXELS = 4096;
@@ -37,49 +41,20 @@ function ascii(bytes: Uint8Array, offset: number) {
   return String.fromCharCode(...bytes.subarray(offset, offset + 4));
 }
 
-function u32(bytes: Uint8Array, offset: number) {
-  return new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint32(offset);
-}
-
-function boxSize(bytes: Uint8Array, offset: number) {
-  if (offset + 8 > bytes.length) return undefined;
-  const size32 = u32(bytes, offset);
-  if (size32 === 0) return undefined;
-  if (size32 !== 1) return size32 >= 8 ? size32 : undefined;
-  if (offset + 16 > bytes.length) return undefined;
-  const size = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getBigUint64(offset + 8);
-  return size >= BigInt(16) && size <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(size) : undefined;
-}
-
-function locateMoovAfterMdat(head: Uint8Array, fileSize: number) {
-  let offset = 0;
-  while (offset + 8 <= head.length) {
-    const type = ascii(head, offset + 4);
-    const size = boxSize(head, offset);
-    if (!size || offset + size > fileSize) return undefined;
-    if (type === "moov") return offset;
-    if (type === "mdat") return offset + size;
-    if (offset + size > head.length) return undefined;
-    offset += size;
-  }
-  return undefined;
-}
-
 type VideoLayout = Insta360VideoInspection["layout"];
 
 /** Classifies the dual-fisheye layout from track geometry; codec, audio and container variants are left to playback. */
 function classifyLayout(media: VideoFileInspection, extension: string, paired: boolean) {
-  if (media.container !== "MP4") return undefined;
+  if (media.container !== "MP4" && media.container !== "QuickTime") return undefined;
   const [first] = media.videoTracks;
-  if (!first?.width || !first.height || media.audioTracks.length > 1) return undefined;
+  if (!first?.width || !first.height) return undefined;
   const { codec, width, height } = first;
   if (codec !== "AVC/H.264" && codec !== "HEVC/H.265") return undefined;
   if (media.videoTracks.some((video) => video.codec !== codec || video.width !== width || video.height !== height)) return undefined;
   let layout: VideoLayout | undefined;
   if (media.videoTracks.length === 1 && width === height * 2) layout = "sbs";
   else if (extension === ".insv" && width === height && media.videoTracks.length === 1 && paired) layout = "paired-files";
-  else if (extension === ".insv" && width === height && media.videoTracks.length === 2
-    && media.audioTracks[0]?.codec.startsWith("AAC")) layout = "dual-track";
+  else if (extension === ".insv" && width === height && media.videoTracks.length === 2) layout = "dual-track";
   return layout && height >= MIN_LENS_PIXELS && height <= MAX_LENS_PIXELS ? { layout, width, height } : undefined;
 }
 
@@ -94,15 +69,20 @@ export async function inspectInsta360Video(file: File, signal: AbortSignal): Pro
   if (file.size < 24) return undefined;
   const head = await readBlob(file.slice(0, Math.min(file.size, HEADER_BYTES)), signal);
   if (ascii(head, 4) !== "ftyp") return undefined;
-  const moovOffset = locateMoovAfterMdat(head, file.size);
-  if (moovOffset === undefined || moovOffset + 8 > file.size) return undefined;
+  const moovBox = await locateIsoBmffMoov(file, head, signal);
+  if (!moovBox) return undefined;
 
-  const moovHeader = await readBlob(file.slice(moovOffset, Math.min(file.size, moovOffset + BOX_HEADER_BYTES)), signal);
-  if (moovHeader.length < 8 || ascii(moovHeader, 4) !== "moov") return undefined;
-  const moovSize = boxSize(moovHeader, 0);
-  if (!moovSize || moovSize > MAX_MOOV_BYTES || moovOffset + moovSize > file.size) return undefined;
-  const moov = await readBlob(file.slice(moovOffset, moovOffset + moovSize), signal);
-  const media = inspectIsoBmff({ head, tail: moov, tailOffset: moovOffset });
+  let moovBytes: Uint8Array | undefined;
+  if (moovBox.end <= head.length) {
+    moovBytes = head.subarray(moovBox.start, moovBox.end);
+  } else if (moovBox.size <= MAX_FULL_MOOV_BYTES) {
+    moovBytes = await readBlob(file.slice(moovBox.start, moovBox.end), signal);
+  } else {
+    moovBytes = await readSparseIsoBmffMoov(file, moovBox, signal);
+  }
+  if (!moovBytes) return undefined;
+
+  const media = inspectIsoBmff({ head, tail: moovBytes, tailOffset: moovBox.start });
   if (!media) return undefined;
   const extension = file.name.slice(file.name.lastIndexOf(".")).toLowerCase();
   const name = parseInsvName(file.name);
@@ -115,11 +95,14 @@ export async function inspectInsta360Video(file: File, signal: AbortSignal): Pro
   const device = knownDevice ?? metadata?.device ?? await inspectTailDevice(file, signal) ?? GENERIC_DEVICE;
   const projection = projectionFromInsvCalibration(metadata?.offsetV3, metadata?.cropWidth, metadata?.cropHeight);
   return {
-    kind: "video", device, width, height, layout, media, moovOffset,
+    kind: "video", device, width, height, layout, media, moovOffset: moovBox.start,
     ...(layout === "paired-files" ? { role: name?.role } : {}),
     ...(layout === "dual-track" ? { projection, preview: metadata?.preview } : {}),
   };
 }
 
-export const INSTA360_VIDEO_PROBE_BUDGET = HEADER_BYTES + BOX_HEADER_BYTES + MAX_MOOV_BYTES
-  + INSV_METADATA_PROBE_BUDGET + DEVICE_TAIL_BYTES;
+export const INSTA360_VIDEO_PROBE_BUDGET = HEADER_BYTES
+  + SPARSE_MOOV_MAX_TOP_LEVEL_BOXES * SPARSE_MOOV_BOX_HEADER_BYTES
+  + SPARSE_MOOV_MAX_BYTES
+  + INSV_METADATA_PROBE_BUDGET
+  + DEVICE_TAIL_BYTES;
