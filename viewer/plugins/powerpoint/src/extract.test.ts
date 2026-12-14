@@ -81,6 +81,15 @@ describe("powerpoint ./extract", () => {
     expect(full.content.indexOf("## Slide 2:")).toBeLessThan(full.content.indexOf("## Slide 3:"));
   });
 
+  it("inspects the .ppsx slideshow sample the same way as .pptx", async () => {
+    const inspected = await extractor.inspect(exampleContext("demo.ppsx"));
+    expect(inspected.metadata).toMatchObject({
+      title: "Quarterly Product Review",
+      slideCount: 3,
+    });
+    expect(inspected.targets.map(({ id }) => id)).toEqual(["slide:1", "slide:2", "slide:3"]);
+  });
+
   it("maps OLE2 encrypted PPTX packages to encrypted-file", async () => {
     const marker = "EncryptedPackage";
     const payload = new Uint8Array(64);

@@ -8,7 +8,7 @@ Browse the searchable online directory at [`/en/formats`](https://www.anyfile.to
 | Metric | Count |
 | --- | ---: |
 | Registered viewer plugins | 73 |
-| Unique declared extensions | 467 |
+| Unique declared extensions | 468 |
 | Agent structured extraction (`inspect` / `read`) | 53 |
 | Agent read-only SQL (`query`) | 2 |
 | Agent fast Node PNG render (`renderImage`) | 8 |
@@ -20,7 +20,7 @@ Browse the searchable online directory at [`/en/formats`](https://www.anyfile.to
 | --- | --- | --- | :---: | :---: | :---: | --- | :---: | --- |
 | `ace-code-text` | [`code`](../viewer/plugins/code/README.md) | `.abap`, `.abc`, `.as`, `.asm`, `.astro`, `.au3`, `.awk`, `.bas`, `.bat`, `.c`, `.cc`, `.clj`, `.coffee`, `.cpp`, `.cs`, `.css`, `.csv`, `.dart`, `.diff`, `.dockerfile`, `.dtd`, `.ejs`, `.elm`, `.erb`, `.erl`, `.ex`, `.exs`, `.fs`, `.fsx`, `.gcode`, `.gherkin`, `.gitignore`, `.glsl`, `.go`, `.graphql`, `.groovy`, `.h`, `.handlebars`, `.hbs`, `.hcl`, `.hh`, `.hpp`, `.hs`, `.htm`, `.html`, `.hxml`, `.ini`, `.ino`, `.ion`, `.jade`, `.java`, `.jl`, `.js`, `.json`, `.json5`, `.jsx`, `.kt`, `.kts`, `.less`, `.liquid`, `.lisp`, `.log`, `.lua`, `.m`, `.mak`, `.make`, `.markdown`, `.matlab`, `.md`, `.mk`, `.mm`, `.nim`, `.nix`, `.njk`, `.opf`, `.php`, `.pl`, `.pm`, `.prisma`, `.proto`, `.ps1`, `.py`, `.r`, `.raku`, `.rb`, `.rhtml`, `.rs`, `.sass`, `.scala`, `.scss`, `.sh`, `.sql`, `.styl`, `.svg`, `.swift`, `.tcl`, `.tex`, `.textile`, `.toml`, `.ts`, `.tsx`, `.twig`, `.txt`, `.v`, `.vbs`, `.vhd`, `.vhdl`, `.vue`, `.xml`, `.xq`, `.xquery`, `.yaml`, `.yml`, `.zig` | Yes | — | — | Chromium PNG | — | none |
 | `apple-plist` | [`plist`](../viewer/plugins/plist/README.md) | `.plist` | Yes | Yes | — | Chromium PNG | — | none |
-| `archive-metadata-viewer` | [`archive`](../viewer/plugins/archive/README.md) | `.aab`, `.apk`, `.br`, `.bz2`, `.bzip2`, `.cbr`, `.cbt`, `.cbz`, `.crate`, `.deflate`, `.dfl`, `.docx`, `.ear`, `.egg`, `.epub`, `.gz`, `.gzip`, `.ipa`, `.jar`, `.jmod`, `.kmz`, `.lz4`, `.nupkg`, `.odf`, `.odg`, `.odp`, `.ods`, `.odt`, `.pptx`, `.pyz`, `.pyzw`, `.rar`, `.snupkg`, `.tar`, `.tar.bz2`, `.tar.gz`, `.tar.lz4`, `.tar.xz`, `.tar.zst`, `.tar.zstd`, `.tbz`, `.tbz2`, `.tgz`, `.txz`, `.tzst`, `.usdz`, `.vsix`, `.war`, `.whl`, `.xlsx`, `.xpi`, `.xz`, `.zip`, `.zip64`, `.zlib`, `.zst`, `.zstd`, `.zz` | Yes | Yes | — | Chromium PNG | Yes | none |
+| `archive-metadata-viewer` | [`archive`](../viewer/plugins/archive/README.md) | `.aab`, `.apk`, `.br`, `.bz2`, `.bzip2`, `.cbr`, `.cbt`, `.cbz`, `.crate`, `.deflate`, `.dfl`, `.docx`, `.ear`, `.egg`, `.epub`, `.gz`, `.gzip`, `.ipa`, `.jar`, `.jmod`, `.kmz`, `.lz4`, `.nupkg`, `.odf`, `.odg`, `.odp`, `.ods`, `.odt`, `.ppsx`, `.pptx`, `.pyz`, `.pyzw`, `.rar`, `.snupkg`, `.tar`, `.tar.bz2`, `.tar.gz`, `.tar.lz4`, `.tar.xz`, `.tar.zst`, `.tar.zstd`, `.tbz`, `.tbz2`, `.tgz`, `.txz`, `.tzst`, `.usdz`, `.vsix`, `.war`, `.whl`, `.xlsx`, `.xpi`, `.xz`, `.zip`, `.zip64`, `.zlib`, `.zst`, `.zstd`, `.zz` | Yes | Yes | — | Chromium PNG | Yes | none |
 | `bittorrent-metadata` | [`torrent`](../viewer/plugins/torrent/README.md) | `.torrent` | Yes | Yes | — | Chromium PNG | — | none |
 | `browser-audio` | [`browser-audio`](../viewer/plugins/browser-audio/README.md) | `.aac`, `.adts`, `.fla`, `.flac`, `.m4a`, `.mp3`, `.mp4`, `.oga`, `.ogg`, `.opus`, `.wav`, `.wave`, `.webm` | Yes | — | — | Chromium PNG | — | none |
 | `browser-image` | [`browser-image`](../viewer/plugins/browser-image/README.md) | `.apng`, `.avif`, `.bmp`, `.cur`, `.dib`, `.gif`, `.heif`, `.heifs`, `.hif`, `.ico`, `.jfi`, `.jfif`, `.jif`, `.jpe`, `.jpeg`, `.jpg`, `.pjp`, `.pjpeg`, `.png`, `.webp` | Yes | — | — | Chromium PNG | — | none |
@@ -79,7 +79,7 @@ Browse the searchable online directory at [`/en/formats`](https://www.anyfile.to
 | `pixelmator-pxd` | [`pixelmator-pxd`](../viewer/plugins/pixelmator-pxd/README.md) | `.pxd` | Yes | — | — | Chromium PNG | — | none |
 | `point-cloud` | [`point-cloud`](../viewer/plugins/point-cloud/README.md) | `.las`, `.laz`, `.pcd`, `.xyz` | Yes | — | — | Chromium PNG | — | none |
 | `postscript-document` | [`postscript`](../viewer/plugins/postscript/README.md) | `.ai`, `.eps`, `.epsf`, `.epsi`, `.ps` | Yes | Yes | — | Chromium PNG | — | none |
-| `powerpoint-presentation` | [`powerpoint`](../viewer/plugins/powerpoint/README.md) | `.pptx` | Yes | Yes | — | Chromium PNG | — | none |
+| `powerpoint-presentation` | [`powerpoint`](../viewer/plugins/powerpoint/README.md) | `.ppsx`, `.pptx` | Yes | Yes | — | Chromium PNG | — | none |
 | `print-3d` | [`print-3d`](../viewer/plugins/print-3d/README.md) | `.3mf`, `.amf` | Yes | — | — | Chromium PNG | — | none |
 | `safe-svg` | [`svg`](../viewer/plugins/svg/README.md) | `.svg`, `.svgz` | Yes | Yes | — | Chromium PNG | — | none |
 | `scene-3d` | [`scene-3d`](../viewer/plugins/scene-3d/README.md) | `.splat`, `.spz`, `.usd`, `.usda`, `.usdc`, `.usdz` | Yes | Yes | — | Chromium PNG | — | none |

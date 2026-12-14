@@ -54,6 +54,7 @@ describe("document and office routing", () => {
       ["workbook.xlsx", "excel-workbook", 3],
       ["workbook.ods", "excel-workbook", 3],
       ["slides.pptx", "powerpoint-presentation", 4],
+      ["show.ppsx", "powerpoint-presentation", 4],
     ] as const) {
       const resolved = await resolveViewerRegistrations(
         new File([officeBytes], name), viewerRegistrations,
@@ -117,6 +118,8 @@ describe("document and office routing", () => {
     expect(findViewerRegistrations("notes.rtf", viewerRegistrations).map(({ manifest }) => manifest.id))
       .toEqual(["legacy-office", "hex-viewer"]);
     expect(findViewerRegistrations("slides.pptx", viewerRegistrations).map(({ manifest }) => manifest.id))
+      .toEqual(["powerpoint-presentation", "archive-metadata-viewer", "hex-viewer"]);
+    expect(findViewerRegistrations("slides.ppsx", viewerRegistrations).map(({ manifest }) => manifest.id))
       .toEqual(["powerpoint-presentation", "archive-metadata-viewer", "hex-viewer"]);
     expect(findViewerRegistrations("deck.ppt", viewerRegistrations).map(({ manifest }) => manifest.id))
       .toEqual(["legacy-office", "hex-viewer"]);
