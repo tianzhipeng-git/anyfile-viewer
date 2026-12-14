@@ -6,12 +6,12 @@
 
 - **插件 ID**：`dji-osmo`
 - **格式入口**：`.jpg`、`.jpeg`、`.osv`
-- **能力**：Osmo / OQ001 的 15520×7760 GPano 等距柱状 JPEG（等级 5）；OSV 双 3840×3840 HEVC Main 10 鱼眼轨道及 AAC 48 kHz 双声道音频（等级 3）。
+- **能力**：Osmo / OQ001 的 15520×7760 GPano 等距柱状 JPEG（等级 5）；OSV 双正方形鱼眼 HEVC/AVC 轨道（支持 8K/6K/4K 及可选音轨，等级 3）。
 - **数据处理**：文件在浏览器本地只读处理，不上传。
 
 ## 实现原理
 
-1. [src/probe.ts](src/probe.ts) 按内容有界探测：JPEG 严格校验 15520×7760、EXIF `Osmo`/`OQ001` 与 GPano 等距柱状元数据；OSV（`ftyp→free→free→mdat(64-bit)→moov→camd`）读 64 KiB 头部并用顶层 box 长度定点跳转读取 ≤2 MiB `moov`，校验 `OQ001`/`Osmo 360`/`djmd`/`dbgi` 及双 3840² HEVC + AAC 轨道，忽略私有数据轨与 MJPEG 缩略轨。
+1. [src/probe.ts](src/probe.ts) 按内容有界探测：JPEG 严格校验 15520×7760、EXIF `Osmo`/`OQ001` 与 GPano 等距柱状元数据；OSV 顺序扫描顶层 ISO BMFF box 定位 `moov`（兼容任意 `free`/`mdat`/`camd` 顺序与 MP4/QuickTime 品牌），`moov ≤ 2 MiB` 直接读取，`moov > 2 MiB` 仅按需读取各轨 `hdlr`/`stsd` 跳过大样本表，校验 DJI 标记（`dvtm_*.proto`/`Osmo 360`/`OQ001`/`djmd`/`dbgi`/`camd`）及双等尺寸正方形鱼眼轨道，忽略私有数据轨与 MJPEG 缩略轨。
 2. JPEG 按 `min(8192, WebGL MAX_TEXTURE_SIZE)` 保持 2:1 比例解码；OSV 使用 Mediabunny `BlobSource`（8 MiB 缓存）分段读取、WebCodecs 解码（每路 2 个 `CanvasSink` 槽）、Web Audio 主时钟（~1 s 预排）及 WebGL 片元着色器双鱼眼直接混合采样，不复制整文件或生成中间等距视频。
 3. 进度条拖动松手后才提交解码，seek 严格串行并丢弃过期请求；双镜头焦距、光心、旋转（`thetaMax=100°`、`blend=8°`）基于三份真实 OQ001 样例跨镜头重叠带拟合标定。
 

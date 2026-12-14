@@ -5,6 +5,7 @@ import {
   CanvasSink,
   Input,
   MP4,
+  QTFF,
   type InputAudioTrack,
   type InputVideoTrack,
   type WrappedAudioBuffer,
@@ -22,9 +23,9 @@ const AUDIO_LOOKAHEAD_SECONDS = 1;
 interface DjiOsmoMedia {
   readonly input: Input<BlobSource>;
   readonly videos: readonly [InputVideoTrack, InputVideoTrack];
-  readonly audio: InputAudioTrack;
+  readonly audio?: InputAudioTrack;
   readonly start: number;
-  readonly audioStart: number;
+  readonly audioStart?: number;
   readonly duration: number;
 }
 
@@ -32,34 +33,41 @@ type MediaIterator = AsyncGenerator<WrappedCanvas | WrappedAudioBuffer, void, un
 type UiCopy = ReturnType<typeof djiOsmoUiCopy>;
 
 async function inspectMedia(file: File, inspection: DjiOsmoVideoInspection, signal: AbortSignal): Promise<DjiOsmoMedia> {
-  const input = new Input({ source: new BlobSource(file, { maxCacheSize: BLOB_CACHE_BYTES }), formats: [MP4] });
+  const input = new Input({ source: new BlobSource(file, { maxCacheSize: BLOB_CACHE_BYTES }), formats: [MP4, QTFF] });
   const abort = () => input.dispose();
   signal.addEventListener("abort", abort, { once: true });
   try {
     if (signal.aborted) throw abortError();
-    if (!await input.canRead() || await input.getFormat() !== MP4) throw new ViewerError("invalid-file", "Invalid DJI Osmo MP4 container.");
+    const format = await input.canRead() ? await input.getFormat() : undefined;
+    if (format !== MP4 && format !== QTFF) throw new ViewerError("invalid-file", "Invalid DJI Osmo MP4 container.");
     const allVideos = await input.getVideoTracks();
     const audios = await input.getAudioTracks();
-    const allVideoCodecs = await Promise.all(allVideos.map((track) => track.getCodec()));
-    const videos = allVideos.filter((_track, index) => allVideoCodecs[index] === "hevc");
+    const videoInfo = await Promise.all(allVideos.map(async (track) => ({
+      track,
+      codec: await track.getCodec(),
+      width: await track.getCodedWidth(),
+      height: await track.getCodedHeight(),
+    })));
+    const videos = videoInfo
+      .filter((entry) => entry.codec === inspection.videoCodec
+        && entry.width === inspection.width
+        && entry.height === inspection.height)
+      .map((entry) => entry.track);
+    if (videos.length !== 2) throw new ViewerError("invalid-file", "Unexpected DJI Osmo media tracks.");
     const audioCodecs = await Promise.all(audios.map((track) => track.getCodec()));
-    const audio = audios[audioCodecs.indexOf("aac")];
-    if (videos.length !== 2 || !audio) throw new ViewerError("invalid-file", "Expected two HEVC tracks and AAC audio.");
-    const dimensions = await Promise.all(videos.flatMap((track) => [track.getCodedWidth(), track.getCodedHeight()]));
-    if (dimensions[0] !== inspection.width || dimensions[1] !== inspection.height
-      || dimensions[2] !== inspection.width || dimensions[3] !== inspection.height
-      || videos.length !== 2) {
-      throw new ViewerError("invalid-file", "Unexpected DJI Osmo media tracks.");
-    }
-    if (typeof VideoDecoder === "undefined" || typeof AudioDecoder === "undefined") {
+    const aacIndex = audioCodecs.indexOf("aac");
+    const audio = aacIndex >= 0 ? audios[aacIndex] : audios[0];
+    if (typeof VideoDecoder === "undefined" || (audio && typeof AudioDecoder === "undefined")) {
       throw new ViewerError("unsupported-environment", "WebCodecs is unavailable.");
     }
     const starts = await Promise.all(videos.map((track) => track.getFirstTimestamp()));
-    const audioStart = await audio.getFirstTimestamp();
+    const audioStart = audio ? await audio.getFirstTimestamp() : undefined;
     const start = Math.max(0, ...starts);
-    const durations = await Promise.all([...videos, audio].map((track) => input.getDurationFromMetadata([track], { skipLiveWait: true })));
+    const tracksForDuration = audio ? [...videos, audio] : [...videos];
+    const durations = await Promise.all(tracksForDuration.map((track) => input.getDurationFromMetadata([track], { skipLiveWait: true })));
     const duration = durations.every((value): value is number => value !== null && Number.isFinite(value)) ? Math.min(...durations) : Number.NaN;
-    if (!Number.isFinite(start) || !Number.isFinite(audioStart) || !Number.isFinite(duration) || duration <= start || audioStart >= duration) {
+    if (!Number.isFinite(start) || !Number.isFinite(duration) || duration <= start
+      || (audioStart !== undefined && (!Number.isFinite(audioStart) || audioStart >= duration))) {
       throw new ViewerError("invalid-file", "Invalid DJI Osmo track timeline.");
     }
     signal.removeEventListener("abort", abort);
@@ -82,7 +90,7 @@ export class DjiOsmoPlayback {
   readonly #width: number;
   readonly #height: number;
   readonly #videoSinks: readonly [CanvasSink, CanvasSink];
-  readonly #audioSink: AudioBufferSink;
+  readonly #audioSink?: AudioBufferSink;
   readonly #audioContext: AudioContext;
   readonly #gain: GainNode;
   readonly #iterators = new Set<MediaIterator>();
@@ -116,7 +124,7 @@ export class DjiOsmoPlayback {
     this.#height = inspection.height;
     this.#position = media.start;
     this.#videoSinks = [new CanvasSink(media.videos[0], { poolSize: 2 }), new CanvasSink(media.videos[1], { poolSize: 2 })];
-    this.#audioSink = new AudioBufferSink(media.audio);
+    this.#audioSink = media.audio ? new AudioBufferSink(media.audio) : undefined;
     this.#audioContext = new AudioContext({ latencyHint: "playback" });
     this.#gain = this.#audioContext.createGain();
     this.#gain.connect(this.#audioContext.destination);
@@ -147,11 +155,14 @@ export class DjiOsmoPlayback {
   private async initialize() {
     const frames = await Promise.all(this.#videoSinks.map((sink) => sink.getCanvas(this.#position)));
     if (!frames[0] || !frames[1]) throw new ViewerError("invalid-file", "The fisheye tracks have no first frame.");
-    const audio = await this.#audioSink.getBuffer(Math.max(this.#position, this.#media.audioStart));
-    if (!audio) throw new ViewerError("invalid-file", "The AAC track has no first buffer.");
+    if (this.#audioSink && this.#media.audioStart !== undefined) {
+      const audio = await this.#audioSink.getBuffer(Math.max(this.#position, this.#media.audioStart));
+      if (!audio) throw new ViewerError("invalid-file", "The audio track has no first buffer.");
+    }
     this.#renderer.setFisheyeFrames(frames[0].canvas, frames[1].canvas, this.#width, this.#height);
     const { play, seek, volume, viewport } = this.#elements;
     if (!play || !seek || !volume) throw new ViewerError("open-failed", "Missing playback controls.");
+    volume.disabled = !this.#audioSink;
     this.listen(play, "click", () => void this.toggle());
     this.listen(seek, "input", () => { this.previewSeek(Number(seek.value)); });
     this.listen(seek, "change", () => void this.seek(Number(seek.value)).catch(() => this.fail()));
@@ -191,7 +202,7 @@ export class DjiOsmoPlayback {
     this.#clockWall = this.#audioContext.currentTime;
     this.updateControls();
     void this.runVideo(generation).catch(() => this.fail());
-    void this.runAudio(generation).catch(() => this.fail());
+    if (this.#audioSink) void this.runAudio(generation).catch(() => this.fail());
     this.updateTimeline();
   }
 
@@ -261,6 +272,7 @@ export class DjiOsmoPlayback {
   }
 
   private async runAudio(generation: number) {
+    if (!this.#audioSink || this.#media.audioStart === undefined) return;
     const iterator = this.#audioSink.buffers(Math.max(this.#position, this.#media.audioStart)) as MediaIterator;
     this.#iterators.add(iterator);
     try {

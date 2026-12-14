@@ -51,27 +51,29 @@ function fullBox(type: string, payload: Uint8Array) {
   return box(type, concatenate(new Uint8Array(4), payload));
 }
 
-function track(handlerType: "vide" | "soun", sampleEntry: Uint8Array, name: string) {
+function track(handlerType: "vide" | "soun" | "meta", sampleEntry: Uint8Array, name: string, extraStblBoxes: readonly Uint8Array[] = []) {
   const handler = new Uint8Array(12 + name.length);
   handler.set(encoder.encode(handlerType), 8);
   handler.set(encoder.encode(name), 12);
   const stsd = fullBox("stsd", concatenate(new Uint8Array([0, 0, 0, 1]), sampleEntry));
-  return box("trak", box("mdia", concatenate(box("hdlr", handler), box("minf", box("stbl", stsd)))));
+  return box("trak", box("mdia", concatenate(box("hdlr", handler), box("minf", box("stbl", concatenate(stsd, ...extraStblBoxes))))));
 }
 
-function videoEntry(format: "hvc1" | "jpeg", width: number, height: number) {
+function videoEntry(format: "hvc1" | "avc1" | "jpeg", width: number, height: number) {
   const prefix = new Uint8Array(78);
   const view = new DataView(prefix.buffer);
   view.setUint16(24, width);
   view.setUint16(26, height);
-  return box(format, format === "hvc1" ? concatenate(prefix, box("hvcC")) : prefix);
+  if (format === "hvc1") return box(format, concatenate(prefix, box("hvcC")));
+  if (format === "avc1") return box(format, concatenate(prefix, box("avcC", new Uint8Array([1, 0x64, 0x00, 0x33]))));
+  return box(format, prefix);
 }
 
-function audioEntry() {
+function audioEntry(channels = 2, sampleRate = 48000) {
   const prefix = new Uint8Array(28);
   const view = new DataView(prefix.buffer);
-  view.setUint16(16, 2);
-  view.setUint16(24, 48000);
+  view.setUint16(16, channels);
+  view.setUint16(24, sampleRate);
   return box("mp4a", concatenate(prefix, fullBox("esds", new Uint8Array([0x05, 0x01, 0x10]))));
 }
 
@@ -84,10 +86,60 @@ function extendedMdat(payloadBytes: number) {
   return result;
 }
 
-export function djiOsmoVideoBytes(options: { signature?: boolean; videoTracks?: number; width?: number } = {}) {
-  const ftyp = box("ftyp", concatenate(encoder.encode("isom"), new Uint8Array(4), encoder.encode("isomiso2mp41")));
-  const signature = box("free", options.signature === false ? encoder.encode("ordinary camera") : encoder.encode("dvtm_oq101.proto\0Osmo 360"));
-  const videos = Array.from({ length: options.videoTracks ?? 2 }, () => track("vide", videoEntry("hvc1", options.width ?? 3840, 3840), "VideoHandler"));
-  const moov = box("moov", concatenate(...videos, track("soun", audioEntry(), "SoundHandler"), track("vide", videoEntry("jpeg", 688, 344), "Thumbnail"), box("free", encoder.encode("djmd dbgi"))));
-  return concatenate(ftyp, signature, extendedMdat(96 * 1024), moov);
+export interface DjiOsmoVideoFixtureOptions {
+  signature?: boolean;
+  headSignatureText?: string;
+  moovMarkerText?: string;
+  includeDjmdTrack?: boolean;
+  includeCamd?: boolean;
+  brand?: "isom" | "qt  ";
+  videoCodec?: "hvc1" | "avc1";
+  videoTracks?: number;
+  width?: number;
+  height?: number;
+  audioChannels?: number | null;
+  audioSampleRate?: number;
+  leadingFreeBytes?: number;
+  betweenMdatAndMoovBytes?: number;
+  moovFirst?: boolean;
+  stszPaddingBytes?: number;
+}
+
+export function djiOsmoVideoBytes(options: DjiOsmoVideoFixtureOptions = {}) {
+  const brand = options.brand ?? "isom";
+  const ftyp = box("ftyp", concatenate(encoder.encode(brand), new Uint8Array(4), encoder.encode(brand === "qt  " ? "qt  " : "isomiso2mp41")));
+  const signatureEnabled = options.signature !== false;
+  const headText = options.headSignatureText ?? (signatureEnabled ? "dvtm_oq101.proto\0Osmo 360" : "ordinary camera");
+  const headPayload = options.leadingFreeBytes
+    ? concatenate(new Uint8Array(options.leadingFreeBytes), encoder.encode(headText))
+    : encoder.encode(headText);
+  const signature = box("free", headPayload);
+  const width = options.width ?? 3840;
+  const height = options.height ?? 3840;
+  const videoCodec = options.videoCodec ?? "hvc1";
+  const stszPad = options.stszPaddingBytes ? [box("stsz", new Uint8Array(options.stszPaddingBytes))] : [];
+  const videos = Array.from({ length: options.videoTracks ?? 2 }, (_value, index) =>
+    track("vide", videoEntry(videoCodec, width, height), "VideoHandler", index === 0 ? stszPad : []),
+  );
+  const audioTracks = options.audioChannels === null
+    ? []
+    : [track("soun", audioEntry(options.audioChannels ?? 2, options.audioSampleRate ?? 48000), "SoundHandler")];
+  const metaTracks = options.includeDjmdTrack
+    ? [track("meta", box("djmd", new Uint8Array(8)), "DJI.Meta")]
+    : [];
+  const moovMarkerText = options.moovMarkerText ?? (signatureEnabled ? "djmd dbgi" : "");
+  const moovFree = moovMarkerText ? [box("free", encoder.encode(moovMarkerText))] : [];
+  const moov = box("moov", concatenate(
+    ...videos,
+    ...audioTracks,
+    track("vide", videoEntry("jpeg", 688, 344), "Thumbnail"),
+    ...metaTracks,
+    ...moovFree,
+  ));
+  const mdat = extendedMdat(96 * 1024);
+  const between = options.betweenMdatAndMoovBytes ? [box("free", new Uint8Array(options.betweenMdatAndMoovBytes))] : [];
+  const camd = options.includeCamd ? [box("camd", encoder.encode("Osmo"))] : [];
+  return options.moovFirst
+    ? concatenate(ftyp, signature, moov, mdat, ...camd)
+    : concatenate(ftyp, signature, mdat, ...between, moov, ...camd);
 }

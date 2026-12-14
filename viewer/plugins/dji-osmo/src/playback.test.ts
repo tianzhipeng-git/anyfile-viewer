@@ -4,10 +4,12 @@ const media = vi.hoisted(() => ({
   getCanvas: vi.fn(),
   inputDispose: vi.fn(),
   contextClose: vi.fn(),
+  hasAudio: true,
 }));
 
 vi.mock("mediabunny", () => {
   const MP4 = {};
+  const QTFF = {};
   const videoTracks = [0, 1].map((index) => ({
     index,
     getCodec: async () => "hevc",
@@ -18,12 +20,13 @@ vi.mock("mediabunny", () => {
   const audioTrack = { getCodec: async () => "aac", getFirstTimestamp: async () => 0 };
   return {
     MP4,
+    QTFF,
     BlobSource: class BlobSource {},
     Input: class Input {
       canRead = async () => true;
       getFormat = async () => MP4;
       getVideoTracks = async () => videoTracks;
-      getAudioTracks = async () => [audioTrack];
+      getAudioTracks = async () => (media.hasAudio ? [audioTrack] : []);
       getDurationFromMetadata = async () => 240;
       dispose = media.inputDispose;
     },
@@ -57,10 +60,12 @@ const inspection = {
   device: "Osmo 360",
   width: 3840,
   height: 3840,
+  videoCodec: "hevc",
   media: { container: "MP4", mimeType: "video/mp4", videoTracks: [], audioTracks: [], codecsSupported: false },
 } satisfies DjiOsmoVideoInspection;
 
 beforeEach(() => {
+  media.hasAudio = true;
   media.getCanvas.mockImplementation(async (_index: number, timestamp: number) => ({
     canvas: document.createElement("canvas"), timestamp, duration: 1 / 25,
   }));
@@ -119,6 +124,24 @@ describe("DJI Osmo seek scheduling", () => {
     releases.splice(0).forEach((release) => release());
     await vi.waitFor(() => expect(renderer.setFisheyeFrames).toHaveBeenCalledOnce());
 
+    await playback.dispose();
+  });
+
+  it("opens silent OSV captures without an audio track and disables volume", async () => {
+    media.hasAudio = false;
+    const elements = createDjiOsmoViewerElements("timelapse.osv", inspection, "zh-CN");
+    document.body.append(elements.root);
+    const renderer = { setFisheyeFrames: vi.fn() };
+    const playback = await DjiOsmoPlayback.open(
+      new File(["video"], "timelapse.osv"),
+      inspection,
+      renderer as never,
+      elements,
+      djiOsmoUiCopy("zh-CN"),
+      new AbortController().signal,
+    );
+    expect(renderer.setFisheyeFrames).toHaveBeenCalledOnce();
+    expect(elements.volume?.disabled).toBe(true);
     await playback.dispose();
   });
 });
