@@ -29,7 +29,22 @@ export async function probeSelfDescribing({ file, signal }: ProbeViewerContext):
   }
   if (signal.aborted) throw new DOMException("Aborted", "AbortError");
 
-  if (looksLikeBson(head, file.size)) return 4;
+  let tailByte: number | undefined;
+  if (file.size > head.length && head.length >= 5) {
+    const declaredSize = new DataView(head.buffer, head.byteOffset, head.byteLength).getInt32(0, true);
+    if (declaredSize === file.size) {
+      try {
+        const tail = new Uint8Array(await file.slice(file.size - 1, file.size).arrayBuffer());
+        tailByte = tail[0];
+      } catch {
+        if (signal.aborted) throw new DOMException("Aborted", "AbortError");
+        return 0;
+      }
+      if (signal.aborted) throw new DOMException("Aborted", "AbortError");
+    }
+  }
+
+  if (looksLikeBson(head, file.size, tailByte)) return 4;
   if (!knownExt) return 0;
   if (ext === "bson") return 0; // .bson must carry a valid document header
   return 4;

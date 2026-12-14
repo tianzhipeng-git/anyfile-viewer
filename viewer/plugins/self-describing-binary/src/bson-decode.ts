@@ -208,16 +208,14 @@ export function decodeBson(bytes: Uint8Array): DataValue {
  * length-prefixed (little-endian int32) and terminated by a 0x00 byte; for a single
  * document the declared size equals the file size. An empty document is exactly 5 bytes.
  */
-export function looksLikeBson(bytes: Uint8Array, fileSize: number): boolean {
+export function looksLikeBson(bytes: Uint8Array, fileSize: number, tailByte?: number): boolean {
   if (bytes.length < 5) return false;
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const size = view.getInt32(0, true);
-  if (size < 5 || size > fileSize) return false;
-  if (size === fileSize) {
-    // Single top-level document: the whole file is one doc ending in 0x00.
-    return bytes[size - 1] === 0;
-  }
-  return false;
+  if (size < 5 || size !== fileSize) return false;
+  // Single top-level document: the whole file is one doc ending in 0x00.
+  const terminator = size <= bytes.length ? bytes[size - 1] : tailByte;
+  return terminator === 0;
 }
 
 export { utf8 };

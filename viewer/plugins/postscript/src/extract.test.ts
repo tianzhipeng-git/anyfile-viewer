@@ -55,4 +55,43 @@ describe("postscript ./extract compliance", () => {
       code: "invalid-file",
     } satisfies Partial<AgentError>);
   });
+
+  it("streams --target source with bounded reads instead of reading the entire file", async () => {
+    // 512 KiB synthetic PostScript source.
+    const line = "100 200 moveto (hello world) show\n";
+    const body = `%!PS-Adobe-3.0\n%%Pages: 1\n${line.repeat(16_000)}%%EOF\n`;
+    const bytes = new TextEncoder().encode(body);
+    const baseSource = createBufferBinarySource(bytes, "large.ps");
+    let totalBytesRead = 0;
+    const trackedSource = {
+      ...baseSource,
+      async read(offset: number, length: number, signal: AbortSignal) {
+        const chunk = await baseSource.read(offset, length, signal);
+        totalBytesRead += chunk.byteLength;
+        return chunk;
+      },
+    };
+    const context = {
+      source: trackedSource,
+      file: new File([bytes], "large.ps"),
+      vendor: NOOP_VENDOR,
+      signal: new AbortController().signal,
+    };
+
+    const page1 = await extractor.read(context, { target: "source", maxBytes: 120 });
+    expect(page1.truncated).toBe(true);
+    expect(page1.nextCursor).toMatch(/^offset:\d+$/);
+    expect(page1.content).toContain("%!PS-Adobe-3.0");
+    // Must read only a small initial window, far below the 512 KiB file size.
+    expect(totalBytesRead).toBeLessThan(16 * 1024);
+
+    const page2 = await extractor.read(context, {
+      target: "source",
+      cursor: page1.nextCursor,
+      maxBytes: 120,
+    });
+    expect(page2.content.length).toBeGreaterThan(0);
+    expect(page2.content).not.toBe(page1.content);
+    expect(totalBytesRead).toBeLessThan(32 * 1024);
+  });
 });
