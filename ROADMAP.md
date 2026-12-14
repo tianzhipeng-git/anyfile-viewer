@@ -22,7 +22,7 @@
 - [ ] 低 | 为 `mbox-archive`（`viewer/plugins/mbox`）与 `iso-image`（`viewer/plugins/iso`）补齐 `openEntry` 子项/附件直读能力 | 两插件已能解析邮件附件与镜像目录，补齐后 Agent 可直接用 `--entry` 读取或渲染 `.mbox` 附件与 `.iso` 内嵌文件，无需解包落盘
 - [ ] 低 | 为 `pdfjs-pdf`（`viewer/plugins/pdf`）的 `./extract` 补齐 AcroForm 表单字段、批注与内嵌附件（`openEntry`）提取 | 当前 `./extract` 仅读正文与大纲，PDF 表单填报值、审阅批注及内嵌附件（如电子发票 XML、PDF Portfolio）对 Agent 不可见
 - [ ] 低 | 为 `comic-book-reader`（`viewer/plugins/comic-book`）补齐 Node 侧 `renderImage` 与 `openEntry` 单页直读 | 漫画包内嵌页本身为光栅图，当前 `anyfile render` 需冷启动浏览器且忽略 `target`，补齐后可免浏览器按页出图与直读
-- [ ] 中 | 为 `anyfile render`（`viewer/agent`）支持多 `target` 批量渲染与单次浏览器复用 | CLI 模式逐页渲染多页扫描件 PDF、PPTX 或多视图工程图会重复冷启动 Chromium 并消耗多轮 Agent 调用，支持批量目标渲染可显著降低延迟
+- [x] 中 | 为 `anyfile render`（`viewer/agent`）支持多 `target` 批量渲染与单次浏览器复用 | 已在 `ChromiumRenderer.renderBatch` / `AgentService.renderFileBatch` 实现单次浏览器启动与单次插件 `open()` 复用按序批量抓图（单批上限 50 个目标、单目标错误内联不中断批次），CLI 支持重复 `--target` + `--out-dir` 输出有序安全文件名与 JSON 摘要，MCP `render_file` 支持 `targets` 数组返回多图与摘要
 - [ ] 中 | 补齐未支持按 `target` 渲染的表格、文档与设计类插件的渲染目标支持 | 核实 `word-document`/`powerpoint-presentation`/`legacy-office` 已支持；剩余 `excel-workbook`、`xps-reader`、`visio`、`iwork`、`design-source`、`mind-map`、`comic-book-reader`、`microsoft-project` 及电子书插件（`epub-reader`/`mobi-reader`/`fictionbook-reader`/`chm-reader`）仍返回 `targetIgnored: true`，且需统一 `word-document`/`legacy-office` 的 `section:N` 与 `page:N` 目标命名
 - [ ] 中 | 支持文件内跨 target 全文关键字搜索 | 当前 `--filter` 仅限单 target，面对多页 PDF、多 sheet Excel 或多文件夹 PST 需逐个轮询，跨 target 搜索可大幅减少 Agent 轮次与 token
 - [ ] 中 | 为表格类文件（Excel / CSV / TSV）增加只读筛选与列投影/查询能力 | 大型表格仅靠分页 Markdown 读取极易触发字节截断，补齐只读筛选或 SQL 查询可大幅提升 Agent 数据分析效率

@@ -149,7 +149,9 @@ describe("ChromiumRenderer concurrent init & capture exception handling", () => 
     return { hostDir: dir, sampleFile };
   }
 
-  function createFakeBrowser(captureMode: "ok" | "exception" | "navigate-error" = "ok") {
+  function createFakeBrowser(
+    captureMode: "ok" | "exception" | "navigate-error" | "no-capture" | "partial-target-fail" = "ok",
+  ) {
     const listeners = new Map<string, Set<CdpEventHandler>>();
     const emit = (method: string, params: Record<string, unknown>, sessionId?: string) => {
       for (const fn of listeners.get(method) ?? []) fn(params, sessionId);
@@ -161,6 +163,9 @@ describe("ChromiumRenderer concurrent init & capture exception handling", () => 
 
     let seq = 0;
     let alive = true;
+    let openCalls = 0;
+    let screenshotCalls = 0;
+    const capturedTargets: Array<string | undefined> = [];
     const closeSpy = vi.fn(async () => {
       alive = false;
     });
@@ -198,17 +203,42 @@ describe("ChromiumRenderer concurrent init & capture exception handling", () => 
             });
             return {};
           }
+          case "DOM.getDocument":
+            return { root: { nodeId: 1 } };
+          case "DOM.querySelector":
+            return { nodeId: 2 };
+          case "DOM.getBoxModel":
+            return { model: { content: [0, 0], width: 2, height: 2 } };
+          case "Page.captureScreenshot": {
+            screenshotCalls += 1;
+            return { data: samplePngBase64 };
+          }
           case "Runtime.evaluate": {
             const expr = String(params?.expression ?? "");
             if (expr.includes(".open(")) {
-              return { result: { value: { outcome: "success", hasCaptureImage: true } } };
+              openCalls += 1;
+              return {
+                result: {
+                  value: { outcome: "success", hasCaptureImage: captureMode !== "no-capture" },
+                },
+              };
             }
             if (expr.includes(".captureImage(")) {
+              const match = /\.captureImage\((\{.*\})\)/.exec(expr);
+              const parsed = match ? (JSON.parse(match[1]) as { target?: string }) : {};
+              capturedTargets.push(parsed.target);
               if (captureMode === "exception") {
                 return {
                   exceptionDetails: {
                     text: "Uncaught (in promise)",
                     exception: { description: "Error: WebGL context lost during capture" },
+                  },
+                };
+              }
+              if (captureMode === "partial-target-fail" && parsed.target === "page:99") {
+                return {
+                  result: {
+                    value: { ok: false, code: "target-not-found", message: "Page 99 does not exist." },
                   },
                 };
               }
@@ -232,6 +262,9 @@ describe("ChromiumRenderer concurrent init & capture exception handling", () => 
         close: closeSpy,
       } satisfies HeadlessBrowserHandle,
       closeSpy,
+      getOpenCalls: () => openCalls,
+      getScreenshotCalls: () => screenshotCalls,
+      capturedTargets,
       listenerCount(method: string) {
         return listeners.get(method)?.size ?? 0;
       },
@@ -335,5 +368,60 @@ describe("ChromiumRenderer concurrent init & capture exception handling", () => 
       renderer.render({ pluginId: "ofd-reader", filePath: sampleFile, size: 4, mtimeMs: 1000 }),
     ).rejects.toMatchObject({ code: "runtime-unavailable" });
     expect(launchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("reuses a single browser launch and plugin open() across multiple targets in renderBatch()", async () => {
+    const { hostDir, sampleFile } = await createHostDir();
+    const { handle, closeSpy, getOpenCalls, capturedTargets } = createFakeBrowser("partial-target-fail");
+    launchMock.mockResolvedValueOnce(handle);
+
+    const renderer = new ChromiumRenderer({ rendererHostDir: hostDir, persistent: false });
+    const items = await renderer.renderBatch({
+      pluginId: "ofd-reader",
+      filePath: sampleFile,
+      size: 4,
+      mtimeMs: 1000,
+      targets: ["page:1", "page:99", "page:2"],
+    });
+
+    expect(launchMock).toHaveBeenCalledTimes(1);
+    expect(getOpenCalls()).toBe(1);
+    expect(capturedTargets).toEqual(["page:1", "page:99", "page:2"]);
+    expect(closeSpy).toHaveBeenCalledTimes(1);
+    expect(items).toHaveLength(3);
+    expect(items[0]).toMatchObject({ target: "page:1", result: { width: 2, height: 2 } });
+    expect(items[1]).toMatchObject({ target: "page:99", error: { code: "target-not-found" } });
+    expect(items[2]).toMatchObject({ target: "page:2", result: { width: 2, height: 2 } });
+  });
+
+  it("takes one fallback screenshot for plugins without captureImage and marks targetIgnored in renderBatch()", async () => {
+    const { hostDir, sampleFile } = await createHostDir();
+    const { handle, getOpenCalls, getScreenshotCalls } = createFakeBrowser("no-capture");
+    launchMock.mockResolvedValueOnce(handle);
+
+    const renderer = new ChromiumRenderer({ rendererHostDir: hostDir, persistent: false });
+    const items = await renderer.renderBatch({
+      pluginId: "apple-plist",
+      filePath: sampleFile,
+      size: 4,
+      mtimeMs: 1000,
+      targets: ["a", "b"],
+    });
+
+    expect(launchMock).toHaveBeenCalledTimes(1);
+    expect(getOpenCalls()).toBe(1);
+    expect(getScreenshotCalls()).toBe(1);
+    expect(items).toHaveLength(2);
+    expect(items[0]).toMatchObject({ target: "a", result: { width: 2, height: 2, targetIgnored: true } });
+    expect(items[1]).toMatchObject({ target: "b", result: { width: 2, height: 2, targetIgnored: true } });
+  });
+
+  it("rejects empty targets in renderBatch() before launching Chromium", async () => {
+    const { hostDir, sampleFile } = await createHostDir();
+    const renderer = new ChromiumRenderer({ rendererHostDir: hostDir, persistent: false });
+    await expect(
+      renderer.renderBatch({ pluginId: "ofd-reader", filePath: sampleFile, size: 4, mtimeMs: 1000, targets: [] }),
+    ).rejects.toMatchObject({ code: "invalid-argument" });
+    expect(launchMock).not.toHaveBeenCalled();
   });
 });

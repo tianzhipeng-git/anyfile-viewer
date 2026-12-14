@@ -1,7 +1,8 @@
 import { existsSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { AgentError, type AgentErrorCode } from "@anyfile/viewer-protocol";
+import { AgentError, type AgentErrorCode, type AgentFileError } from "@anyfile/viewer-protocol";
+import { toAgentFileError } from "./budget";
 import { launchHeadlessBrowser, type HeadlessBrowserHandle } from "./cdp-client";
 import { normalizeMaxDimension, readPngDimensions } from "./png";
 import { RenderAssetServer } from "./render-server";
@@ -24,6 +25,27 @@ export interface ChromiumRenderResult {
   readonly width: number;
   readonly height: number;
   readonly targetIgnored?: boolean;
+}
+
+export interface ChromiumRenderBatchRequest extends Omit<ChromiumRenderRequest, "target"> {
+  readonly targets: readonly string[];
+}
+
+export interface ChromiumRenderBatchItem {
+  readonly target: string;
+  readonly result?: ChromiumRenderResult;
+  readonly error?: AgentFileError;
+}
+
+interface OpenPageContext {
+  readonly cdp: HeadlessBrowserHandle["cdp"];
+  readonly sessionId: string;
+  readonly openResult: HostOpenResult;
+  readonly viewportWidth: number;
+  readonly viewportHeight: number;
+  readonly maxDimension: number;
+  readonly timeoutMs: number;
+  readonly pluginId: string;
 }
 
 export interface ChromiumRendererOptions {
@@ -170,7 +192,86 @@ export class ChromiumRenderer {
     return this.initPromise;
   }
 
-  async render(req: ChromiumRenderRequest): Promise<ChromiumRenderResult> {
+  private async captureViaPlugin(
+    ctx: OpenPageContext,
+    target: string | undefined,
+  ): Promise<ChromiumRenderResult> {
+    const captureEval = await ctx.cdp.send<{
+      result?: { value?: HostCaptureResult };
+      exceptionDetails?: { text?: string; exception?: { description?: string } };
+    }>(
+      "Runtime.evaluate",
+      {
+        expression: `window.__ANYFILE_RENDER_HOST__.captureImage(${JSON.stringify({
+          ...(target !== undefined ? { target } : {}),
+          maxDimension: ctx.maxDimension,
+        })})`,
+        awaitPromise: true,
+        returnByValue: true,
+      },
+      ctx.sessionId,
+      ctx.timeoutMs,
+    );
+    const cap = captureEval.result?.value;
+    if (!cap?.ok || !cap.base64) {
+      const message =
+        cap?.message ??
+        captureEval.exceptionDetails?.exception?.description ??
+        captureEval.exceptionDetails?.text ??
+        "captureImage() failed.";
+      throw new AgentError(mapHostErrorCode(cap?.code, message), message, { pluginId: ctx.pluginId });
+    }
+    const png = new Uint8Array(Buffer.from(cap.base64, "base64"));
+    const { width, height } = readPngDimensions(png);
+    return { png, width, height };
+  }
+
+  private async captureFallbackScreenshot(
+    ctx: OpenPageContext,
+    targetIgnored: boolean,
+  ): Promise<ChromiumRenderResult> {
+    const doc = await ctx.cdp.send<{ root: { nodeId: number } }>("DOM.getDocument", { depth: 2 }, ctx.sessionId);
+    const queried = await ctx.cdp.send<{ nodeId: number }>(
+      "DOM.querySelector",
+      { nodeId: doc.root.nodeId, selector: "#viewer-root" },
+      ctx.sessionId,
+    );
+    let clip: { x: number; y: number; width: number; height: number; scale: number } | undefined;
+    if (queried.nodeId) {
+      const box = await ctx.cdp.send<{ model?: { content?: number[]; width?: number; height?: number } }>(
+        "DOM.getBoxModel",
+        { nodeId: queried.nodeId },
+        ctx.sessionId,
+      );
+      const content = box.model?.content;
+      const w = Math.max(1, Math.round(box.model?.width ?? ctx.viewportWidth));
+      const h = Math.max(1, Math.round(box.model?.height ?? ctx.viewportHeight));
+      const scale = Math.min(1, ctx.maxDimension / Math.max(w, h));
+      if (content && content.length >= 2) {
+        clip = { x: content[0], y: content[1], width: w, height: h, scale };
+      }
+    }
+
+    const shot = await ctx.cdp.send<{ data: string }>(
+      "Page.captureScreenshot",
+      { format: "png", ...(clip ? { clip } : {}) },
+      ctx.sessionId,
+      ctx.timeoutMs,
+    );
+    const png = new Uint8Array(Buffer.from(shot.data, "base64"));
+    const { width, height } = readPngDimensions(png);
+    return {
+      png,
+      width,
+      height,
+      ...(targetIgnored ? { targetIgnored: true } : {}),
+    };
+  }
+
+  private async withOpenPage<T>(
+    req: Omit<ChromiumRenderRequest, "target">,
+    run: (ctx: OpenPageContext) => Promise<T>,
+  ): Promise<T> {
     this.clearIdleTimer();
     this.activeRenders += 1;
     const maxDimension = normalizeMaxDimension(req.maxDimension);
@@ -321,74 +422,16 @@ export class ChromiumRenderer {
         );
       }
 
-      if (openResult.hasCaptureImage) {
-        const captureEval = await cdp.send<{
-          result?: { value?: HostCaptureResult };
-          exceptionDetails?: { text?: string; exception?: { description?: string } };
-        }>(
-          "Runtime.evaluate",
-          {
-            expression: `window.__ANYFILE_RENDER_HOST__.captureImage(${JSON.stringify({
-              ...(req.target ? { target: req.target } : {}),
-              maxDimension,
-            })})`,
-            awaitPromise: true,
-            returnByValue: true,
-          },
-          sessionId,
-          timeoutMs,
-        );
-        const cap = captureEval.result?.value;
-        if (!cap?.ok || !cap.base64) {
-          const message =
-            cap?.message ??
-            captureEval.exceptionDetails?.exception?.description ??
-            captureEval.exceptionDetails?.text ??
-            "captureImage() failed.";
-          throw new AgentError(mapHostErrorCode(cap?.code, message), message, { pluginId: req.pluginId });
-        }
-        const png = new Uint8Array(Buffer.from(cap.base64, "base64"));
-        const { width, height } = readPngDimensions(png);
-        return { png, width, height };
-      }
-
-      // Fallback: CDP element screenshot of #viewer-root.
-      const doc = await cdp.send<{ root: { nodeId: number } }>("DOM.getDocument", { depth: 2 }, sessionId);
-      const queried = await cdp.send<{ nodeId: number }>(
-        "DOM.querySelector",
-        { nodeId: doc.root.nodeId, selector: "#viewer-root" },
+      return await run({
+        cdp,
         sessionId,
-      );
-      let clip: { x: number; y: number; width: number; height: number; scale: number } | undefined;
-      if (queried.nodeId) {
-        const box = await cdp.send<{ model?: { content?: number[]; width?: number; height?: number } }>(
-          "DOM.getBoxModel",
-          { nodeId: queried.nodeId },
-          sessionId,
-        );
-        const content = box.model?.content;
-        const w = Math.max(1, Math.round(box.model?.width ?? viewportWidth));
-        const h = Math.max(1, Math.round(box.model?.height ?? viewportHeight));
-        const scale = Math.min(1, maxDimension / Math.max(w, h));
-        if (content && content.length >= 2) {
-          clip = { x: content[0], y: content[1], width: w, height: h, scale };
-        }
-      }
-
-      const shot = await cdp.send<{ data: string }>(
-        "Page.captureScreenshot",
-        { format: "png", ...(clip ? { clip } : {}) },
-        sessionId,
+        openResult,
+        viewportWidth,
+        viewportHeight,
+        maxDimension,
         timeoutMs,
-      );
-      const png = new Uint8Array(Buffer.from(shot.data, "base64"));
-      const { width, height } = readPngDimensions(png);
-      return {
-        png,
-        width,
-        height,
-        ...(req.target ? { targetIgnored: true } : {}),
-      };
+        pluginId: req.pluginId,
+      });
     } finally {
       offFetch?.();
       if (browser?.isAlive() && sessionId) {
@@ -412,6 +455,40 @@ export class ChromiumRenderer {
         }
       }
     }
+  }
+
+  async render(req: ChromiumRenderRequest): Promise<ChromiumRenderResult> {
+    return this.withOpenPage(req, async (ctx) => {
+      if (ctx.openResult.hasCaptureImage) {
+        return this.captureViaPlugin(ctx, req.target);
+      }
+      return this.captureFallbackScreenshot(ctx, Boolean(req.target));
+    });
+  }
+
+  /**
+   * Renders multiple targets from the same file in a single browser launch and single plugin `open()` call,
+   * capturing each target sequentially and recording per-target errors inline without aborting the batch.
+   */
+  async renderBatch(req: ChromiumRenderBatchRequest): Promise<readonly ChromiumRenderBatchItem[]> {
+    if (req.targets.length === 0) {
+      throw new AgentError("invalid-argument", "At least one target is required for batch rendering.");
+    }
+    return this.withOpenPage(req, async (ctx) => {
+      if (!ctx.openResult.hasCaptureImage) {
+        const fallback = await this.captureFallbackScreenshot(ctx, true);
+        return req.targets.map((target) => ({ target, result: fallback }));
+      }
+      const items: ChromiumRenderBatchItem[] = [];
+      for (const target of req.targets) {
+        try {
+          items.push({ target, result: await this.captureViaPlugin(ctx, target) });
+        } catch (error) {
+          items.push({ target, error: toAgentFileError(error) });
+        }
+      }
+      return items;
+    });
   }
 
   private async closeRuntime(): Promise<void> {

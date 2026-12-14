@@ -72,9 +72,9 @@ const english: AgentPageContent = {
     },
     {
       mcp: "render_file",
-      cli: "anyfile render <path> [--target id] [--max-dim px] --out preview.png",
+      cli: "anyfile render <path> [--target id...] [--max-dim px] (--out preview.png | --out-dir dir)",
       summary:
-        "Render a bounded PNG preview (default 1600 px, max 4096 px) for images, documents, CAD, or 3D models.",
+        "Render one or more bounded PNG previews (default 1600 px, max 4096 px) for images, documents, CAD, or 3D models, reusing one browser session for batch targets.",
     },
   ],
   connectTitle: "Two ways to connect",
@@ -161,8 +161,8 @@ const chinese: AgentPageContent = {
     },
     {
       mcp: "render_file",
-      cli: "anyfile render <path> [--target id] [--max-dim px] --out preview.png",
-      summary: "为图像、文档、CAD 或 3D 模型生成有界 PNG 预览（默认最大边 1600 px，上限 4096 px）。",
+      cli: "anyfile render <path> [--target id...] [--max-dim px] (--out preview.png | --out-dir dir)",
+      summary: "为图像、文档、CAD 或 3D 模型生成单张或批量有界 PNG 预览（默认最大边 1600 px，上限 4096 px；多目标复用单次浏览器会话）。",
     },
   ],
   connectTitle: "两种接入方式",

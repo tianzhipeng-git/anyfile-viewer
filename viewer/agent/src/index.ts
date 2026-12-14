@@ -1,4 +1,13 @@
-export { AgentService, type AgentServiceOptions, type RenderParams, type RenderResult } from "./agent-core";
+export {
+  AgentService,
+  MAX_RENDER_BATCH_TARGETS,
+  type AgentServiceOptions,
+  type RenderBatchItem,
+  type RenderBatchParams,
+  type RenderBatchResult,
+  type RenderParams,
+  type RenderResult,
+} from "./agent-core";
 export { discoverBrowserExecutable, type BrowserDiscoveryOptions } from "./browser-discovery";
 export { normalizeMaxBytes, toAgentFileError, trimInspectPayload, trimReadResult } from "./budget";
 export {
@@ -12,7 +21,14 @@ export {
   type CachedAssetEntry,
 } from "./cache";
 export { CdpClient, launchHeadlessBrowser, type HeadlessBrowserHandle } from "./cdp-client";
-export { ChromiumRenderer, type ChromiumRendererOptions, type ChromiumRenderRequest, type ChromiumRenderResult } from "./chromium-renderer";
+export {
+  ChromiumRenderer,
+  type ChromiumRenderBatchItem,
+  type ChromiumRenderBatchRequest,
+  type ChromiumRendererOptions,
+  type ChromiumRenderRequest,
+  type ChromiumRenderResult,
+} from "./chromium-renderer";
 export { DiskBinarySource, openDiskFile } from "./disk-io";
 export { extractorLoaders, hasExtractor } from "./generated/extractors";
 export { runMcpServer, type McpServerOptions } from "./mcp";
