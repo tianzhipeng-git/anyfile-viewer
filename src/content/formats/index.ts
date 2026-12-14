@@ -19,6 +19,7 @@ import { meshFormats } from "./mesh-3d";
 import type { FormatContent } from "../types";
 
 import { goPro360Format } from "./360";
+import { goPro36pFormat } from "./36p";
 import { lotus123Format } from "./123";
 import { threeGpFormat } from "./3gp";
 import { aacFormat } from "./aac";
@@ -187,6 +188,7 @@ export const formatContents: readonly FormatContent[] = [
   ...sceneExchangeFormats, ifcFormat, dwgFormat, ...cadExchangeFormats, ...meshFormats,
   ...pointFormats,
   goPro360Format,
+  goPro36pFormat,
   lotus123Format,
   threeGpFormat,
   aacFormat,

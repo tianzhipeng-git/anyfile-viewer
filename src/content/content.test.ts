@@ -60,7 +60,7 @@ describe("published SEO content", () => {
   });
 
   it("publishes the 360 camera hub and localized viewer guides", () => {
-    expect(getCategory("360-cameras", "en")!.extensions).toEqual(["insv", "insp", "lrv", "360", "osv", "dng", "jpg"]);
+    expect(getCategory("360-cameras", "en")!.extensions).toEqual(["insv", "insp", "lrv", "360", "osv", "dng", "jpg", "36p"]);
     expect(publishedPanoramaViewers.map(({ viewerId }) => viewerId)).toEqual(["insta360", "gopro-max", "dji-osmo-360"]);
     for (const locale of PUBLISHED_LOCALES) {
       for (const { viewerId, pluginId, formatExtensions } of publishedPanoramaViewers) {

@@ -27,7 +27,7 @@ function createBitmapAbortably(factory: () => Promise<ImageBitmap>, signal: Abor
   });
 }
 
-export async function decodeGoProMaxPhoto(file: File, signal: AbortSignal, invalidMessage: string, unsupportedMessage: string) {
+export async function decodeGoProMaxPhoto(file: File, signal: AbortSignal, invalidMessage: string, unsupportedMessage: string, width: number, height: number) {
   if (typeof createImageBitmap !== "function") throw new ViewerError("unsupported-environment", unsupportedMessage);
   let bitmap: ImageBitmap;
   try {
@@ -40,7 +40,7 @@ export async function decodeGoProMaxPhoto(file: File, signal: AbortSignal, inval
     bitmap.close();
     throw abortError();
   }
-  if (bitmap.width !== 5760 || bitmap.height !== 2880) {
+  if (bitmap.width !== width || bitmap.height !== height) {
     bitmap.close();
     throw new ViewerError("invalid-file", invalidMessage);
   }

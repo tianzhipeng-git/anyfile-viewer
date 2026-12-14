@@ -8,7 +8,7 @@ Browse the searchable online directory at [`/en/formats`](https://www.anyfile.to
 | Metric | Count |
 | --- | ---: |
 | Registered viewer plugins | 73 |
-| Unique declared extensions | 466 |
+| Unique declared extensions | 467 |
 | Agent structured extraction (`inspect` / `read`) | 53 |
 | Agent read-only SQL (`query`) | 2 |
 | Agent fast Node PNG render (`renderImage`) | 8 |
@@ -49,7 +49,7 @@ Browse the searchable online directory at [`/en/formats`](https://www.anyfile.to
 | `fictionbook-reader` | [`fictionbook`](../viewer/plugins/fictionbook/README.md) | `.fb2`, `.fb2.zip`, `.zip` | Yes | Yes | — | Chromium PNG | — | none |
 | `font-viewer` | [`font`](../viewer/plugins/font/README.md) | `.otf`, `.ttf`, `.woff`, `.woff2` | Yes | Yes | — | Chromium PNG | — | none |
 | `general-raster` | [`general-raster`](../viewer/plugins/general-raster/README.md) | `.btf`, `.btiff`, `.geotif`, `.geotiff`, `.gtif`, `.gtiff`, `.icb`, `.ome.btf`, `.ome.tf2`, `.ome.tf8`, `.ome.tif`, `.ome.tiff`, `.pam`, `.pbm`, `.pgm`, `.pnm`, `.ppm`, `.ptif`, `.ptiff`, `.tf8`, `.tga`, `.tif`, `.tiff`, `.vda`, `.vst` | Yes | Yes | — | Node PNG | — | none |
-| `gopro-max` | [`gopro-max`](../viewer/plugins/gopro-max/README.md) | `.360`, `.jpeg`, `.jpg` | Yes | — | — | Chromium PNG | — | none |
+| `gopro-max` | [`gopro-max`](../viewer/plugins/gopro-max/README.md) | `.360`, `.36p`, `.jpeg`, `.jpg` | Yes | — | — | Chromium PNG | — | none |
 | `gpu-texture` | [`gpu-texture`](../viewer/plugins/gpu-texture/README.md) | `.dds`, `.ktx`, `.ktx2` | Yes | Yes | — | Node PNG | — | none |
 | `hdr-image` | [`hdr-image`](../viewer/plugins/hdr-image/README.md) | `.exr`, `.hdr`, `.rgbe` | Yes | Yes | — | Node PNG | — | none |
 | `hex-viewer` | [`hex`](../viewer/plugins/hex/README.md) | `*` | Yes | — | — | — | — | none |
