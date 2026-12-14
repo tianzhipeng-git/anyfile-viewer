@@ -26,7 +26,7 @@ function copyFor(locale: OpenViewerContext["locale"]) {
 }
 
 async function openBrowserAudio(context: OpenViewerContext): Promise<ViewerController> {
-  const { container, file, reportProgress, signal } = context;
+  const { container, file, reportProgress, reportPreview, signal } = context;
   const copy = copyFor(context.locale);
   let objectUrl: string | undefined;
   let root: HTMLElement | undefined;
@@ -73,6 +73,7 @@ async function openBrowserAudio(context: OpenViewerContext): Promise<ViewerContr
     if (signal.aborted) throw abortError();
     updateAudioMetadata(elements.meta, inspection, audio);
     reportProgress({ stage: "ready", message: copy.ready });
+    reportPreview?.({ outcome: "success", kind: "static" });
     return { dispose };
   } catch (error) {
     dispose();

@@ -4,6 +4,7 @@ import { validateManifest } from "@anyfile/viewer-protocol";
 import {
   createDeferredFile,
   createViewerTestContext,
+  expectPreviewReported,
   type ViewerTestContext,
 } from "@anyfile/viewer-test";
 
@@ -71,6 +72,7 @@ describe("Excel viewer protocol compliance", () => {
 
     expect(context.container.textContent).toContain("Ada");
     expect(context.container.textContent).toContain("98");
+    expectPreviewReported(context, ["structure"]);
     await controller.dispose();
   });
 
@@ -85,6 +87,7 @@ describe("Excel viewer protocol compliance", () => {
     expect(context.container.querySelector("[data-meta]")?.textContent).toBe("1–100 / 101 行");
     expect(context.outside.dataset.viewerTestOutside).toBe("untouched");
     expect(context.progress.at(-1)?.stage).toBe("ready");
+    expectPreviewReported(context, ["structure"]);
     expect(directRead).not.toHaveBeenCalled();
     expect(fetchRequest).not.toHaveBeenCalled();
 

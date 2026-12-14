@@ -129,7 +129,7 @@ function createWorkbookViewer(
 }
 
 async function openExcel(context: OpenViewerContext): Promise<ViewerController> {
-  const { container, file, reportProgress, signal } = context;
+  const { container, file, reportProgress, reportPreview, signal } = context;
   const copy = getCopy(context.locale);
   let disposed = false;
   let parsed = false;
@@ -158,6 +158,7 @@ async function openExcel(context: OpenViewerContext): Promise<ViewerController> 
     container.append(view.root);
     signal.addEventListener("abort", dispose, { once: true });
     reportProgress({ stage: "ready", message: copy.ready });
+    reportPreview?.({ outcome: "success", kind: "structure" });
     return { dispose };
   } catch (error) {
     dispose();
