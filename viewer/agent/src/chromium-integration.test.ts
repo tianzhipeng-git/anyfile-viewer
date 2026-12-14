@@ -52,6 +52,21 @@ describe.runIf(RUN_CHROMIUM)("Chromium CDP visual rendering integration", { time
     await expect(service.renderFile(IFC_SAMPLE, { target: "bogus", maxDimension: 256 })).rejects.toMatchObject({ code: "target-not-found" });
   });
 
+  it("batch-renders multiple 3D views in a single open() call with inline per-target errors", async () => {
+    const batch = await service.renderFileBatch(IFC_SAMPLE, {
+      targets: ["front", "bogus", "iso"],
+      maxDimension: 256,
+    });
+    expect(batch.pluginId).toBe("ifc");
+    expect(batch.engine).toBe("chromium");
+    expect(batch.items).toHaveLength(3);
+    expect(batch.items[0].result).toBeDefined();
+    expect(readPngDimensions(batch.items[0].result!.png)).toEqual({ width: 256, height: 256 });
+    expect(batch.items[1].error?.code).toBe("target-not-found");
+    expect(batch.items[2].result).toBeDefined();
+    expect(readPngDimensions(batch.items[2].result!.png)).toEqual({ width: 256, height: 256 });
+  });
+
   it("falls back to CDP element screenshot for plugins without captureImage and marks targetIgnored", async () => {
     const res = await service.renderFile(PLIST_SAMPLE, { target: "custom-target", maxDimension: 800 });
     expect(res.pluginId).toBe("apple-plist");

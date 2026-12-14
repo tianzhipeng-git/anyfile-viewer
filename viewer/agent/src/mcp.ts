@@ -111,13 +111,19 @@ const MCP_TOOLS = [
     name: "render_file",
     annotations: READ_ONLY_ANNOTATIONS,
     description:
-      "Render a local file (or an embedded archive member / email attachment via `entry`/`entries`) to a bounded PNG image.",
+      "Render a local file (or an embedded archive member / email attachment via `entry`/`entries`) to one or more bounded PNG images. Pass `targets` to render multiple pages or views in a single call while reusing one browser session.",
     inputSchema: {
       type: "object",
       properties: {
         path: { type: "string", description: "Path to the local file." },
         ...ENTRY_PROPERTIES,
         target: { type: "string", description: "Optional target id (e.g. page or view) from inspect_file." },
+        targets: {
+          type: "array",
+          items: { type: "string" },
+          description:
+            "Multiple target ids to render in one call, reusing a single browser and document load. Mutually exclusive with `target`.",
+        },
         maxDimension: { type: "number", description: "Max width or height in pixels (default 1600, max 4096)." },
       },
       required: ["path"],
@@ -261,10 +267,62 @@ export async function runMcpServer(options: McpServerOptions): Promise<number> {
       }
 
       if (name === "render_file") {
+        const maxDimension = typeof args.maxDimension === "number" ? args.maxDimension : undefined;
+        if (args.targets !== undefined) {
+          if (args.target !== undefined) {
+            throw new AgentError("invalid-argument", "Pass either `target` or `targets`, not both.");
+          }
+          if (
+            !Array.isArray(args.targets) ||
+            args.targets.length === 0 ||
+            args.targets.some((item) => typeof item !== "string" || !item)
+          ) {
+            throw new AgentError("invalid-argument", "Parameter `targets` must be a non-empty array of strings.");
+          }
+          const batch = await service.renderFileBatch(path, {
+            entries,
+            targets: args.targets as string[],
+            maxDimension,
+          });
+          const content: Array<
+            { readonly type: "image"; readonly data: string; readonly mimeType: "image/png" } |
+            { readonly type: "text"; readonly text: string }
+          > = [];
+          const results: Array<Record<string, unknown>> = [];
+          let imageIndex = 0;
+          for (const item of batch.items) {
+            if (item.result) {
+              content.push({
+                type: "image",
+                data: Buffer.from(item.result.png).toString("base64"),
+                mimeType: "image/png",
+              });
+              results.push({
+                target: item.target,
+                imageIndex,
+                width: item.result.width,
+                height: item.result.height,
+                ...(item.result.targetIgnored ? { targetIgnored: true } : {}),
+              });
+              imageIndex += 1;
+            } else {
+              results.push({
+                target: item.target,
+                error: item.error,
+              });
+            }
+          }
+          content.push({
+            type: "text",
+            text: JSON.stringify({ pluginId: batch.pluginId, engine: batch.engine, results }),
+          });
+          return { content };
+        }
+
         const result = await service.renderFile(path, {
           entries,
           target: typeof args.target === "string" ? args.target : undefined,
-          maxDimension: typeof args.maxDimension === "number" ? args.maxDimension : undefined,
+          maxDimension,
         });
         const meta = {
           pluginId: result.pluginId,

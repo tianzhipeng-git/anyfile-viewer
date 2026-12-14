@@ -80,10 +80,12 @@ Only read-only SQL is allowed (`SELECT`, `WITH`, `EXPLAIN`, read-only `PRAGMA`).
 ```bash
 anyfile render ./drawing.dwg --out /tmp/drawing.png
 anyfile render ./report.pdf --target page:3 --max-dim 1200 --out /tmp/page3.png
-anyfile render ./part.step --target iso --out /tmp/part.png
+anyfile render ./report.pdf --target page:1 --target page:2 --target page:3 --out-dir /tmp/pages
+anyfile render ./part.step --target top --target front --target iso --out-dir /tmp/views
 ```
 
-- Always pass `--out`; without it, raw PNG bytes go to stdout. Open the PNG with your image-viewing tool afterwards.
+- Always pass `--out` (single target) or `--out-dir` (one or more `--target` values); without `--out`, raw PNG bytes go to stdout. Open the PNG(s) with your image-viewing tool afterwards.
+- Repeat `--target` with `--out-dir <dir>` to batch-render multiple pages or views in a single browser launch and document load (up to 50 targets per call). Files are written as `01-<target>.png`, `02-<target>.png`, etc., and stdout prints a JSON summary (`pluginId`, `engine`, `outDir`, `results`) with per-target dimensions or inline `error`.
 - The longest side defaults to 1600 px (`--max-dim`, up to 4096).
 - Raster formats (PSD, EXR, HDR, HEIC, JXL, DICOM, camera RAW) render without a browser. Documents, CAD, Office, and 3D render through a local Chromium-based browser even when `capabilities` does not list `render`.
 - 3D models accept `--target top|front|right|iso`.
