@@ -91,7 +91,7 @@ function checkBinary(bytes: Uint8Array) {
     if (offset + headerSize > parentEnd) throw new Error("Truncated FBX node");
     const end = integer(offset), count = integer(offset + (wide ? 8 : 4)), length = integer(offset + (wide ? 16 : 8));
     if (!end) return offset + headerSize;
-    if (![end, count, length].every(Number.isSafeInteger) || end > parentEnd || end <= offset + headerSize) throw new Error("Invalid FBX node range");
+    if (![end, count, length].every(Number.isSafeInteger) || end > parentEnd || end < offset + headerSize) throw new Error("Invalid FBX node range");
     let cursor = offset + headerSize + bytes[offset + headerSize - 1];
     const propertiesEnd = cursor + length;
     if (propertiesEnd > end) throw new Error("Invalid FBX property range");

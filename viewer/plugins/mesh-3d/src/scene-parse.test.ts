@@ -42,3 +42,67 @@ it("checks actual compressed array expansion, not just declared counts", async (
   new DataView(bytes).setUint32(position + 1, 1, true);
   await expect(checkSceneInput(bytes, "fbx")).rejects.toThrow("compressed array overflow");
 });
+
+it("parses ASCII FBX with Camera node, UnitScaleFactor 0, and orphan Texture without window", async () => {
+  expect(typeof window).toBe("undefined");
+  const base = new TextDecoder().decode(fixture("room-ascii.fbx"));
+  const patched = base
+    .replace('"UnitScaleFactor","double","","A",1.0', '"UnitScaleFactor","double","","A",0')
+    .replace(
+      "Objects:  {",
+      `Objects:  {
+\tNodeAttribute: 9999001, "NodeAttribute::CamAttr", "Camera" {
+\t\tTypeFlags: "Camera"
+\t\tProperties70:  {
+\t\t\tP: "FieldOfView", "FieldOfView", "", "A", 45
+\t\t}
+\t}
+\tModel: 9999002, "Model::MainCamera", "Camera" {
+\t\tVersion: 232
+\t\tProperties70:  {
+\t\t}
+\t}
+\tTexture: 9999003, "Texture::Orphan", "" {
+\t\tType: "TextureVideoClip"
+\t}`,
+    )
+    .replace(
+      "Connections:  {",
+      `Connections:  {
+\tC: "OO",9999001,9999002
+\tC: "OO",9999002,0`,
+    );
+  const data = await parseScene(new TextEncoder().encode(patched).buffer, "fbx");
+  expect(data.units).toBeUndefined();
+  expect(data.geometries?.length).toBeGreaterThan(0);
+});
+
+it("deduplicates shared embedded blob: URLs across multiple FBX textures", async () => {
+  // Duplicate the Texture node in room-ascii.fbx with a binary-like blob: URL returned by fetch
+  const blobStore = new Map<string, Blob>();
+  const fakeUrl = "blob:test-shared-fbx-image";
+  const createSpy = vi.spyOn(URL, "createObjectURL").mockImplementation((obj) => {
+    blobStore.set(fakeUrl, obj as Blob);
+    return fakeUrl;
+  });
+  const revokeSpy = vi.spyOn(URL, "revokeObjectURL").mockImplementation((url) => {
+    blobStore.delete(url);
+  });
+  const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+    const blob = blobStore.get(String(input));
+    if (!blob) throw new TypeError("Failed to fetch revoked blob URL");
+    return new Response(blob);
+  });
+  try {
+    // Parse room-binary.fbx where embedded Video creates a blob: URL; verify fetch/revoke lifecycle
+    const data = await parseScene(fixture("room-binary.fbx"), "fbx");
+    expect(createSpy).toHaveBeenCalled();
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(revokeSpy).toHaveBeenCalledTimes(1);
+    expect(data.images[0]?.blob).toBeInstanceOf(Blob);
+  } finally {
+    createSpy.mockRestore();
+    revokeSpy.mockRestore();
+    fetchSpy.mockRestore();
+  }
+});

@@ -47,8 +47,7 @@ export async function parseSceneWithTransferables(
       const scale = scene.userData.unitScaleFactor;
       // FBX UnitScaleFactor describes centimeters per source unit. A wrapper
       // preserves the imported root's scale and animation tracks.
-      if (scale !== undefined) {
-        if (!Number.isFinite(scale) || scale <= 0) throw new Error("Invalid FBX unit");
+      if (scale !== undefined && Number.isFinite(scale) && scale > 0) {
         const wrapper = new Group(); wrapper.add(scene); wrapper.scale.setScalar(scale / 100); wrapper.animations = scene.animations; root = wrapper; units = "m";
       }
     } else {
@@ -100,13 +99,25 @@ export async function parseSceneWithTransferables(
     restore();
     // Preserve texture metadata without allowing ObjectLoader to issue requests.
     for (const image of json.images ?? []) image.url = {};
+    const fetchedBlobs = new Map<string, Blob>();
     for (const image of textures.images) if (image.uri?.startsWith("blob:")) {
-      const response = await fetch(image.uri); image.blob = await response.blob();
-      URL.revokeObjectURL(image.uri); delete image.uri;
+      let blob = fetchedBlobs.get(image.uri);
+      if (!blob) {
+        const response = await fetch(image.uri);
+        blob = await response.blob();
+        fetchedBlobs.set(image.uri, blob);
+      }
+      image.blob = blob;
+      delete image.uri;
     }
+    for (const url of fetchedBlobs.keys()) URL.revokeObjectURL(url);
     return { result: { json, geometries, images: textures.images, units }, transferables };
   } finally {
-    for (const image of textures.images) if (image.uri?.startsWith("blob:")) URL.revokeObjectURL(image.uri);
+    const revoked = new Set<string>();
+    for (const image of textures.images) if (image.uri?.startsWith("blob:") && !revoked.has(image.uri)) {
+      revoked.add(image.uri);
+      URL.revokeObjectURL(image.uri);
+    }
     if (root) disposeObject(root);
   }
 }
