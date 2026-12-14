@@ -30,7 +30,7 @@ async function choicesFor(context: OpenViewerContext): Promise<readonly ArrayCho
 }
 
 async function openArray(context: OpenViewerContext): Promise<ViewerController> {
-  const { container, file, reportProgress, signal } = context;
+  const { container, file, reportProgress, reportPreview, signal } = context;
   const copy = selectMessages(context.locale, { "zh-CN": {
     empty: "空文件不包含 NumPy 数组。", indexing: "正在读取数组索引…", reading: "正在读取首个数组页…",
     ready: "NumPy 数组已打开", invalid: "文件已损坏，或不是受支持的 NumPy 数组。",
@@ -59,6 +59,7 @@ async function openArray(context: OpenViewerContext): Promise<ViewerController> 
     container.append(view.root);
     signal.addEventListener("abort", abort, { once: true });
     reportProgress({ stage: "ready", message: copy.ready });
+    reportPreview?.({ outcome: "success", kind: "structure" });
     return { dispose };
   } catch (error) {
     dispose();
