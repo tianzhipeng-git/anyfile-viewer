@@ -40,8 +40,8 @@
 | Matroska `.mka` | Opus / Vorbis / FLAC / AAC | 48 kHz stereo 单主轨 + seek index | `non-native-audio` | 3 | implemented | — |
 | AIFF / AIFC `fl32` | PCM S16BE / S24BE / F32BE | 1–2 ch，8–96 kHz | `ffmpeg-audio` | 3 | implemented | — |
 | ASF audio-only `.wma` | WMA v1 / v2 | 1–2 ch，8–96 kHz | `ffmpeg-audio` | 3 | implemented | 拒绝含视频流的 ASF |
-| RIFF/WAVE | IMA/MS ADPCM | — | `ffmpeg-audio` | 0 | candidate | Mediabunny 明确不支持 ADPCM |
-| M4A/MP4 audio-only | ALAC | 16/24-bit | `ffmpeg-audio` | 0 | planned | Mediabunny 1.55.3 不识别 `alac` |
+| RIFF/WAVE | IMA/MS ADPCM | 1–2 ch，8–96 kHz | `ffmpeg-audio` | 3 | implemented | Mediabunny 不支持 ADPCM，由 FFmpeg 解码 |
+| M4A/MP4 audio-only | ALAC | 1–2 ch，8–96 kHz | `ffmpeg-audio` | 3 | implemented | Mediabunny 不识别 `alac`，由 FFmpeg 解码；拒绝含视频轨的 MP4 |
 | Ogg audio-only | FLAC | — | `ffmpeg-audio` | 0 | blocked | Mediabunny Ogg `getCodec()` 返回 null |
 | M4A / ADTS | HE-AAC / AAC Main | — | `non-native` / `ffmpeg-audio` | 0 | blocked | 本机 FFmpeg 缺对应编码器生成固定样例 |
 | APE / Musepack / AMR / AC-3 / DTS / AU / RA | 各编码 | — | `ffmpeg-audio` | 0 | candidate / deferred | 需分别评审专利、许可与解码成本 |

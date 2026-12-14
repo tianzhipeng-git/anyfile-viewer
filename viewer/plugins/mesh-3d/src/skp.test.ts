@@ -19,7 +19,8 @@ it.each(["chair-and-table.skp", "chapel-v17.skp", "model-v25.skp"])("parses %s t
   const buffer = fixture(name);
   const file = new File([buffer], "model.SKP");
   expect(await probeMesh3d({ file, signal: new AbortController().signal })).toBe(3);
-  const glb = parseSkpForViewer(buffer);
+  const { glb, texturesOmitted } = parseSkpForViewer(buffer);
+  expect(texturesOmitted).toBe(false);
   const json = JSON.parse(new TextDecoder().decode(new Uint8Array(glb, 20, new DataView(glb).getUint32(12, true))));
   expect(json.asset.version).toBe("2.0");
   expect(json.meshes.length).toBeGreaterThan(0);
@@ -30,7 +31,7 @@ it.each(["chair-and-table.skp", "chapel-v17.skp", "model-v25.skp"])("parses %s t
 });
 
 it("preserves component placement, units and reusable meshes through the rendering adapter", async () => {
-  const glb = parseSkpForViewer(fixture("chair-and-table.skp"));
+  const { glb } = parseSkpForViewer(fixture("chair-and-table.skp"));
   const doc = await loadGltf(glb, { file: new File([], "model.skp"), container: document.createElement("div"), signal: new AbortController().signal, locale: "en", reportProgress() {} });
   try {
     expect(doc.units).toBe("m");
@@ -49,7 +50,7 @@ it("rejects renamed and truncated files", async () => {
   expect(() => parseSkpForViewer(new ArrayBuffer(0))).toThrow();
 });
 
-it.each([263, 513])("checks %i MiB declared ZIP expansion before decoding", size => {
+it.each([512, 769])("checks %i MiB declared ZIP expansion before decoding", size => {
   const zip = zipSync({ "model.dat": new Uint8Array([1]) });
   const view = new DataView(zip.buffer);
   for (let i = 0; i < zip.length - 4; i++) {
@@ -57,7 +58,7 @@ it.each([263, 513])("checks %i MiB declared ZIP expansion before decoding", size
   }
   const bytes = new Uint8Array(69 + zip.length);
   bytes.set(new Uint8Array(fixture("model-v25.skp"), 0, 69)); bytes.set(zip, 69);
-  if (size === 263) expect(() => validateSkpInput(bytes)).not.toThrow();
+  if (size === 512) expect(() => validateSkpInput(bytes)).not.toThrow();
   else expect(() => validateSkpInput(bytes)).toThrow(RangeError);
 });
 
@@ -70,7 +71,7 @@ it("allows the living-room texture workload and reports actual over-budget pixel
 // Opt-in local regression: never copy a user's private model into the repository.
 it.skipIf(!process.env.SKP_TEST_FILE)("opens the supplied large model through SKP and texture preflight", async () => {
   const bytes = new Uint8Array(readFileSync(process.env.SKP_TEST_FILE!));
-  const glb = parseSkpForViewer(bytes.buffer);
+  const { glb } = parseSkpForViewer(bytes.buffer);
   const view = new DataView(glb);
   const json = JSON.parse(new TextDecoder().decode(new Uint8Array(glb, 20, view.getUint32(12, true))));
   expect(json.meshes.length).toBeGreaterThan(0);
@@ -84,10 +85,31 @@ it.skipIf(!process.env.SKP_TEST_FILE)("opens the supplied large model through SK
   checkTexturePixelBudget(pixels, "en");
 }, 60_000);
 
-it("rejects excessive placed instances before generating render buffers", () => {
+it("permits 5,000 placed instances and rejects excessive instances before generating render buffers", () => {
   const scene = buildInstancedScene(fixture("chair-and-table.skp"));
-  scene.sceneHierarchy.children = Array(4097).fill({ ...scene.sceneHierarchy, children: [] });
+  scene.sceneHierarchy.children = Array(5_000).fill({ ...scene.sceneHierarchy, children: [] });
+  expect(validateSkpScene(scene)).toEqual({ includeTextures: true });
+  scene.sceneHierarchy.children = Array(16_385).fill({ ...scene.sceneHierarchy, children: [] });
   expect(() => validateSkpScene(scene)).toThrow(RangeError);
+});
+
+it("falls back to untextured geometry instead of failing when textures exceed memory budgets", () => {
+  const scene = buildInstancedScene(fixture("chapel-v17.skp"));
+  expect(validateSkpScene(scene)).toEqual({ includeTextures: true });
+  // Fake a 4096x4096 PNG header repeated 5 times (> 64 Mi decoded pixels).
+  const pngHeader = new Uint8Array(24);
+  const view = new DataView(pngHeader.buffer);
+  view.setUint32(0, 0x89504e47);
+  view.setUint32(4, 0x0d0a1a0a);
+  view.setUint32(12, 0x49484452);
+  view.setUint32(16, 4096);
+  view.setUint32(20, 4096);
+  scene.textures = Array.from({ length: 5 }, (_, index) => ({
+    ...scene.textures[0],
+    filename: `tex-${index}.png`,
+    data: pngHeader,
+  }));
+  expect(validateSkpScene(scene)).toEqual({ includeTextures: false });
 });
 
 it("honors probe cancellation", async () => {

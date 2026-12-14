@@ -6,7 +6,7 @@
 
 - **插件 ID**：`pdfjs-pdf`
 - **支持格式**：`.pdf`（`application/pdf`）及兼容 PDF 的 `.ai`（通过 PDF 签名识别）
-- **能力**：分页浏览与页码跳转、缩放、适合宽度/适合页面、大纲目录与缩略图侧栏、密码保护 PDF 解锁
+- **能力**：分页浏览与页码跳转、缩放、适合宽度/适合页面、大纲目录与缩略图侧栏、密码保护 PDF 解锁、可选中复制的文本层
 - **示例文件**：见 [examples/](examples/README.md)
 
 ## 实现原理
@@ -20,6 +20,7 @@
    - 使用 `pdfjs-dist` 的 `getDocument()`，Worker 指向 `pdf.worker.min.mjs`
    - CMap、ICC、标准字体、WASM 等辅助资源从 `/vendor/pdfjs/{version}/` 静态目录加载（由 `scripts/prepare-pdfjs-assets.mjs` 准备）
    - 将 `PDFDocumentProxy` 适配为 `@anyfile/viewer-rendering/paged` 的 `PagedDocumentSource`：按可见区域按需加载页面与渲染 `<canvas>`，并按每页真实尺寸更新版面；超出 8 页活跃窗口时回收离屏 Canvas 并调用 `page.cleanup()`
+   - 实现 `getPageText`：用未缩放视口把 `getTextContent()` 的每个文本 run 换算为页面分数坐标（`scale: 1`），交给共享分页外壳叠加可选中透明文本层（`pdf-text.ts`）；工具栏「文本层」按钮可开关
    - 后台异步解析 PDF 书签大纲（最多 500 项）并支持按需渲染侧栏缩略图
    - 缩放范围 37.5%–300%（基准按 96/72 CSS 比例换算），单 canvas 像素上限 1,600 万像素
 
@@ -40,7 +41,7 @@
 ## 已知限制
 
 - 仅处理 PDF 内容；旧版 PostScript `.ai` 由 postscript 插件处理，不支持 XPS、DjVu
-- 不支持表单填写、批注编辑、文本选择复制（PDF.js 文本层未启用）
+- 不支持表单填写、批注编辑；文本选择复制依赖 PDF.js 文本层（已启用，可在工具栏关闭）
 - 复杂字体/色彩管理依赖静态资源是否完整部署；缺失时可能出现乱码或色彩偏差
 - 单页 Canvas 按 1600 万像素预算降低实际渲染比例，极大页面的细节清晰度会受限
 - 加密 PDF 仅支持打开密码，不支持证书签名验证

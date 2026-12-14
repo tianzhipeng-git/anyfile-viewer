@@ -12,6 +12,7 @@ import {
 } from "@anyfile/viewer-ui";
 
 import type { CertificateReport } from "./certificate";
+import type { CsrReport, FileKind } from "./container";
 
 export interface ViewCertificate {
   readonly report: CertificateReport;
@@ -19,7 +20,10 @@ export interface ViewCertificate {
 }
 
 export interface CertificateViewOptions {
+  readonly kind: FileKind;
   readonly certificates: readonly ViewCertificate[];
+  readonly csr?: CsrReport;
+  readonly csrFingerprints?: { readonly sha256: string; readonly sha1: string };
   readonly fileName: string;
   readonly fileSize: number;
   readonly locale: Locale;
@@ -43,6 +47,9 @@ function copyFor(locale: Locale) {
       expired: "Expired", notYetValid: "Not yet valid", valid: "Currently valid",
       caBadge: "CA certificate", leafBadge: "End entity", critical: "critical", none: "None",
       certificates: "Certificates", fileSize: "File size", pathLength: "Path length constraint",
+      csrTitle: "Certificate signing request", csrBadge: "CSR", pkcs7Badge: "PKCS#7 bundle",
+      csrSubject: "Requested subject", csrPublicKey: "Requested public key",
+      requestedExtensions: "Requested extensions",
     },
     "zh-CN": {
       summary: "证书摘要", subject: "使用者", issuer: "颁发者", serialNumber: "序列号",
@@ -55,6 +62,9 @@ function copyFor(locale: Locale) {
       expired: "已过期", notYetValid: "尚未生效", valid: "当前有效",
       caBadge: "CA 证书", leafBadge: "终端实体", critical: "关键", none: "无",
       certificates: "证书", fileSize: "文件大小", pathLength: "路径长度限制",
+      csrTitle: "证书签名请求", csrBadge: "CSR", pkcs7Badge: "PKCS#7 包",
+      csrSubject: "请求的使用者", csrPublicKey: "请求的公钥",
+      requestedExtensions: "请求的扩展",
     },
   });
 }
@@ -90,13 +100,61 @@ function stringList(items: readonly string[], copy: Copy, mono = false) {
 }
 
 export function createCertificateView(options: CertificateViewOptions): CertificateView {
-  const { certificates, fileName, fileSize, locale } = options;
+  const { kind, certificates, csr, csrFingerprints, fileName, fileSize, locale } = options;
   const copy = copyFor(locale);
   const shell = createInspectorShell({
     className: "anyfile-certificate-viewer",
     title: fileName,
     extraStyles,
   });
+
+  const extensionRows = (extensions: readonly { name: string; oid: string; critical: boolean; summary: string; items: readonly string[] }[]) => {
+    const table = createDataTable({
+      columns: [{ label: "Extension", width: "36%" }, { label: "Value" }],
+      rows: extensions.map((extension) => {
+        const nameCell = el(
+          "div",
+          undefined,
+          el("span", undefined, extension.critical ? `${extension.name} (${copy.critical})` : extension.name),
+          el("span", "anyfile-certificate-viewer__oid", extension.oid),
+        );
+        const valueCell = el("div");
+        if (extension.summary) valueCell.append(el("div", "anyfile-inspector__mono", extension.summary));
+        if (extension.items.length > 0) valueCell.append(stringList(extension.items, copy));
+        if (!extension.summary && extension.items.length === 0) valueCell.textContent = copy.none;
+        return [nameCell, valueCell];
+      }),
+      stickyHeader: false,
+    });
+    return table.element;
+  };
+
+  if (kind === "csr" && csr) {
+    shell.setTitle(
+      csr.subject.display || fileName,
+      [copy.csrBadge, `${copy.fileSize}: ${formatBytes(fileSize, locale)}`].filter(Boolean).join(" · "),
+    );
+    shell.setBadges([]);
+    const publicKey = [
+      csr.publicKeyAlgorithm || undefined,
+      csr.publicKeyBits ? `${csr.publicKeyBits} bits` : undefined,
+      csr.publicKeyCurve,
+    ].filter(Boolean).join(" · ");
+    const summaryItems: KeyValueItem[] = [
+      { label: copy.csrSubject, value: csr.subject.display, hidden: !csr.subject.display },
+      { label: copy.version, value: `v${csr.version}` },
+      { label: copy.signatureAlgorithm, value: csr.signatureAlgorithm, hidden: !csr.signatureAlgorithm },
+      { label: copy.csrPublicKey, value: publicKey, hidden: !publicKey },
+      { label: copy.fingerprintSha256, value: csrFingerprints?.sha256 ?? "", mono: true, hidden: !csrFingerprints?.sha256 },
+      { label: copy.fingerprintSha1, value: csrFingerprints?.sha1 ?? "", mono: true, hidden: !csrFingerprints?.sha1 },
+    ];
+    const body: HTMLElement[] = [createSection(copy.csrTitle, createKeyValueList(summaryItems))];
+    if (csr.requestedExtensions.length > 0) {
+      body.push(createSection(copy.requestedExtensions, extensionRows(csr.requestedExtensions)));
+    }
+    shell.viewport.replaceChildren(...body);
+    return { root: shell.root, dispose: () => shell.dispose() };
+  }
 
   const renderSummary = (report: CertificateReport, entry: ViewCertificate) => {
     const status = validity(report, copy);
@@ -147,24 +205,7 @@ export function createCertificateView(options: CertificateViewOptions): Certific
       body.push(createSection(copy.subjectAltNames, sanTable.element));
     }
 
-    const extTable = createDataTable({
-      columns: [{ label: "Extension", width: "36%" }, { label: "Value" }],
-      rows: report.extensions.map((extension) => {
-        const nameCell = el(
-          "div",
-          undefined,
-          el("span", undefined, extension.critical ? `${extension.name} (${copy.critical})` : extension.name),
-          el("span", "anyfile-certificate-viewer__oid", extension.oid),
-        );
-        const valueCell = el("div");
-        if (extension.summary) valueCell.append(el("div", "anyfile-inspector__mono", extension.summary));
-        if (extension.items.length > 0) valueCell.append(stringList(extension.items, copy));
-        if (!extension.summary && extension.items.length === 0) valueCell.textContent = copy.none;
-        return [nameCell, valueCell];
-      }),
-      stickyHeader: false,
-    });
-    body.push(createSection(copy.extensions, extTable.element));
+    body.push(createSection(copy.extensions, extensionRows(report.extensions)));
 
     if (
       report.crlDistributionPoints.length > 0 || report.ocspUrls.length > 0

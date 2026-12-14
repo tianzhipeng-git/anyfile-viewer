@@ -5,6 +5,7 @@ import { createViewerTestContext, truncated, type ViewerTestContext } from "@any
 import { gzipSync, unzipSync, zipSync } from "fflate";
 
 import { iworkViewer } from "./index";
+import { IworkPackage, PackageLimitError } from "./package";
 
 const contexts: ViewerTestContext[] = [];
 
@@ -127,6 +128,34 @@ describe("iWork viewer", () => {
     const bomb = new Uint8Array([0, 5, 0, 0, 0x80, 0x80, 0x80, 0x80, 0x04]);
     const test = context(new File([zipSync({ "Index/Document.iwa": bomb })], "bomb.pages"));
     await expect(iworkViewer.open(test.context)).rejects.toMatchObject({ code: "resource-limit" });
+  });
+
+  it("enforces decompression byte limits for oversized and forged-size ZIP entries", async () => {
+    const validZip = zipSync({ "payload.bin": new Uint8Array(8192).fill(0x41) }, { level: 6 }).slice();
+    const validPkg = await IworkPackage.open(new Blob([validZip]), new AbortController().signal);
+    try {
+      await expect(validPkg.bytes("payload.bin", 1024)).rejects.toBeInstanceOf(PackageLimitError);
+      await expect(validPkg.blob("payload.bin", 1024)).rejects.toBeInstanceOf(PackageLimitError);
+    } finally {
+      await validPkg.close();
+    }
+
+    const forgedZip = validZip.slice();
+    const view = new DataView(forgedZip.buffer);
+    view.setUint32(22, 16, true); // local header uncompressedSize = 16
+    for (let i = 0; i <= forgedZip.byteLength - 46; i += 1) {
+      if (view.getUint32(i, true) === 0x02014b50) {
+        view.setUint32(i + 24, 16, true); // central directory uncompressedSize = 16
+      }
+    }
+    const forgedPkg = await IworkPackage.open(new Blob([forgedZip]), new AbortController().signal);
+    try {
+      expect(forgedPkg.size("payload.bin")).toBe(16);
+      await expect(forgedPkg.bytes("payload.bin", 1024)).rejects.toThrow();
+      await expect(forgedPkg.blob("payload.bin", 1024)).rejects.toThrow();
+    } finally {
+      await forgedPkg.close();
+    }
   });
 
   it("stops cleanly when aborted while opening or after activation", async () => {

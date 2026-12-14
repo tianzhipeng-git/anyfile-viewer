@@ -124,4 +124,29 @@ describe("legacy-office ./extract", () => {
     const ctx = exampleContext("unsupported-encrypted.doc");
     await expect(extractor.inspect(ctx)).rejects.toMatchObject({ code: "invalid-file" });
   });
+
+  it("range-reads CFBF sectors via source.readSync without calling full-file source.read", async () => {
+    const base = exampleContext("sample-doc.doc");
+    let asyncReadCalls = 0;
+    let syncReadCalls = 0;
+    const inspected = await extractor.inspect({
+      ...base,
+      source: {
+        name: base.source.name,
+        size: base.source.size,
+        filePath: base.source.filePath,
+        async read(offset, length, signal) {
+          asyncReadCalls += 1;
+          return base.source.read(offset, length, signal);
+        },
+        readSync(offset, target) {
+          syncReadCalls += 1;
+          return base.source.readSync(offset, target);
+        },
+      },
+    });
+    expect(inspected.metadata).toMatchObject({ format: "doc" });
+    expect(asyncReadCalls).toBe(0);
+    expect(syncReadCalls).toBeGreaterThan(0);
+  });
 });

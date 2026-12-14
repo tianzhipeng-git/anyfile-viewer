@@ -1,0 +1,32 @@
+{
+  "runtimeSets": [
+    {
+      "id": "libcdr",
+      "version": "0.1.11-anyfile.1",
+      "assetPatterns": [
+        "public/vendor/libcdr/0.1.11-anyfile.1/**"
+      ],
+      "coldStartGroups": [
+        {
+          "id": "parser",
+          "assetPatterns": [
+            "public/vendor/libcdr/0.1.11-anyfile.1/cdr.mjs",
+            "public/vendor/libcdr/0.1.11-anyfile.1/cdr.wasm",
+            "public/vendor/libcdr/0.1.11-anyfile.1/converters.dat"
+          ]
+        }
+      ],
+      "sources": [
+        "same-origin"
+      ],
+      "implementationFiles": [
+        "viewer/plugins/coreldraw/src/types.ts",
+        "viewer/plugins/coreldraw/src/kernel.worker.ts"
+      ],
+      "requiredMarkers": [
+        "0.1.11-anyfile.1",
+        "cdr.mjs"
+      ]
+    }
+  ]
+}

@@ -135,6 +135,69 @@ function result(format: RasterFormat, width: number, height: number, rgba: Uint8
   return { width, height, rgba, format, bitDepth, hasAlpha, colorSpace: "unknown", orientation: 1, orientationApplied: true, icc: "none", pageIndex: 0, pageCount: 1, tiled: false, compression: "none" };
 }
 
+export interface PnmHeaderSummary {
+  readonly format: RasterFormat;
+  readonly width: number;
+  readonly height: number;
+  readonly bitDepth: number;
+  readonly hasAlpha: boolean;
+}
+
+/** Parses Netpbm (P1–P7) metadata from a header prefix and total file size without decoding pixels. */
+export function inspectPnmMetadata(bytes: Uint8Array, fileSize: number): PnmHeaderSummary {
+  if (bytes.length < 3 || bytes[0] !== 0x50 || bytes[1] < 0x31 || bytes[1] > 0x37) invalid();
+  if (bytes[1] === 0x37) {
+    let offset = 3;
+    const values = new Map<string, string>();
+    let ended = false;
+    while (offset < bytes.length) {
+      const lineEnd = bytes.indexOf(0x0a, offset);
+      if (lineEnd < 0) invalid();
+      const line = new TextDecoder("ascii", { fatal: true }).decode(bytes.subarray(offset, lineEnd)).trim();
+      offset = lineEnd + 1;
+      if (!line || line.startsWith("#")) continue;
+      if (line === "ENDHDR") { ended = true; break; }
+      const separator = line.search(/\s/);
+      if (separator < 1) invalid();
+      values.set(line.slice(0, separator), line.slice(separator).trim());
+    }
+    if (!ended || !values.has("WIDTH") || !values.has("HEIGHT") || !values.has("DEPTH") || !values.has("MAXVAL")) invalid();
+    const width = Number(values.get("WIDTH"));
+    const height = Number(values.get("HEIGHT"));
+    const depth = Number(values.get("DEPTH"));
+    const maximum = Number(values.get("MAXVAL"));
+    const tuple = values.get("TUPLTYPE") ?? "";
+    const channelsByTuple: Record<string, number> = {
+      BLACKANDWHITE: 1, GRAYSCALE: 1, RGB: 3, BLACKANDWHITE_ALPHA: 2, GRAYSCALE_ALPHA: 2, RGB_ALPHA: 4,
+    };
+    if ((tuple && channelsByTuple[tuple] !== depth) || ![1, 2, 3, 4].includes(depth) || !Number.isInteger(maximum) || maximum < 1 || maximum > 65535) invalid();
+    const pixels = checkedPixelCount(width, height);
+    const bytesPerSample = maximum < 256 ? 1 : 2;
+    const required = pixels * depth * bytesPerSample;
+    if (!Number.isSafeInteger(required) || offset + required !== fileSize) invalid();
+    return { format: "PAM", width, height, bitDepth: maximum > 255 ? 16 : maximum === 1 ? 1 : 8, hasAlpha: depth === 2 || depth === 4 };
+  }
+
+  const kind = bytes[1] - 0x30;
+  const tokens = new Tokens(bytes);
+  if (tokens.next() !== `P${kind}`) invalid();
+  const width = Number(tokens.next());
+  const height = Number(tokens.next());
+  const pixels = checkedPixelCount(width, height);
+  const bitmap = kind === 1 || kind === 4;
+  const maximum = bitmap ? 1 : Number(tokens.next());
+  if (!Number.isInteger(maximum) || maximum < 1 || maximum > 65535) invalid();
+  const channels = kind === 3 || kind === 6 ? 3 : 1;
+  if (kind >= 4) {
+    const offset = tokens.binaryOffset();
+    const bytesPerSample = maximum < 256 ? 1 : 2;
+    const required = kind === 4 ? Math.ceil(width / 8) * height : pixels * channels * bytesPerSample;
+    if (!Number.isSafeInteger(required) || offset + required !== fileSize) invalid();
+  }
+  const format: RasterFormat = bitmap ? "PBM" : channels === 1 ? "PGM" : "PPM";
+  return { format, width, height, bitDepth: maximum > 255 ? 16 : bitmap ? 1 : 8, hasAlpha: false };
+}
+
 export function decodePnm(bytes: Uint8Array): DecodedRaster {
   if (bytes.length < 3 || bytes[0] !== 0x50 || bytes[1] < 0x31 || bytes[1] > 0x37) invalid();
   if (bytes[1] === 0x37) return decodePam(bytes);

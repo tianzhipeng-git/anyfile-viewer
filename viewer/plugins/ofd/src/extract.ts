@@ -12,7 +12,7 @@ import {
 } from "@anyfile/viewer-protocol";
 import type { PagedTextWord } from "@anyfile/viewer-rendering/paged";
 
-import { loadOfdDocument, type OfdDocument } from "./document";
+import { loadOfdDocument, type LoadOfdOptions, type OfdDocument } from "./document";
 import { OFD_LIMITS } from "./limits";
 import { loadOfdPage } from "./model";
 import { OfdLimitError, OfdPackage } from "./package";
@@ -28,7 +28,11 @@ function mapError(error: unknown): never {
   throw new AgentError("invalid-file", "The file is not a readable OFD document.", { pluginId: PLUGIN_ID, cause: error });
 }
 
-async function withDocument<T>(context: ExtractContext, run: (doc: OfdDocument) => Promise<T>): Promise<T> {
+async function withDocument<T>(
+  context: ExtractContext,
+  run: (doc: OfdDocument) => Promise<T>,
+  options?: LoadOfdOptions,
+): Promise<T> {
   if (context.signal.aborted) throw abortError();
   if (context.file.size > OFD_LIMITS.maxInputBytes) {
     throw new AgentError("resource-limit", "The OFD document exceeds safety limits.", { pluginId: PLUGIN_ID });
@@ -36,7 +40,7 @@ async function withDocument<T>(context: ExtractContext, run: (doc: OfdDocument) 
   let pkg: OfdPackage | undefined;
   try {
     pkg = await OfdPackage.open(context.file, context.signal);
-    return await run(await loadOfdDocument(pkg));
+    return await run(await loadOfdDocument(pkg, options));
   } catch (error) {
     return mapError(error);
   } finally {
@@ -92,7 +96,7 @@ const ofdExtractor: StructuredExtractor = {
           return { id: `page:${index + 1}`, title: count ? `Page ${index + 1} (${count} seal${count === 1 ? "" : "s"})` : `Page ${index + 1}`, kind: "page" };
         }),
       };
-    });
+    }, { loadResources: false, loadAnnotations: false });
   },
 
   read(context: ExtractContext, params: ReadParams): Promise<ReadResult> {

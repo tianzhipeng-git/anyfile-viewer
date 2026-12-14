@@ -23,7 +23,7 @@ Run `anyfile --version`. If the command is not found, use `npx -y anyfile-cli` i
 anyfile inspect ./data.sqlite
 ```
 
-This prints JSON: the detected format, `capabilities`, format `metadata`, and readable `targets`.
+This prints JSON: the detected format, `capabilities`, `renderEngines`, format `metadata`, and readable `targets`. Pass several paths (`anyfile inspect a b c`) to batch-probe them in one call; the output is then an array of `{ path, result }` (or `{ path, error }`) objects.
 
 ```json
 {
@@ -31,6 +31,7 @@ This prints JSON: the detected format, `capabilities`, format `metadata`, and re
   "formatName": "SQLite viewer",
   "matchedBy": "extension",
   "capabilities": ["read", "query"],
+  "renderEngines": ["chromium"],
   "metadata": { "sizeBytes": 12288, "tableCount": 2, "tables": [{ "name": "users", "rows": 5, "columns": ["id:INTEGER", "name:TEXT"] }] },
   "targets": [
     { "id": "schema", "title": "Database Schema", "kind": "entry" },
@@ -38,6 +39,8 @@ This prints JSON: the detected format, `capabilities`, format `metadata`, and re
   ]
 }
 ```
+
+`renderEngines` lists how the file can be rendered to PNG: `chromium` is present whenever the file routes to a plugin (so nearly always), and `node-pixel` is added when the format renders natively without a browser. Use it to know that `render` works even when `capabilities` omits `render`.
 
 `metadata` often answers the question on its own (page count, table schemas, author, dimensions). Stop there if it does.
 
@@ -47,7 +50,7 @@ This prints JSON: the detected format, `capabilities`, format `metadata`, and re
 |---|---|---|
 | Text, tables, or JSON | `anyfile read <path> [--target <id>]` | `capabilities` contains `read` |
 | Filter or aggregate data | `anyfile query <path> --sql "<SELECT ...>"` | `capabilities` contains `query` |
-| See what it looks like | `anyfile render <path> [--target <id>] --out preview.png` | Images, pages, drawings, models, slides |
+| See what it looks like | `anyfile render <path> [--target <id>] --out preview.png` | `renderEngines` is non-empty (almost always) |
 
 ### 3. Read
 

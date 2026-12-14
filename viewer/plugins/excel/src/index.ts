@@ -1,4 +1,3 @@
-import { read, utils, type WorkBook, type WorkSheet } from "xlsx";
 import {
   ViewerError,
   selectMessages,
@@ -6,38 +5,14 @@ import {
   type OpenViewerContext,
   type ViewerController,
   abortError,
-  readBlob,
 } from "@anyfile/viewer-protocol";
 import { createPagedTableViewer, type TableViewerPage } from "@anyfile/viewer-ui";
 
+import { openExcelSession, type ExcelPageData, type ExcelSession } from "./excel-client";
 import { excelManifest } from "./manifest";
+import { MAX_COLUMNS, MAX_FILE_BYTES, columnLabel, type SheetMetrics } from "./workbook";
 
-const MAX_FILE_BYTES = 128 * 1024 * 1024;
-const MAX_PARSED_CELLS = 1_000_000;
-const MAX_WORKSHEETS = 100;
-const MAX_COLUMNS = 200;
 const PAGE_SIZE = 100;
-const ZIP_BASED_EXTENSIONS = [".xlsx", ".xlsm", ".xlsb", ".ods", ".numbers"];
-
-type Sheet = {
-  sheet: string;
-  data: unknown[][];
-};
-
-function hasZipSignature(bytes: ArrayBuffer) {
-  if (bytes.byteLength < 4) return false;
-  const signature = new Uint8Array(bytes, 0, 4);
-  return signature[0] === 0x50 && signature[1] === 0x4b && (
-    (signature[2] === 0x03 && signature[3] === 0x04) ||
-    (signature[2] === 0x05 && signature[3] === 0x06) ||
-    (signature[2] === 0x07 && signature[3] === 0x08)
-  );
-}
-
-function requiresZipContainer(fileName: string) {
-  const normalizedName = fileName.toLowerCase();
-  return ZIP_BASED_EXTENSIONS.some((extension) => normalizedName.endsWith(extension));
-}
 
 type ExcelCopy = {
   chooseSheet: string;
@@ -57,7 +32,8 @@ type ExcelCopy = {
 };
 
 function getCopy(locale: OpenViewerContext["locale"]): ExcelCopy {
-  return selectMessages(locale, { en: {
+  return selectMessages(locale, {
+    en: {
       chooseSheet: "Choose worksheet",
       previous: "Previous",
       next: "Next",
@@ -73,89 +49,49 @@ function getCopy(locale: OpenViewerContext["locale"]): ExcelCopy {
       reading: "Reading the Excel workbook…",
       parsing: "Parsing worksheets…",
       ready: "Excel workbook opened",
-    }, "zh-CN": {
-    chooseSheet: "选择工作表",
-    previous: "上一页",
-    next: "下一页",
-    emptyWorkbook: "工作簿中没有工作表。",
-    emptySheet: "这个工作表没有可显示的单元格。",
-    emptySheetMeta: (name) => `${name} · 空工作表`,
-    sheetRows: (first, last, rows, truncated) =>
-      `${first}–${last} / ${rows} 行${truncated ? ` · 仅显示前 ${MAX_COLUMNS} 列` : ""}`,
-    tooLarge: "Excel 工作簿超过浏览器安全资源上限。",
-    invalid: "文件内容不是有效的 XLSX/XLSM 工作簿。",
-    damaged: "Excel 工作簿已损坏或包含不支持的内容。",
-    openFailed: "无法打开 Excel 工作簿。",
-    reading: "正在读取 Excel 工作簿…",
-    parsing: "正在解析工作表…",
-    ready: "Excel 工作簿已打开",
-    } });
-}
-
-function columnLabel(index: number) {
-  let label = "";
-  for (let value = index; value > 0; value = Math.floor((value - 1) / 26)) {
-    label = String.fromCharCode(65 + ((value - 1) % 26)) + label;
-  }
-  return label;
-}
-
-function formatCellValue(value: unknown, locale: string) {
-  if (value === null || value === undefined) return "";
-  if (value instanceof Date) return value.toLocaleString(locale);
-  return String(value);
-}
-
-function parseSheet(sheet: WorkSheet, name: string, remainingCells: number, resourceMessage: string): Sheet {
-  if (!sheet["!ref"]) return { sheet: name, data: [] };
-  const sourceRange = utils.decode_range(sheet["!ref"]);
-  const lastColumn = Math.min(sourceRange.e.c, MAX_COLUMNS - 1);
-  const rowCount = sourceRange.e.r + 1;
-  const columnCount = lastColumn + 1;
-  if (rowCount * columnCount > remainingCells) {
-    throw new ViewerError("resource-limit", resourceMessage);
-  }
-
-  const data = utils.sheet_to_json<unknown[]>(sheet, {
-    header: 1,
-    raw: false,
-    defval: null,
-    blankrows: true,
-    range: { s: { r: 0, c: 0 }, e: { r: sourceRange.e.r, c: lastColumn } },
+    },
+    "zh-CN": {
+      chooseSheet: "选择工作表",
+      previous: "上一页",
+      next: "下一页",
+      emptyWorkbook: "工作簿中没有工作表。",
+      emptySheet: "这个工作表没有可显示的单元格。",
+      emptySheetMeta: (name) => `${name} · 空工作表`,
+      sheetRows: (first, last, rows, truncated) =>
+        `${first}–${last} / ${rows} 行${truncated ? ` · 仅显示前 ${MAX_COLUMNS} 列` : ""}`,
+      tooLarge: "Excel 工作簿超过浏览器安全资源上限。",
+      invalid: "文件内容不是有效的 XLSX/XLSM 工作簿。",
+      damaged: "Excel 工作簿已损坏或包含不支持的内容。",
+      openFailed: "无法打开 Excel 工作簿。",
+      reading: "正在读取 Excel 工作簿…",
+      parsing: "正在解析工作表…",
+      ready: "Excel 工作簿已打开",
+    },
   });
-  return { sheet: name, data };
 }
 
-function parseWorkbook(bytes: ArrayBuffer, resourceMessage: string): Sheet[] {
-  const workbook: WorkBook = read(bytes, {
-    type: "array",
-    dense: true,
-    cellFormula: false,
-    cellHTML: false,
-    cellStyles: false,
-    cellText: true,
-    sheetRows: MAX_PARSED_CELLS + 1,
-  });
-  if (workbook.SheetNames.length > MAX_WORKSHEETS) {
-    throw new ViewerError("resource-limit", resourceMessage);
-  }
-
-  let parsedCells = 0;
-  return workbook.SheetNames.map((name) => {
-    const sheet = parseSheet(
-      workbook.Sheets[name],
-      name,
-      MAX_PARSED_CELLS - parsedCells,
-      resourceMessage,
-    );
-    parsedCells += sheet.data.reduce((total, row) => total + row.length, 0);
-    return sheet;
-  });
+function formatPage(metrics: SheetMetrics, page: ExcelPageData, copy: ExcelCopy): TableViewerPage {
+  return {
+    columns: Array.from({ length: metrics.columnCount }, (_, index) => ({ label: columnLabel(index + 1) })),
+    rows: page.rows,
+    rowOffset: page.rowOffset,
+    hasMore: page.rowOffset + page.rows.length < metrics.rowCount,
+    meta:
+      metrics.rowCount === 0
+        ? copy.emptySheetMeta(metrics.name)
+        : copy.sheetRows(
+            page.rowOffset + 1,
+            page.rowOffset + page.rows.length,
+            metrics.rowCount,
+            metrics.actualColumnCount > MAX_COLUMNS,
+          ),
+    emptyMessage: copy.emptySheet,
+  };
 }
 
 function createWorkbookViewer(
   fileName: string,
-  sheets: Sheet[],
+  session: ExcelSession,
   signal: AbortSignal,
   locale: string,
   copy: ExcelCopy,
@@ -163,16 +99,17 @@ function createWorkbookViewer(
   return createPagedTableViewer({
     className: "anyfile-excel-viewer",
     fileName,
-    options: sheets.map((sheet, index) => ({ id: String(index), label: sheet.sheet })),
+    options: session.sheets.map((sheet, index) => ({ id: String(index), label: sheet.name })),
     selectorLabel: copy.chooseSheet,
     selectorDataAttribute: "sheet",
     previousLabel: copy.previous,
     nextLabel: copy.next,
     queryFailedMessage: copy.openFailed,
     signal,
-    loadPage(sheetId, requestedPage): TableViewerPage {
-      const sheet = sheets[Number(sheetId)];
-      if (!sheet) {
+    loadPage(sheetId, requestedPage): TableViewerPage | Promise<TableViewerPage> {
+      const sheetIndex = Number(sheetId);
+      const metrics = session.sheets[sheetIndex];
+      if (!metrics) {
         return {
           columns: [],
           rows: [],
@@ -182,34 +119,11 @@ function createWorkbookViewer(
           emptyMessage: copy.emptyWorkbook,
         };
       }
-
-      const rowCount = sheet.data.length;
-      const actualColumnCount = sheet.data.reduce(
-        (maximum, row) => Math.max(maximum, row.length),
-        0,
-      );
-      const columnCount = Math.min(actualColumnCount, MAX_COLUMNS);
-      const pageCount = Math.max(1, Math.ceil(rowCount / PAGE_SIZE));
-      const pageIndex = Math.min(requestedPage, pageCount - 1);
-      const rowOffset = pageIndex * PAGE_SIZE;
-      const rows = sheet.data.slice(rowOffset, rowOffset + PAGE_SIZE).map((row) =>
-        Array.from({ length: columnCount }, (_, index) => formatCellValue(row[index], locale))
-      );
-      return {
-        columns: Array.from({ length: columnCount }, (_, index) => ({ label: columnLabel(index + 1) })),
-        rows,
-        rowOffset,
-        hasMore: rowOffset + rows.length < rowCount,
-        meta: rowCount === 0
-          ? copy.emptySheetMeta(sheet.sheet)
-          : copy.sheetRows(
-              rowOffset + 1,
-              rowOffset + rows.length,
-              rowCount,
-              actualColumnCount > MAX_COLUMNS,
-            ),
-        emptyMessage: copy.emptySheet,
-      };
+      const pageOrPromise = session.getPage(sheetIndex, requestedPage, PAGE_SIZE, locale);
+      if (pageOrPromise instanceof Promise) {
+        return pageOrPromise.then((page) => formatPage(metrics, page, copy));
+      }
+      return formatPage(metrics, pageOrPromise, copy);
     },
   });
 }
@@ -219,12 +133,14 @@ async function openExcel(context: OpenViewerContext): Promise<ViewerController> 
   const copy = getCopy(context.locale);
   let disposed = false;
   let parsed = false;
+  let session: ExcelSession | undefined;
   let view: Awaited<ReturnType<typeof createWorkbookViewer>> | undefined;
   const dispose = () => {
     if (disposed) return;
     disposed = true;
     signal.removeEventListener("abort", dispose);
     view?.dispose();
+    session?.dispose();
   };
 
   try {
@@ -233,16 +149,11 @@ async function openExcel(context: OpenViewerContext): Promise<ViewerController> 
       throw new ViewerError("resource-limit", copy.tooLarge);
     }
     reportProgress({ stage: "reading", message: copy.reading, loaded: 0, total: file.size });
-    const bytes = (await readBlob(file.slice(0, file.size), signal)).buffer;
+    session = await openExcelSession(file, signal, copy);
     if (signal.aborted) throw abortError();
-    if (requiresZipContainer(file.name) && !hasZipSignature(bytes)) {
-      throw new ViewerError("invalid-file", copy.invalid);
-    }
     reportProgress({ stage: "parsing", message: copy.parsing, loaded: file.size, total: file.size });
-    const sheets = parseWorkbook(bytes, copy.tooLarge);
-    if (signal.aborted) throw abortError();
     parsed = true;
-    view = await createWorkbookViewer(file.name, sheets, signal, context.locale, copy);
+    view = await createWorkbookViewer(file.name, session, signal, context.locale, copy);
     if (signal.aborted) throw abortError();
     container.append(view.root);
     signal.addEventListener("abort", dispose, { once: true });

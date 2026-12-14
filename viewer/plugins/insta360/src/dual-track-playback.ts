@@ -26,6 +26,8 @@ interface DualTrackMedia {
   readonly start: number;
   readonly audioStart: number;
   readonly duration: number;
+  /** Lens frame edge in pixels. */
+  readonly size: number;
 }
 
 type MediaIterator = AsyncGenerator<WrappedCanvas | WrappedAudioBuffer, void, unknown>;
@@ -54,7 +56,7 @@ async function inspectDualTrackMedia(
     const dimensions = await Promise.all(videos.flatMap((track) => [track.getCodedWidth(), track.getCodedHeight()]));
     const codecs = await Promise.all([...videos.map((track) => track.getCodec()), audios[0].getCodec()]);
     if (dimensions.some((value) => value !== inspection.width)
-      || codecs[0] !== "hevc" || codecs[1] !== "hevc" || codecs[2] !== "aac") {
+      || (codecs[0] !== "hevc" && codecs[0] !== "avc") || codecs[1] !== codecs[0] || codecs[2] !== "aac") {
       throw new ViewerError("invalid-file", "Unexpected Insta360 media tracks.");
     }
     if (typeof VideoDecoder === "undefined" || typeof AudioDecoder === "undefined") {
@@ -74,7 +76,7 @@ async function inspectDualTrackMedia(
       throw new ViewerError("invalid-file", "Invalid Insta360 track timeline.");
     }
     signal.removeEventListener("abort", abort);
-    return { input, videos: [videos[0], videos[1]], audio: audios[0], start, audioStart, duration };
+    return { input, videos: [videos[0], videos[1]], audio: audios[0], start, audioStart, duration, size: inspection.width };
   } catch (error) {
     signal.removeEventListener("abort", abort);
     input.dispose();
@@ -243,7 +245,7 @@ export class DualTrackPlayback {
       const frames = await Promise.all(this.#videoSinks.map((sink) => sink.getCanvas(target)));
       if (this.#disposed || request !== this.#seekRequest) return;
       if (!frames[0] || !frames[1]) throw new Error("No frames at requested time.");
-      this.#renderer.setDualFrames(frames[0].canvas, frames[1].canvas, 3840, 3840, this.#projection);
+      this.#renderer.setDualFrames(frames[0].canvas, frames[1].canvas, this.#media.size, this.#media.size, this.#projection);
       if (this.#resumeAfterSeek) {
         this.#resumeAfterSeek = false;
         await this.play();
@@ -270,7 +272,7 @@ export class DualTrackPlayback {
         const right = second.value as WrappedCanvas;
         await this.waitUntil(Math.max(left.timestamp, right.timestamp), generation);
         if (!this.active(generation)) break;
-        this.#renderer.setDualFrames(left.canvas, right.canvas, 3840, 3840, this.#projection);
+        this.#renderer.setDualFrames(left.canvas, right.canvas, this.#media.size, this.#media.size, this.#projection);
         this.onPlayback?.();
       }
     } finally {

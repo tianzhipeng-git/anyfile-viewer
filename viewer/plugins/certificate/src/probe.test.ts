@@ -20,6 +20,12 @@ describe("X.509 certificate probe", () => {
     await expect(inspectCertificate(context("sample-leaf.der"))).resolves.toBe(4);
   });
 
+  it("recognizes CSRs and PKCS#7 bundles in PEM and DER", async () => {
+    await expect(inspectCertificate(context("sample-csr.pem"))).resolves.toBe(4);
+    await expect(inspectCertificate(context("sample-csr.der"))).resolves.toBe(4);
+    await expect(inspectCertificate(context("sample-chain.p7b"))).resolves.toBe(4);
+  });
+
   it("rejects private keys, disguised text, corrupt and truncated files", async () => {
     for (const name of ["disguised-private-key.pem", "corrupt-cert.crt", "truncated-cert.der"]) {
       await expect(inspectCertificate(context(name)), name).resolves.toBe(0);

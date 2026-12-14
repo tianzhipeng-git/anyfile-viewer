@@ -12,7 +12,7 @@ import {
 } from "@anyfile/viewer-protocol";
 import type { PagedTextWord } from "@anyfile/viewer-rendering/paged";
 
-import { loadXpsDocument, loadXpsPage, loadXpsProperties, type XpsDocumentModel } from "./document";
+import { loadXpsDocument, loadXpsPage, loadXpsProperties, type LoadXpsOptions, type XpsDocumentModel } from "./document";
 import { XPS_LIMITS } from "./limits";
 import { XpsLimitError, XpsPackage } from "./package";
 import { extractPageText } from "./text";
@@ -32,7 +32,11 @@ function mapError(error: unknown): never {
   throw new AgentError("invalid-file", "The file is not a readable XPS document.", { pluginId: PLUGIN_ID, cause: error });
 }
 
-async function withDocument<T>(context: ExtractContext, run: (loaded: Loaded) => Promise<T>): Promise<T> {
+async function withDocument<T>(
+  context: ExtractContext,
+  run: (loaded: Loaded) => Promise<T>,
+  options?: LoadXpsOptions,
+): Promise<T> {
   if (context.signal.aborted) throw abortError();
   if (context.file.size > XPS_LIMITS.maxInputBytes) {
     throw new AgentError("resource-limit", "The XPS document exceeds safety limits.", { pluginId: PLUGIN_ID });
@@ -40,7 +44,7 @@ async function withDocument<T>(context: ExtractContext, run: (loaded: Loaded) =>
   let pkg: XpsPackage | undefined;
   try {
     pkg = await XpsPackage.open(context.file, context.signal);
-    return await run({ pkg, doc: await loadXpsDocument(pkg) });
+    return await run({ pkg, doc: await loadXpsDocument(pkg, options) });
   } catch (error) {
     return mapError(error);
   } finally {
@@ -93,7 +97,7 @@ const xpsExtractor: StructuredExtractor = {
         },
         page: (index) => pageMarkdown(loaded, index, context.signal),
       }, params, PLUGIN_ID);
-    });
+    }, { loadOutline: false });
   },
 };
 

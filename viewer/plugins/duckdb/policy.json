@@ -6,10 +6,12 @@
       "versionPackageJson": "viewer/plugins/duckdb/node_modules/@duckdb/duckdb-wasm/package.json",
       "assetPatterns": [
         "public/vendor/duckdb/1.32.0/duckdb-*.wasm",
-        "public/vendor/duckdb/1.32.0/duckdb-*.worker.js"
+        "public/vendor/duckdb/1.32.0/duckdb-*.worker.js",
+        "public/vendor/duckdb/1.32.0/extensions/v1.4.3/wasm_eh/*.duckdb_extension.wasm"
       ],
       "agentAssetPatterns": [
-        "public/vendor/duckdb/1.32.0/duckdb-eh.wasm"
+        "public/vendor/duckdb/1.32.0/duckdb-eh.wasm",
+        "public/vendor/duckdb/1.32.0/extensions/v1.4.3/wasm_eh/*.duckdb_extension.wasm"
       ],
       "coldStartGroups": [
         {

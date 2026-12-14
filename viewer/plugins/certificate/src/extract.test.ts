@@ -31,8 +31,37 @@ describe("certificate ./extract", () => {
       fixture("isrg-root-x1.pem", { targetId: "cert:1" }),
       fixture("sample-leaf.der", { invalidBytes: bytesOf("truncated-cert.der") }),
       fixture("sample-ec.pem"),
+      fixture("sample-csr.pem"),
+      fixture("sample-csr.der"),
+      fixture("sample-chain.p7b"),
       { name: "bundle.pem", bytes: bundle(), targetId: "keys", invalidBytes: bytesOf("disguised-private-key.pem") },
     ]);
+  });
+
+  it("describes a CSR with requested subject, key and extensions", async () => {
+    const inspected = await extractor.inspect(context("sample-csr.pem"));
+    expect(inspected.metadata).toMatchObject({
+      encoding: "PEM",
+      kind: "csr",
+      version: 1,
+      subject: "C=US, O=Anyfile Examples, OU=Sample Requests, CN=csr.example.anyfile.invalid",
+      publicKey: "RSA 2048 bits",
+      requestedExtensions: expect.arrayContaining(["Subject Alternative Name", "Extended Key Usage"]),
+    });
+    expect(inspected.targets.map(({ id }) => id)).toEqual(["csr"]);
+    const body = await extractor.read(context("sample-csr.pem"), { maxBytes: HARD_READ_MAX_BYTES });
+    expect(body.content).toContain("## Certificate signing request");
+    expect(body.content).toContain("- **Requested extensions**:");
+    expect(body.content).toContain("DNS: www.csr.example.anyfile.invalid");
+    expect(body.content).toMatch(/- \*\*SHA-256 fingerprint\*\*: [0-9A-F]{2}(:[0-9A-F]{2})+/);
+  });
+
+  it("reads the certificates embedded in a PKCS#7 bundle", async () => {
+    const inspected = await extractor.inspect(context("sample-chain.p7b"));
+    expect(inspected.metadata).toMatchObject({ encoding: "DER", kind: "pkcs7", certificateCount: 2 });
+    const all = await extractor.read(context("sample-chain.p7b"), { maxBytes: HARD_READ_MAX_BYTES });
+    expect(all.content).toContain("CN=www.example.anyfile.invalid");
+    expect(all.content).toContain("Anyfile Sample Root CA");
   });
 
   it("decodes subject, validity, SANs, key and fingerprints", async () => {

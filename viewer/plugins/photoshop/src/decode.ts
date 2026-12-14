@@ -62,11 +62,13 @@ function byteValue(data: PixelArray, index: number) {
   return value;
 }
 
-function toEightBitRgba(data: PixelArray, pixelCount: number) {
+function toEightBitRgba(data: PixelArray, pixelCount: number): Uint8ClampedArray<ArrayBuffer> {
   if (data.length !== pixelCount * 4) throw new Error("Unexpected Photoshop composite pixel layout.");
+  if (data instanceof Uint8ClampedArray && data.buffer instanceof ArrayBuffer) {
+    return data as Uint8ClampedArray<ArrayBuffer>;
+  }
   const rgba = new Uint8ClampedArray(data.length);
-  if (data instanceof Uint8ClampedArray) rgba.set(data);
-  else for (let index = 0; index < data.length; index += 1) rgba[index] = byteValue(data, index);
+  for (let index = 0; index < data.length; index += 1) rgba[index] = byteValue(data, index);
   return rgba;
 }
 
@@ -96,7 +98,7 @@ function collectLayerSummaries(
   return out;
 }
 
-export function inspectPhotoshopDocument(buffer: ArrayBuffer): {
+export function inspectPhotoshopDocument(buffer: ArrayBuffer | Uint8Array): {
   readonly info: PhotoshopDocumentInfo;
   readonly channels: number;
   readonly layers: readonly PhotoshopLayerSummary[];
@@ -124,7 +126,7 @@ export function inspectPhotoshopDocument(buffer: ArrayBuffer): {
   };
 }
 
-export function decodePhotoshop(buffer: ArrayBuffer) {
+export function decodePhotoshop(buffer: ArrayBuffer | Uint8Array) {
   const psd = readPsd(buffer, {
     useImageData: true,
     skipLayerImageData: true,

@@ -40,17 +40,36 @@ export interface JxlSession {
   readonly loops: number;
 }
 
-/** Feeds the whole JPEG XL stream; callers must `image.free()` when done. */
-export async function openJxl(source: BinarySource, vendor: VendorAssets, signal: AbortSignal): Promise<JxlSession> {
+const INITIAL_JXL_CHUNK = 64 * 1024;
+const MAX_JXL_CHUNK = 4 * 1024 * 1024;
+const MAX_JXL_METADATA_SCAN_BYTES = 16 * 1024 * 1024;
+
+/**
+ * Feeds JPEG XL bytes progressively; when `metadataOnly` is true, stops early for non-animated
+ * images once the first keyframe is ready and caps scan volume to avoid reading oversized streams.
+ * Callers must `image.free()` when done.
+ */
+export async function openJxl(
+  source: BinarySource,
+  vendor: VendorAssets,
+  signal: AbortSignal,
+  options?: { readonly metadataOnly?: boolean },
+): Promise<JxlSession> {
   const jxl = await loadJxlRuntime(vendor);
   const image = new jxl.JxlImage();
+  const metadataOnly = options?.metadataOnly === true;
+  const maxBytes = metadataOnly ? Math.min(source.size, MAX_JXL_METADATA_SCAN_BYTES) : source.size;
   try {
     image.forceSrgb = true;
-    const chunkSize = 4 * 1024 * 1024;
-    for (let offset = 0; offset < source.size; offset += chunkSize) {
+    let chunkSize = INITIAL_JXL_CHUNK;
+    for (let offset = 0; offset < maxBytes; ) {
       if (signal.aborted) throw abortError();
-      image.feedBytes(await source.read(offset, chunkSize, signal));
+      const length = Math.min(chunkSize, maxBytes - offset);
+      image.feedBytes(await source.read(offset, length, signal));
+      offset += length;
       image.tryInit();
+      if (metadataOnly && image.loaded && image.animated === false && image.numLoadedKeyframes >= 1) break;
+      if (chunkSize < MAX_JXL_CHUNK) chunkSize = Math.min(MAX_JXL_CHUNK, chunkSize * 2);
     }
     image.tryInit();
     const { width, height } = image;

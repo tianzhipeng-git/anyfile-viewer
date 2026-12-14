@@ -38,6 +38,6 @@ describe("local resource paths", () => {
 describe("fixed PLY variants", () => {
   it("preserves indexed geometry and color in both byte orders", async () => {
     const {readFileSync}=await import("node:fs");const {loadPly}=await import("./ply");const {inspectObject,disposeObject}=await import("@anyfile/rendering-3d");
-    for(const endian of ["little","big"]){const bytes=readFileSync(`examples/binary-${endian}.ply`);const doc=loadPly(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength));expect(inspectObject(doc.root).size.toArray()).toEqual([1,1,1]);expect(inspectObject(doc.root).triangles).toBe(4);disposeObject(doc.root);}
+    for(const endian of ["little","big"]){const bytes=readFileSync(`examples/binary-${endian}.ply`);const doc=await loadPly(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength),new AbortController().signal);expect(inspectObject(doc.root).size.toArray()).toEqual([1,1,1]);expect(inspectObject(doc.root).triangles).toBe(4);disposeObject(doc.root);}
   });
 });

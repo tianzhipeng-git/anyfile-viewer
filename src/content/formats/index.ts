@@ -5,6 +5,8 @@ import { sceneExchangeFormats } from "./scene-exchange";
 import { ifcFormat } from "./ifc";
 import { visioFormats } from "./visio";
 import { mppFormat } from "./mpp";
+import { pubFormat } from "./pub";
+import { cdrFormat, cmxFormat } from "./cdr";
 import { dicomFormat } from "./dicom";
 import { niiFormat, nrrdFormat } from "./medical-volume";
 import { dwgFormat } from "./dwg";
@@ -21,6 +23,8 @@ import { lotus123Format } from "./123";
 import { threeGpFormat } from "./3gp";
 import { aacFormat } from "./aac";
 import { aiFormat } from "./ai";
+import { aifFormat } from "./aif";
+import { aviFormat } from "./avi";
 import { aabFormat } from "./aab";
 import { apngFormat } from "./apng";
 import { apkFormat } from "./apk";
@@ -30,6 +34,8 @@ import { avifFormat } from "./avif";
 import { bmpFormat } from "./bmp";
 import { brFormat } from "./br";
 import { bz2Format } from "./bz2";
+import { isoFormat } from "./iso";
+import { bsonFormat, cborFormat, msgpackFormat } from "./self-describing-binary";
 import { cbzFormat } from "./cbz";
 import { chmFormat } from "./chm";
 import { cr2Format } from "./cr2";
@@ -54,11 +60,13 @@ import { xpsFormat } from "./xps";
 import { ofdFormat } from "./ofd";
 import { etFormat } from "./et";
 import { flacFormat } from "./flac";
+import { flvFormat } from "./flv";
 import { fodsFormat } from "./fods";
 import { geotiffFormat } from "./geotiff";
 import { gifFormat } from "./gif";
 import { gzFormat } from "./gz";
 import { harFormat } from "./har";
+import { mboxFormat } from "./mbox";
 import { exrFormat, hdrFormat } from "./hdr-image";
 import { ddsFormat, ktxFormat } from "./gpu-texture";
 import { figFormat, sketchFormat } from "./design-source";
@@ -83,6 +91,7 @@ import { jxlFormat } from "./jxl";
 import { keyFormat } from "./key";
 import { kmzFormat } from "./kmz";
 import { kraFormat } from "./kra";
+import { logFormat } from "./log";
 import { lz4Format } from "./lz4";
 import { lrvFormat } from "./lrv";
 import { m2tsFormat } from "./m2ts";
@@ -92,6 +101,7 @@ import { mdFormat } from "./md";
 import { mkaFormat } from "./mka";
 import { mkvFormat } from "./mkv";
 import { movFormat } from "./mov";
+import { mpgFormat } from "./mpg";
 import { mp3Format } from "./mp3";
 import { mp4Format } from "./mp4";
 import { nefFormat } from "./nef";
@@ -149,6 +159,8 @@ import { vsixFormat } from "./vsix";
 import { wasmFormat } from "./wasm";
 import { warFormat } from "./war";
 import { wavFormat } from "./wav";
+import { wmaFormat } from "./wma";
+import { wmvFormat } from "./wmv";
 import { wb1Format } from "./wb1";
 import { webpFormat } from "./webp";
 import { webmFormat } from "./webm";
@@ -170,6 +182,7 @@ import { zstFormat } from "./zst";
 export const formatContents: readonly FormatContent[] = [
   ...mindMapFormats,
   ...visioFormats,
+  pubFormat,
   dicomFormat,
   ...sceneExchangeFormats, ifcFormat, dwgFormat, ...cadExchangeFormats, ...meshFormats,
   ...pointFormats,
@@ -178,15 +191,19 @@ export const formatContents: readonly FormatContent[] = [
   threeGpFormat,
   aacFormat,
   aiFormat,
+  aifFormat,
   aabFormat,
   apngFormat,
   apkFormat,
   arwFormat,
   arrowFormat,
   avifFormat,
+  aviFormat,
   bmpFormat,
   brFormat,
   bz2Format,
+  isoFormat,
+  bsonFormat, cborFormat, msgpackFormat,
   cbzFormat,
   cr2Format,
   cr3Format,
@@ -211,11 +228,13 @@ export const formatContents: readonly FormatContent[] = [
   etFormat,
   figFormat,
   flacFormat,
+  flvFormat,
   fodsFormat,
   geotiffFormat,
   gifFormat,
   gzFormat,
   harFormat,
+  mboxFormat,
   exrFormat,
   hdrFormat,
   ddsFormat,
@@ -243,6 +262,7 @@ export const formatContents: readonly FormatContent[] = [
   keyFormat,
   kmzFormat,
   kraFormat,
+  logFormat,
   lz4Format,
   lrvFormat,
   m2tsFormat,
@@ -252,6 +272,7 @@ export const formatContents: readonly FormatContent[] = [
   mkaFormat,
   mkvFormat,
   movFormat,
+  mpgFormat,
   mp3Format,
   mp4Format,
   mppFormat,
@@ -305,6 +326,8 @@ export const formatContents: readonly FormatContent[] = [
   sas7bdatFormat,
   xptFormat,
   svgFormat,
+  cdrFormat,
+  cmxFormat,
   tarFormat,
   tgaFormat,
   tiffFormat,
@@ -319,6 +342,8 @@ export const formatContents: readonly FormatContent[] = [
   ...nativeBinaryFormats,
   warFormat,
   wavFormat,
+  wmaFormat,
+  wmvFormat,
   wb1Format,
   woffFormat,
   webmFormat,

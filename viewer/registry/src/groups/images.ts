@@ -1,5 +1,6 @@
 import { browserImageManifest } from "@anyfile/browser-image-viewer/manifest";
 import { cameraRawManifest } from "@anyfile/camera-raw-viewer/manifest";
+import { coreldrawManifest } from "@anyfile/coreldraw-viewer/manifest";
 import { designSourceManifest } from "@anyfile/design-source-viewer/manifest";
 import { dicomManifest } from "@anyfile/dicom-viewer/manifest";
 import { fontManifest } from "@anyfile/font-viewer/manifest";
@@ -70,5 +71,9 @@ export const imageRegistryEntries: readonly ViewerRegistryEntry[] = [
   {
     manifest: designSourceManifest,
     async probe(context) { return (await import("@anyfile/design-source-viewer/probe")).probeDesignSource(context); },
+  },
+  {
+    manifest: coreldrawManifest,
+    async probe(context) { return (await import("@anyfile/coreldraw-viewer/probe")).probeCorelDraw(context); },
   },
 ];

@@ -56,4 +56,30 @@ describe("camera-raw ./extract", () => {
     await expect(extractor.renderImage!(context, { target: "image:1", maxDimension: 64 })).rejects.toMatchObject({ code: "target-not-found" });
     await expect(extractor.renderImage!(context, { maxDimension: 0 })).rejects.toMatchObject({ code: "invalid-argument" });
   }, 60_000);
+
+  it("inspects and reads DNG metadata via TIFF IFD range reads without loading LibRaw or full sensor data", async () => {
+    const bytes = new Uint8Array(readFileSync(SAMPLE));
+    const baseSource = createBufferBinarySource(bytes, "sample.dng");
+    let bytesRead = 0;
+    const throwingVendor: VendorAssets = {
+      url: async () => { throw new Error("LibRaw WASM must not be loaded for TIFF RAW metadata"); },
+      bytes: async () => { throw new Error("LibRaw WASM must not be loaded for TIFF RAW metadata"); },
+    };
+    const ctx: ExtractContext = {
+      source: {
+        ...baseSource,
+        async read(offset, length, signal) {
+          const chunk = await baseSource.read(offset, length, signal);
+          bytesRead += chunk.byteLength;
+          return chunk;
+        },
+      },
+      file: new File([bytes], "sample.dng"),
+      vendor: throwingVendor,
+      signal: new AbortController().signal,
+    };
+    const inspected = await extractor.inspect(ctx);
+    expect(inspected.metadata).toMatchObject({ format: "DNG", make: "Blackmagic", model: "Micro Cinema Camera", width: 1952, height: 1104 });
+    expect(bytesRead).toBeLessThan(bytes.byteLength);
+  });
 });

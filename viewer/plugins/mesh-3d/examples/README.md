@@ -10,7 +10,7 @@ Additional authored fixtures: animated.gltf (translation animation), missing-tex
 
 ## SketchUp samples
 
-The SKP files below are from [OpenSKP](https://github.com/iamahsanmehmood/openskp/tree/bb34bad4e2059d8ff3dc693eb50ac632a39f7a33), pinned to commit `bb34bad4e2059d8ff3dc693eb50ac632a39f7a33`, under its MIT license (see `licenses/openskp/1.3.0/LICENSE` at the repository root):
+The SKP files below are from [OpenSKP](https://github.com/iamahsanmehmood/openskp/tree/bb34bad4e2059d8ff3dc693eb50ac632a39f7a33), pinned to commit `bb34bad4e2059d8ff3dc693eb50ac632a39f7a33`, under its MIT license (see `licenses/openskp/1.7.0/LICENSE` at the repository root):
 
 - `chair-and-table.skp`: `examples/web-viewer/samples/chair_and_table.skp`, legacy v17; component placement and materials.
 - `chapel-v17.skp`: `packages/typescript/tests/fixtures/capilla_quiroz_v17.skp`, legacy v17; three embedded textures.

@@ -12,8 +12,8 @@ export class VisioWorkerClient {
   async initialize() {
     await this.request({ type: "init", baseUrl: new URL(RUNTIME_BASE, location.origin).href });
   }
-  async open(bytes: ArrayBuffer) {
-    const response = await this.request({ type: "open", bytes }, [bytes]);
+  async open(file: Blob) {
+    const response = await this.request({ type: "open", file });
     if (response.type !== "opened") throw new ViewerError("open-failed", this.copy.invalid);
     return response.pages;
   }

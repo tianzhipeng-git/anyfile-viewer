@@ -54,18 +54,17 @@ function mapError(error: unknown): never {
   throw new AgentError("invalid-file", "The file is not a readable DjVu document.", { pluginId: PLUGIN_ID, cause: error });
 }
 
-/** djvulibre parses from its in-memory FS, so the whole file is read under the 128 MiB viewer cap; calls are serialized per worker. */
+/** djvulibre reads ranges through a read-only Emscripten VFS node backed by `source.readSync`; calls are serialized per worker. */
 function withDocument<T>(context: ExtractContext, run: (engine: DjvuEngine, doc: DjvuOpenResult) => Promise<T>): Promise<T> {
   const task = async () => {
     if (context.signal.aborted) throw abortError();
     if (context.source.size > DJVU_LIMITS.maxInputBytes) {
       throw new AgentError("resource-limit", "The DjVu file exceeds the 128 MiB safety limit.", { pluginId: PLUGIN_ID });
     }
-    const bytes = await context.source.read(0, context.source.size, context.signal);
     const engine = await loadEngine(context);
     if (context.signal.aborted) throw abortError();
     try {
-      return await run(engine, engine.open(bytes));
+      return await run(engine, engine.openSource(context.source));
     } catch (error) {
       return mapError(error);
     } finally {

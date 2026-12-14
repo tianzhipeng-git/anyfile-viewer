@@ -59,4 +59,77 @@ describe("sqlite ./extract compliance", () => {
       ).rejects.toMatchObject({ code: "unsupported-capability" } satisfies Partial<AgentError>);
     }
   });
+
+  it("validates the 100-byte header and reads in bounded chunks when filePath is absent", async () => {
+    const filePath = resolve(EXAMPLES, "sample.sqlite");
+    const bytes = new Uint8Array(readFileSync(filePath));
+    const reads: Array<{ offset: number; length: number }> = [];
+    const base = createBufferBinarySource(bytes, "sample.sqlite");
+    const fallbackContext = {
+      source: {
+        ...base,
+        filePath: undefined,
+        read: (offset: number, length: number, signal?: AbortSignal) => {
+          reads.push({ offset, length });
+          return base.read(offset, length, signal);
+        },
+      },
+      file: new File([bytes], "sample.sqlite"),
+      vendor: NOOP_VENDOR,
+      signal: new AbortController().signal,
+    };
+
+    const inspected = await extractor.inspect(fallbackContext);
+    expect(inspected.metadata).toMatchObject({ tableCount: expect.any(Number) });
+    expect(reads[0]).toEqual({ offset: 0, length: 100 });
+
+    // Corrupted page size in header must be rejected before reading the body.
+    const badHeader = bytes.slice(0, 100);
+    badHeader[16] = 0;
+    badHeader[17] = 0;
+    const badReads: number[] = [];
+    const badContext = {
+      source: {
+        name: "bad.sqlite",
+        size: 10 * 1024 * 1024,
+        async read(offset: number, length: number) {
+          badReads.push(length);
+          return badHeader.subarray(offset, offset + length);
+        },
+        readSync(offset: number, target: Uint8Array) {
+          const slice = badHeader.subarray(offset, offset + target.byteLength);
+          target.set(slice);
+          return slice.byteLength;
+        },
+      },
+      file: new File([badHeader], "bad.sqlite"),
+      vendor: NOOP_VENDOR,
+      signal: new AbortController().signal,
+    };
+    await expect(extractor.inspect(badContext)).rejects.toMatchObject({ code: "invalid-file" });
+    expect(badReads).toEqual([100]);
+
+    // Valid header but oversized in-memory fallback must fail with resource-limit before reading body.
+    const hugeReads: number[] = [];
+    const hugeContext = {
+      source: {
+        name: "huge.sqlite",
+        size: 128 * 1024 * 1024,
+        async read(offset: number, length: number) {
+          hugeReads.push(length);
+          return bytes.subarray(offset, Math.min(offset + length, 100));
+        },
+        readSync(offset: number, target: Uint8Array) {
+          const slice = bytes.subarray(offset, Math.min(offset + target.byteLength, 100));
+          target.set(slice);
+          return slice.byteLength;
+        },
+      },
+      file: new File([bytes.subarray(0, 100)], "huge.sqlite"),
+      vendor: NOOP_VENDOR,
+      signal: new AbortController().signal,
+    };
+    await expect(extractor.inspect(hugeContext)).rejects.toMatchObject({ code: "resource-limit" });
+    expect(hugeReads).toEqual([100]);
+  });
 });

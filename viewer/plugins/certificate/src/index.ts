@@ -7,7 +7,8 @@ import {
   abortError,
 } from "@anyfile/viewer-protocol";
 
-import { MAX_CERTIFICATE_FILE_BYTES as MAX_FILE_BYTES, decodeCertificates, fingerprints } from "./certificate";
+import { MAX_CERTIFICATE_FILE_BYTES as MAX_FILE_BYTES, fingerprints } from "./certificate";
+import { decodeFile } from "./container";
 import { certificateManifest } from "./manifest";
 import { inspectCertificate } from "./probe";
 import { createCertificateView, type ViewCertificate } from "./ui";
@@ -23,14 +24,14 @@ async function openCertificate(context: OpenViewerContext): Promise<ViewerContro
       reading: "Reading certificate file…",
       parsing: "Parsing X.509 certificate…",
       ready: "Certificate opened",
-      invalid: "The file is damaged or does not contain an X.509 certificate.",
+      invalid: "The file is damaged or does not contain an X.509 certificate, CSR or PKCS#7 bundle.",
       tooLarge: "This file is larger than the 8 MiB certificate limit.",
     },
     "zh-CN": {
       reading: "正在读取证书文件…",
       parsing: "正在解析 X.509 证书…",
       ready: "证书已打开",
-      invalid: "文件已损坏，或不包含可读取的 X.509 证书。",
+      invalid: "文件已损坏，或不包含可读取的 X.509 证书、CSR 或 PKCS#7 包。",
       tooLarge: "该文件超过 8 MiB 的证书查看上限。",
     },
   });
@@ -52,14 +53,34 @@ async function openCertificate(context: OpenViewerContext): Promise<ViewerContro
     if (signal.aborted) throw abortError();
 
     reportProgress({ stage: "parsing", message: copy.parsing });
-    const reports = decodeCertificates(bytes);
-    const certificates: ViewCertificate[] = [];
-    for (const report of reports) {
-      certificates.push({ report, fingerprints: await fingerprints(report.der, signal) });
-    }
+    const decoded = decodeFile(bytes);
     if (signal.aborted) throw abortError();
 
-    view = createCertificateView({ certificates, fileName: file.name, fileSize: file.size, locale });
+    if (decoded.kind === "csr" && decoded.csr) {
+      const prints = await fingerprints(decoded.csr.der, signal);
+      view = createCertificateView({
+        kind: "csr",
+        csr: decoded.csr,
+        csrFingerprints: prints,
+        certificates: [],
+        fileName: file.name,
+        fileSize: file.size,
+        locale,
+      });
+    } else {
+      const certificates: ViewCertificate[] = [];
+      for (const report of decoded.certificates) {
+        certificates.push({ report, fingerprints: await fingerprints(report.der, signal) });
+      }
+      if (signal.aborted) throw abortError();
+      view = createCertificateView({
+        kind: decoded.kind,
+        certificates,
+        fileName: file.name,
+        fileSize: file.size,
+        locale,
+      });
+    }
     container.append(view.root);
     signal.addEventListener("abort", dispose, { once: true });
     reportProgress({ stage: "ready", message: copy.ready });

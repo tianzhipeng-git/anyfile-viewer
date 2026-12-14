@@ -43,6 +43,28 @@ describe("X.509 certificate viewer", () => {
     test.cleanup();
   });
 
+  it("opens a CSR with its requested subject and extensions", async () => {
+    const test = createViewerTestContext(sample("sample-csr.pem"));
+    const controller = await certificateViewer.open(test.context);
+    expect(test.container.querySelector(".anyfile-certificate-viewer__tabs")).toBeNull();
+    expect(test.container.textContent).toContain("csr.example.anyfile.invalid");
+    expect(test.container.textContent).toContain("2048 bits");
+    expect(test.container.textContent).toContain("Subject Alternative Name");
+    expect(test.container.textContent).toContain("TLS server authentication");
+    controller.dispose();
+    expect(test.container.childElementCount).toBe(0);
+    test.cleanup();
+  });
+
+  it("opens a PKCS#7 bundle as certificate tabs", async () => {
+    const test = createViewerTestContext(sample("sample-chain.p7b"));
+    const controller = await certificateViewer.open(test.context);
+    expect(test.container.querySelectorAll(".anyfile-certificate-viewer__tab")).toHaveLength(2);
+    expect(test.container.textContent).toContain("www.example.anyfile.invalid");
+    controller.dispose();
+    test.cleanup();
+  });
+
   it("rejects files without a certificate", async () => {
     for (const name of ["disguised-private-key.pem", "corrupt-cert.crt"]) {
       const test = createViewerTestContext(sample(name));

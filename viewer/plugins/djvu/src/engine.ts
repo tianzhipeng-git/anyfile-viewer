@@ -3,11 +3,27 @@ import { DJVU_LIMITS } from "./limits";
 import { inspectDjvuHeader } from "./probe";
 import type { DjvuDocumentKind, DjvuOpenResult, DjvuOutlineItem, DjvuPageMetrics, DjvuPageText } from "./types";
 
+/** Synchronous random-access byte source (e.g., Node `BinarySource` or Web Worker `FileReaderSync`). */
+export interface DjvuByteSource {
+  readonly size: number;
+  readSync(offset: number, target: Uint8Array): number;
+}
+
+type DjvuFsNode = {
+  id: number;
+  mode: number;
+  node_ops?: Record<string, unknown>;
+  stream_ops?: Record<string, unknown>;
+};
+
 /** The djvulibre WASM exports; shared by the browser Worker and the Node `./extract`. */
 export type DjvuEmscriptenModule = {
   FS: {
     writeFile(path: string, data: Uint8Array): void;
     unlink(path: string): void;
+    lookupPath?(path: string): { node: DjvuFsNode };
+    createNode?(parent: DjvuFsNode, name: string, mode: number, rdev: number): DjvuFsNode;
+    ErrnoError?: new (errno: number) => Error;
   };
   HEAPU8: Uint8Array;
   HEAP32: Int32Array;
@@ -33,7 +49,57 @@ export class DjvuEngineError extends Error {
   }
 }
 
-const DOC_PATH = "/doc.djvu";
+const DOC_NAME = "doc.djvu";
+const DOC_PATH = `/${DOC_NAME}`;
+const S_IFREG_READONLY = 0o100444;
+const EINVAL = 28;
+
+function mountReadOnlySource(fs: DjvuEmscriptenModule["FS"], source: DjvuByteSource): void {
+  if (fs.lookupPath && fs.createNode && fs.ErrnoError) {
+    const ErrnoError = fs.ErrnoError;
+    const node = fs.createNode(fs.lookupPath("/").node, DOC_NAME, S_IFREG_READONLY, 0);
+    const size = source.size;
+    node.node_ops = {
+      getattr: (n: DjvuFsNode) => ({
+        dev: 1,
+        ino: n.id,
+        mode: n.mode,
+        nlink: 1,
+        uid: 0,
+        gid: 0,
+        rdev: 0,
+        size,
+        atime: new Date(0),
+        mtime: new Date(0),
+        ctime: new Date(0),
+        blksize: 4096,
+        blocks: Math.ceil(size / 4096),
+      }),
+      setattr() {},
+    };
+    node.stream_ops = {
+      read(_stream: unknown, buffer: Int8Array, offset: number, length: number, position: number) {
+        if (position >= size) return 0;
+        const target = new Uint8Array(buffer.buffer, buffer.byteOffset + offset, Math.min(length, size - position));
+        return source.readSync(position, target);
+      },
+      llseek(stream: { position: number }, offset: number, whence: number) {
+        const position = offset + (whence === 1 ? stream.position : whence === 2 ? size : 0);
+        if (position < 0) throw new ErrnoError(EINVAL);
+        return position;
+      },
+    };
+    return;
+  }
+  const bytes = new Uint8Array(source.size);
+  let filled = 0;
+  while (filled < bytes.byteLength) {
+    const read = source.readSync(filled, bytes.subarray(filled));
+    if (read <= 0) break;
+    filled += read;
+  }
+  fs.writeFile(DOC_PATH, bytes.subarray(0, filled));
+}
 
 function mapDocType(code: number): DjvuDocumentKind | undefined {
   switch (code) {
@@ -129,64 +195,79 @@ export function createDjvuEngine(mod: DjvuEmscriptenModule) {
     return docHandle;
   };
 
-  return {
-    open(bytes: Uint8Array): DjvuOpenResult {
-      close();
-      if (bytes.byteLength > DJVU_LIMITS.maxInputBytes) {
-        throw new DjvuEngineError("resource-limit", "DjVu file exceeds 128 MiB limit.");
-      }
-      if (!inspectDjvuHeader(bytes.subarray(0, 64)).valid) {
-        throw new DjvuEngineError("invalid-file", "Invalid DjVu header.");
-      }
+  const openSource = (source: DjvuByteSource): DjvuOpenResult => {
+    close();
+    if (source.size > DJVU_LIMITS.maxInputBytes) {
+      throw new DjvuEngineError("resource-limit", "DjVu file exceeds 128 MiB limit.");
+    }
+    const header = new Uint8Array(Math.min(source.size, 64));
+    const headerLen = header.byteLength > 0 ? source.readSync(0, header) : 0;
+    if (!inspectDjvuHeader(header.subarray(0, headerLen)).valid) {
+      throw new DjvuEngineError("invalid-file", "Invalid DjVu header.");
+    }
 
-      mod.FS.writeFile(DOC_PATH, bytes);
-      docHandle = withCString(mod, DOC_PATH, (ptr) => mod._djvu_open(ptr));
-      if (!docHandle || mod._djvu_is_open(docHandle) !== 1) {
-        fail("invalid-file", docHandle ? mod.UTF8ToString(mod._djvu_last_error(docHandle)) : "Invalid DjVu document.");
-      }
+    mountReadOnlySource(mod.FS, source);
+    docHandle = withCString(mod, DOC_PATH, (ptr) => mod._djvu_open(ptr));
+    if (!docHandle || mod._djvu_is_open(docHandle) !== 1) {
+      fail("invalid-file", docHandle ? mod.UTF8ToString(mod._djvu_last_error(docHandle)) : "Invalid DjVu document.");
+    }
 
-      const docType = mapDocType(mod._djvu_doc_type(docHandle));
-      if (!docType) fail("invalid-file", "Unknown DjVu document structure.");
-      if (docType === "indirect" || docType === "old-indexed") {
-        fail("missing-related-file", "Indirect multi-file DjVu requires linked external page files.");
-      }
+    const docType = mapDocType(mod._djvu_doc_type(docHandle));
+    if (!docType) fail("invalid-file", "Unknown DjVu document structure.");
+    if (docType === "indirect" || docType === "old-indexed") {
+      fail("missing-related-file", "Indirect multi-file DjVu requires linked external page files.");
+    }
 
-      const pageCount = mod._djvu_page_count(docHandle);
-      if (!Number.isInteger(pageCount) || pageCount < 1) fail("invalid-file", "DjVu document has no pages.");
-      if (pageCount > DJVU_LIMITS.maxPages) fail("resource-limit", "DjVu page count exceeds limit.");
+    const pageCount = mod._djvu_page_count(docHandle);
+    if (!Number.isInteger(pageCount) || pageCount < 1) fail("invalid-file", "DjVu document has no pages.");
+    if (pageCount > DJVU_LIMITS.maxPages) fail("resource-limit", "DjVu page count exceeds limit.");
 
-      const pages: DjvuPageMetrics[] = [];
-      const infoPtr = mod._malloc(16);
-      if (!infoPtr) throw new RangeError("Out of WASM memory");
-      try {
-        for (let i = 0; i < pageCount; i += 1) {
-          if (mod._djvu_page_info(docHandle, i, infoPtr) !== 1) {
-            fail("invalid-file", `Unable to read DjVu page ${i + 1} metadata.`);
-          }
-          const base = infoPtr >> 2;
-          const width = mod.HEAP32[base];
-          const height = mod.HEAP32[base + 1];
-          const dpi = mod.HEAP32[base + 2] || 300;
-          const rotation = mod.HEAP32[base + 3] || 0;
-          if (width <= 0 || height <= 0 || width * height > DJVU_LIMITS.maxPageSourcePixels) {
-            fail("resource-limit", `DjVu page ${i + 1} dimensions exceed limits.`);
-          }
-          pages.push({ width, height, dpi, rotation });
+    const pages: DjvuPageMetrics[] = [];
+    const infoPtr = mod._malloc(16);
+    if (!infoPtr) throw new RangeError("Out of WASM memory");
+    try {
+      for (let i = 0; i < pageCount; i += 1) {
+        if (mod._djvu_page_info(docHandle, i, infoPtr) !== 1) {
+          fail("invalid-file", `Unable to read DjVu page ${i + 1} metadata.`);
         }
-      } finally {
-        mod._free(infoPtr);
+        const base = infoPtr >> 2;
+        const width = mod.HEAP32[base];
+        const height = mod.HEAP32[base + 1];
+        const dpi = mod.HEAP32[base + 2] || 300;
+        const rotation = mod.HEAP32[base + 3] || 0;
+        if (width <= 0 || height <= 0 || width * height > DJVU_LIMITS.maxPageSourcePixels) {
+          fail("resource-limit", `DjVu page ${i + 1} dimensions exceed limits.`);
+        }
+        pages.push({ width, height, dpi, rotation });
       }
+    } finally {
+      mod._free(infoPtr);
+    }
 
-      let outline: DjvuOutlineItem[] = [];
-      try {
-        const outlineRaw = mod.UTF8ToString(mod._djvu_outline_json(docHandle));
-        const parsed = outlineRaw ? JSON.parse(outlineRaw) : [];
-        if (Array.isArray(parsed)) outline = parsed as DjvuOutlineItem[];
-      } catch {
-        outline = [];
-      }
+    let outline: DjvuOutlineItem[] = [];
+    try {
+      const outlineRaw = mod.UTF8ToString(mod._djvu_outline_json(docHandle));
+      const parsed = outlineRaw ? JSON.parse(outlineRaw) : [];
+      if (Array.isArray(parsed)) outline = parsed as DjvuOutlineItem[];
+    } catch {
+      outline = [];
+    }
 
-      return { docType, pageCount, pages, outline };
+    return { docType, pageCount, pages, outline };
+  };
+
+  return {
+    openSource,
+    open(bytes: Uint8Array): DjvuOpenResult {
+      return openSource({
+        size: bytes.byteLength,
+        readSync(offset, target) {
+          if (offset >= bytes.byteLength || target.byteLength === 0) return 0;
+          const len = Math.min(target.byteLength, bytes.byteLength - offset);
+          target.set(bytes.subarray(offset, offset + len));
+          return len;
+        },
+      });
     },
 
     render(pageIndex: number, width: number, height: number, thumbnail = false) {

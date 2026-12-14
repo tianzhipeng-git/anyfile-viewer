@@ -65,4 +65,33 @@ describe("djvu ./extract", () => {
     expect(specPage.content).toMatch(/DjVu/);
     expect(lizardDoc.content.startsWith("# lizard2002.djvu\n")).toBe(true);
   }, 30_000);
+
+  it("reads DjVu documents through Emscripten readSync VFS without full-file source.read", async () => {
+    const filePath = resolve(EXAMPLES, "lizard2002.djvu");
+    const bytes = new Uint8Array(readFileSync(filePath));
+    const inner = createBufferBinarySource(bytes, "lizard2002.djvu", filePath);
+    let asyncReadCalls = 0;
+    let syncReadCalls = 0;
+    const inspected = await extractor.inspect({
+      source: {
+        name: inner.name,
+        size: inner.size,
+        filePath: inner.filePath,
+        async read(offset, length, signal) {
+          asyncReadCalls += 1;
+          return inner.read(offset, length, signal);
+        },
+        readSync(offset, target) {
+          syncReadCalls += 1;
+          return inner.readSync(offset, target);
+        },
+      },
+      file: new File([bytes], "lizard2002.djvu"),
+      vendor: createNodeVendorAssets(),
+      signal: new AbortController().signal,
+    });
+    expect(inspected.metadata).toMatchObject({ pageCount: 2 });
+    expect(asyncReadCalls).toBe(0);
+    expect(syncReadCalls).toBeGreaterThan(0);
+  });
 });

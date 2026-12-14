@@ -49,6 +49,9 @@ export interface TargetEntry {
 
 export type AgentCapability = "read" | "query" | "render";
 
+/** Rendering backends an Agent host can use for a file, reported by `inspect`. */
+export type AgentRenderEngine = "node-pixel" | "chromium";
+
 export interface InspectPayload {
   readonly metadata: Readonly<Record<string, JsonValue>>;
   readonly targets: readonly TargetEntry[];
@@ -65,6 +68,12 @@ export interface InspectResult extends InspectPayload {
     readonly supportLevel: ViewerSupportLevel;
   }[];
   readonly capabilities: readonly AgentCapability[];
+  /**
+   * Engines that can render this file to PNG. `chromium` is always available once a file routes to a
+   * plugin (the browser renders the same view a user sees), so even files without a `render`
+   * capability (no structured pixel extractor) can still be previewed via `chromium`.
+   */
+  readonly renderEngines: readonly AgentRenderEngine[];
 }
 
 export interface ReadParams {

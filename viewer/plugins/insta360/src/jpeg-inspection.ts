@@ -1,10 +1,18 @@
+import { insta360DeviceName } from "./insv-metadata";
+
 export interface Insta360PhotoInspection {
   readonly kind: "photo";
-  readonly width: 5952;
-  readonly height: 2976;
-  readonly make: "Arashi Vision";
-  readonly model: "Insta360 X3";
+  /** Short model name such as `X3` or `ONE X2`. */
+  readonly device: string;
+  readonly width: number;
+  readonly height: number;
+  readonly make: string;
+  readonly model: string;
 }
+
+const MIN_LENS_PIXELS = 512;
+/** Each lens becomes one bitmap/texture; 8192 stays within common WebGL texture limits. */
+const MAX_LENS_PIXELS = 8192;
 
 const SOF_MARKERS = new Set([0xc0, 0xc1, 0xc2, 0xc3, 0xc5, 0xc6, 0xc7, 0xc9, 0xca, 0xcb, 0xcd, 0xce, 0xcf]);
 
@@ -80,7 +88,9 @@ export function inspectInsta360Photo(bytes: Uint8Array): Insta360PhotoInspection
     offset = segmentEnd;
   }
 
-  return width === 5952 && height === 2976 && make === "Arashi Vision" && model === "Insta360 X3"
-    ? { kind: "photo", width, height, make, model }
+  const device = insta360DeviceName(model);
+  return width && height && width === height * 2 && height >= MIN_LENS_PIXELS && height <= MAX_LENS_PIXELS
+    && make === "Arashi Vision" && model && device
+    ? { kind: "photo", device, width, height, make, model }
     : undefined;
 }

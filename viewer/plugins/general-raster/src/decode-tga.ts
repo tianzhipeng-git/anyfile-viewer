@@ -27,6 +27,53 @@ function readColor(bytes: Uint8Array, offset: number, depth: number, target: Uin
   } else invalid();
 }
 
+export interface RasterHeaderSummary {
+  readonly format: "TGA";
+  readonly width: number;
+  readonly height: number;
+  readonly bitDepth: number;
+  readonly hasAlpha: boolean;
+}
+
+/** Parses TGA metadata from the 18-byte header and total file size without reading pixel data. */
+export function inspectTgaMetadata(bytes: Uint8Array, fileSize: number): RasterHeaderSummary {
+  if (bytes.length < 18) invalid();
+  const idLength = bytes[0];
+  const colorMapType = bytes[1];
+  const imageType = bytes[2];
+  const colorMapped = imageType === 1 || imageType === 9;
+  const trueColor = imageType === 2 || imageType === 10;
+  const grayscale = imageType === 3 || imageType === 11;
+  const rle = imageType >= 9;
+  if (!colorMapped && !trueColor && !grayscale) invalid();
+  if ((colorMapped && colorMapType !== 1) || (!colorMapped && colorMapType !== 0)) invalid();
+
+  const colorMapLength = bytes[5] | (bytes[6] << 8);
+  const colorMapDepth = bytes[7];
+  const width = bytes[12] | (bytes[13] << 8);
+  const height = bytes[14] | (bytes[15] << 8);
+  const depth = bytes[16];
+  const descriptor = bytes[17];
+  const pixels = checkedPixelCount(width, height);
+  if (trueColor && ![15, 16, 24, 32].includes(depth)) invalid();
+  if (grayscale && ![8, 16].includes(depth)) invalid();
+  if (colorMapped && (!colorMapLength || ![8, 16].includes(depth) || ![15, 16, 24, 32].includes(colorMapDepth))) invalid();
+
+  const dataOffset = 18 + idLength + (colorMapped ? colorMapLength * Math.ceil(colorMapDepth / 8) : 0);
+  if (dataOffset > fileSize) invalid();
+  if (!rle) {
+    const required = pixels * Math.ceil(depth / 8);
+    if (!Number.isSafeInteger(required) || dataOffset + required > fileSize) invalid();
+  }
+  return {
+    format: "TGA",
+    width,
+    height,
+    bitDepth: depth,
+    hasAlpha: depth === 32 || (depth === 16 && (grayscale || (descriptor & 0x0f) > 0)),
+  };
+}
+
 export function decodeTga(bytes: Uint8Array): DecodedRaster {
   if (bytes.length < 18) invalid();
   const idLength = bytes[0];

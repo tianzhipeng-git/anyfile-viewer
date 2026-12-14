@@ -28,8 +28,38 @@ export interface CfbfArchive {
   readMetadata(): LegacyMetadata;
 }
 
+export interface CfbfByteSource {
+  readonly size: number;
+  readSync(offset: number, target: Uint8Array): number;
+}
+
+export function bytesToCfbfSource(bytes: Uint8Array): CfbfByteSource {
+  return {
+    size: bytes.byteLength,
+    readSync(offset, target) {
+      if (offset >= bytes.byteLength || target.byteLength === 0) return 0;
+      const len = Math.min(target.byteLength, bytes.byteLength - offset);
+      target.set(bytes.subarray(offset, offset + len));
+      return len;
+    },
+  };
+}
+
+function readSourceRange(source: CfbfByteSource, offset: number, length: number): Uint8Array {
+  if (offset >= source.size || length <= 0) return new Uint8Array(0);
+  const clamped = Math.min(length, source.size - offset);
+  const out = new Uint8Array(clamped);
+  let filled = 0;
+  while (filled < clamped) {
+    const n = source.readSync(offset + filled, out.subarray(filled));
+    if (n <= 0) break;
+    filled += n;
+  }
+  return filled === clamped ? out : out.subarray(0, filled);
+}
+
 function readSectorChain(
-  bytes: Uint8Array,
+  source: CfbfByteSource,
   sectorSize: number,
   fat: Int32Array,
   startSector: number,
@@ -41,7 +71,7 @@ function readSectorChain(
   if (startSector === ENDOFCHAIN || startSector === FREESECT) {
     return new Uint8Array(0);
   }
-  const maxSectors = Math.floor((bytes.byteLength - sectorSize) / sectorSize);
+  const maxSectors = Math.floor((source.size - sectorSize) / sectorSize);
   const visited = new Uint8Array(Math.max(1, maxSectors));
   const chunks: Uint8Array[] = [];
   let total = 0;
@@ -56,11 +86,10 @@ function readSectorChain(
     }
     visited[current] = 1;
     const offset = (current + 1) * sectorSize;
-    const end = Math.min(bytes.byteLength, offset + sectorSize);
-    if (offset >= bytes.byteLength) {
+    if (offset >= source.size) {
       throw new CfbfError("invalid-file", "CFBF sector offset out of bounds.");
     }
-    const slice = bytes.subarray(offset, end);
+    const slice = readSourceRange(source, offset, sectorSize);
     chunks.push(slice);
     total += slice.byteLength;
     if (total > MAX_STREAM_BYTES + sectorSize) {
@@ -189,16 +218,21 @@ function parsePropertySet(bytes: Uint8Array): Map<number, string> {
   return result;
 }
 
-export function parseCfbf(bytes: Uint8Array): CfbfArchive {
-  if (bytes.byteLength < 512) {
+export function parseCfbf(input: Uint8Array | CfbfByteSource): CfbfArchive {
+  const source = input instanceof Uint8Array ? bytesToCfbfSource(input) : input;
+  if (source.size < 512) {
+    throw new CfbfError("invalid-file", "File is smaller than a 512-byte CFBF header.");
+  }
+  const header = readSourceRange(source, 0, 512);
+  if (header.byteLength < 512) {
     throw new CfbfError("invalid-file", "File is smaller than a 512-byte CFBF header.");
   }
   for (let i = 0; i < CFBF_MAGIC.length; i += 1) {
-    if (bytes[i] !== CFBF_MAGIC[i]) {
+    if (header[i] !== CFBF_MAGIC[i]) {
       throw new CfbfError("invalid-file", "Missing CFBF signature.");
     }
   }
-  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const view = new DataView(header.buffer, header.byteOffset, header.byteLength);
   const majorVersion = view.getUint16(26, true);
   const byteOrder = view.getUint16(28, true);
   const sectorShift = view.getUint16(30, true);
@@ -209,7 +243,7 @@ export function parseCfbf(bytes: Uint8Array): CfbfArchive {
 
   const sectorSize = 1 << sectorShift;
   const miniSectorSize = 1 << miniSectorShift;
-  if (bytes.byteLength < sectorSize) {
+  if (source.size < sectorSize) {
     throw new CfbfError("invalid-file", "Truncated CFBF header sector.");
   }
 
@@ -219,7 +253,7 @@ export function parseCfbf(bytes: Uint8Array): CfbfArchive {
   const firstMiniFatSector = view.getUint32(60, true);
   const firstDifatSector = view.getUint32(68, true);
   const numDifatSectors = view.getUint32(72, true);
-  const maxSectors = Math.floor((bytes.byteLength - sectorSize) / sectorSize);
+  const maxSectors = Math.floor((source.size - sectorSize) / sectorSize);
 
   if (numFatSectors === 0 || numFatSectors > maxSectors) {
     throw new CfbfError("invalid-file", "Invalid CFBF FAT sector count.");
@@ -239,12 +273,15 @@ export function parseCfbf(bytes: Uint8Array): CfbfArchive {
       throw new CfbfError("invalid-file", "Invalid CFBF DIFAT chain.");
     }
     visitedDifat.add(difatSector);
-    const base = (difatSector + 1) * sectorSize;
-    for (let i = 0; i < difatEntriesPerSector && fatSectorList.length < numFatSectors; i += 1) {
-      const sector = view.getUint32(base + i * 4, true);
+    const difatBytes = readSourceRange(source, (difatSector + 1) * sectorSize, sectorSize);
+    const difatView = new DataView(difatBytes.buffer, difatBytes.byteOffset, difatBytes.byteLength);
+    for (let i = 0; i < difatEntriesPerSector && fatSectorList.length < numFatSectors && i * 4 + 4 <= difatBytes.byteLength; i += 1) {
+      const sector = difatView.getUint32(i * 4, true);
       if (sector <= MAXREGSECT) fatSectorList.push(sector);
     }
-    difatSector = view.getUint32(base + difatEntriesPerSector * 4, true);
+    difatSector = difatEntriesPerSector * 4 + 4 <= difatBytes.byteLength
+      ? difatView.getUint32(difatEntriesPerSector * 4, true)
+      : ENDOFCHAIN;
   }
 
   const intsPerSector = sectorSize / 4;
@@ -254,13 +291,14 @@ export function parseCfbf(bytes: Uint8Array): CfbfArchive {
     if (sector >= maxSectors) {
       throw new CfbfError("invalid-file", "CFBF FAT sector out of bounds.");
     }
-    const base = (sector + 1) * sectorSize;
-    for (let j = 0; j < intsPerSector && base + j * 4 + 4 <= bytes.byteLength; j += 1) {
-      fat[i * intsPerSector + j] = view.getInt32(base + j * 4, true);
+    const fatBytes = readSourceRange(source, (sector + 1) * sectorSize, sectorSize);
+    const fatView = new DataView(fatBytes.buffer, fatBytes.byteOffset, fatBytes.byteLength);
+    for (let j = 0; j < intsPerSector && j * 4 + 4 <= fatBytes.byteLength; j += 1) {
+      fat[i * intsPerSector + j] = fatView.getInt32(j * 4, true);
     }
   }
 
-  const dirBytes = readSectorChain(bytes, sectorSize, fat, firstDirSector);
+  const dirBytes = readSectorChain(source, sectorSize, fat, firstDirSector);
   const entries: CfbfDirectoryEntry[] = [];
   let rootEntry: CfbfDirectoryEntry | undefined;
 
@@ -300,11 +338,11 @@ export function parseCfbf(bytes: Uint8Array): CfbfArchive {
     } else if (entry.size < miniStreamCutoff) {
       if (!miniStream) {
         miniStream = rootEntry
-          ? readSectorChain(bytes, sectorSize, fat, rootEntry.startSector, rootEntry.size)
+          ? readSectorChain(source, sectorSize, fat, rootEntry.startSector, rootEntry.size)
           : new Uint8Array(0);
       }
       if (!miniFat) {
-        const rawMiniFat = readSectorChain(bytes, sectorSize, fat, firstMiniFatSector);
+        const rawMiniFat = readSectorChain(source, sectorSize, fat, firstMiniFatSector);
         miniFat = new Int32Array(Math.floor(rawMiniFat.byteLength / 4));
         const mfView = new DataView(rawMiniFat.buffer, rawMiniFat.byteOffset, rawMiniFat.byteLength);
         for (let i = 0; i < miniFat.length; i += 1) {
@@ -313,7 +351,7 @@ export function parseCfbf(bytes: Uint8Array): CfbfArchive {
       }
       streamBytes = readMiniChain(miniStream, miniSectorSize, miniFat, entry.startSector, entry.size);
     } else {
-      streamBytes = readSectorChain(bytes, sectorSize, fat, entry.startSector, entry.size);
+      streamBytes = readSectorChain(source, sectorSize, fat, entry.startSector, entry.size);
     }
     cache.set(name, streamBytes);
     return streamBytes;

@@ -9,7 +9,7 @@ import {
 
 import { decodeInsta360Dng } from "./dng-source";
 import { decodeEmbeddedPreview } from "./embedded-preview";
-import { decodeX3Photo } from "./image-source";
+import { decodeDualFisheyePhoto } from "./image-source";
 import { inspectInsta360File } from "./inspection";
 import { insta360Manifest } from "./manifest";
 import { MediaLoadError, waitForFirstFrame } from "./media-source";
@@ -116,8 +116,8 @@ async function openInsta360(context: OpenViewerContext): Promise<ViewerControlle
       reportProgress({ stage: inspection.kind === "raw" ? "developing-raw" : "decoding-image", message: inspection.kind === "raw" ? copy.developing : copy.decoding });
       bitmaps = inspection.kind === "raw"
         ? await decodeInsta360Dng(file, inspection, signal, copy.invalid, copy.unsupported, copy.rawTooLarge, copy.resource, copy.failed)
-        : await decodeX3Photo(file, signal, copy.invalid, copy.unsupported);
-      const lensSize = inspection.kind === "raw" ? inspection.device === "X6" ? inspection.lensSize / 2 : inspection.lensSize : 2976;
+        : await decodeDualFisheyePhoto(file, inspection.height, signal, copy.invalid, copy.unsupported);
+      const lensSize = inspection.kind === "raw" ? inspection.device === "X6" ? inspection.lensSize / 2 : inspection.lensSize : inspection.height;
       const projection = inspection.kind === "raw" && inspection.device === "X6" ? X6_PROJECTION : undefined;
       renderer.setDualSources(bitmaps[0], bitmaps[1], lensSize, lensSize, projection);
     } else {

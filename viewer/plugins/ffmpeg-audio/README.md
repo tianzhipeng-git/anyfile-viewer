@@ -1,17 +1,17 @@
 # FFmpeg 音频查看器 (`ffmpeg-audio`)
 
-通过共享 FFmpeg Worker/WASM 运行时播放 AIFF / AIFC PCM 音频与 ASF audio-only WMA。
+通过共享 FFmpeg Worker/WASM 运行时播放 AIFF / AIFC PCM、ASF audio-only WMA、M4A ALAC 与 WAVE IMA/MS ADPCM 音频。
 
 ## 基本介绍
 
 - **插件 ID**：`ffmpeg-audio`
-- **格式入口**：`.aif`、`.aiff`、`.aifc`、`.wma`
+- **格式入口**：`.aif`、`.aiff`、`.aifc`、`.wma`、`.m4a`（ALAC）、`.wav`（IMA/MS ADPCM）
 - **能力**：本地连续播放、暂停、进度跳转和音量控制。
 - **数据处理**：文件在浏览器本地只读处理，不上传。
 
 ## 实现原理
 
-1. [src/probe.ts](src/probe.ts) 先按 AIFF/AIFC 解析 FORM/COMM/SSND，再按 ASF 读取头部流属性；两条路径都校验编码、声道、采样率，WMA 还要求没有主视频节目。
+1. [src/probe.ts](src/probe.ts) 依次尝试 AIFF/AIFC（FORM/COMM/SSND）、ASF audio-only、M4A（`moov` 内单个 ALAC 音轨且无视频轨）、WAVE（`fmt ` 为 IMA/MS ADPCM）；各路径都校验编码、声道、采样率，WMA/M4A 还要求没有主视频节目。
 2. [src/index.ts](src/index.ts) 调用共享 `openFfmpeg(context, false, ...)`，并核对真实解码信息（codec、声道、采样率、无视频）与探测结果一致。
 3. [共享播放运行时](../../ffmpeg-playback/src/index.ts) 管理 Worker、文件读取、PCM 队列、Web Audio 播放与销毁；ASF 头解析在共享包 [probe-asf.ts](../../ffmpeg-playback/src/probe-asf.ts)。
 
@@ -27,7 +27,9 @@ FFmpeg 资产和许可证由共享包管理，构建、裁剪及部署约束见[
 ## 已知限制
 
 - AIFF 只支持大端有符号 16/24-bit PCM，以及 AIFC 的大端 32-bit 浮点 PCM；单声道或双声道，采样率 8–96 kHz。
+- M4A 只支持音频轨中单个 ALAC 编码，且容器内无视频轨；AAC 等由 `browser-audio` 承接。
 - WMA 只支持 ASF audio-only 容器中的 WMA v1/v2，单声道或双声道，采样率 8–96 kHz；`.asf` 与 `.wmv` 由 `ffmpeg-video` 承接，ASF 内含视频节目时本插件拒绝。
+- WAVE 只支持 IMA ADPCM（`fmt ` code 0x0011）与 MS ADPCM（0x0002），单声道或双声道，采样率 8–96 kHz；线性 PCM 由 `browser-audio` 承接。
 - 依赖 Worker、WebAssembly 和 Web Audio；不是任意 FFmpeg 音频格式的通用入口。
 - 运行时队列和操作超时受限，大文件的可播放性仍受解码吞吐与浏览器内存影响；见[音频支持矩阵](../../../docs/domains/audio.md)。
 

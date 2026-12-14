@@ -76,7 +76,7 @@ function printUsage(): void {
       "Usage: anyfile <command> [options]",
       "",
       "Commands:",
-      "  inspect <path> [--entry <id>...]                      Identify format, capabilities, and targets",
+      "  inspect <path...> [--entry <id>...]                     Identify format, capabilities, render engines, and targets (pass several paths to batch)",
       "  read <path> [--entry <id>...] [--target t] [--cursor c] [--filter kw] [--max-bytes n] [--out file]",
       "  query <path> --sql <sql> [--entry <id>...] [--target t] [--cursor c] [--max-bytes n] [--out file]",
       "  render <path> [--entry <id>...] [--target t] [--max-dim px] [--out file] Render bounded PNG image",
@@ -206,21 +206,30 @@ export async function runCli(argv: readonly string[]): Promise<number> {
     return 0;
   }
 
+  const isInspectBatch = command === "inspect" && positionals.length > 1;
+  if (!isInspectBatch && positionals.length > 1) {
+    process.stderr.write(`${JSON.stringify(toAgentFileError(new AgentError("invalid-argument", `Unexpected extra argument: ${positionals[1]}`)))}\n`);
+    return 1;
+  }
+
   const targetPath = positionals[0];
   if (!targetPath) {
     process.stderr.write(`${JSON.stringify(toAgentFileError(new AgentError("invalid-argument", "Missing file path argument.")))}\n`);
     return 1;
   }
 
-  const resolvedTarget = resolve(targetPath);
-  let resolvedParent = dirname(resolvedTarget);
-  try {
-    resolvedParent = dirname(await realpath(resolvedTarget));
-  } catch {
-    // Let resolveAllowedFile report access-denied for non-existent paths.
-  }
+  const targetPaths = isInspectBatch ? positionals : [targetPath];
+  const allowedRoots = await Promise.all(targetPaths.map(async (path) => {
+    const resolvedTarget = resolve(path);
+    try {
+      return dirname(await realpath(resolvedTarget));
+    } catch {
+      // Let resolveAllowedFile report access-denied for non-existent paths.
+      return dirname(resolvedTarget);
+    }
+  }));
   const service = new AgentService({
-    allowedRoots: [resolvedParent],
+    allowedRoots: [...new Set(allowedRoots)],
     persistent: false,
   });
 
@@ -243,6 +252,21 @@ export async function runCli(argv: readonly string[]): Promise<number> {
   try {
     const entries = flags.get("entry");
     if (command === "inspect") {
+      if (isInspectBatch) {
+        if (entries) {
+          throw new AgentError("invalid-argument", "--entry cannot be combined with multiple paths.");
+        }
+        const results: Array<{ path: string; result?: unknown; error?: unknown }> = [];
+        for (const path of targetPaths) {
+          try {
+            results.push({ path, result: await service.inspectFile(path) });
+          } catch (error) {
+            results.push({ path, error: toAgentFileError(error) });
+          }
+        }
+        process.stdout.write(`${JSON.stringify(results, null, 2)}\n`);
+        return 0;
+      }
       const result = await service.inspectFile(targetPath, { entries });
       process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
       return 0;

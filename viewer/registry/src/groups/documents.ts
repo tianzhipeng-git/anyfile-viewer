@@ -8,7 +8,9 @@ import { ofdManifest } from "@anyfile/ofd-viewer/manifest";
 import { pdfManifest } from "@anyfile/pdf-viewer/manifest";
 import { postscriptManifest } from "@anyfile/postscript-viewer/manifest";
 import { powerpointManifest } from "@anyfile/powerpoint-viewer/manifest";
+import { mboxManifest } from "@anyfile/mbox-viewer/manifest";
 import { pstManifest } from "@anyfile/pst-viewer/manifest";
+import { publisherManifest } from "@anyfile/publisher-viewer/manifest";
 import { wordManifest } from "@anyfile/word-viewer/manifest";
 import { xpsManifest } from "@anyfile/xps-viewer/manifest";
 import type { ViewerRegistryEntry } from "@anyfile/viewer-protocol";
@@ -17,6 +19,10 @@ export const documentRegistryEntries: readonly ViewerRegistryEntry[] = [
   {
     manifest: mppManifest,
     async probe(context) { return (await import("@anyfile/mpp-viewer/probe")).probeMpp(context); },
+  },
+  {
+    manifest: publisherManifest,
+    async probe(context) { return (await import("@anyfile/publisher-viewer/probe")).probePublisher(context); },
   },
   {
     manifest: pdfManifest,
@@ -61,6 +67,10 @@ export const documentRegistryEntries: readonly ViewerRegistryEntry[] = [
   {
     manifest: pstManifest,
     async probe(context) { return (await import("@anyfile/pst-viewer/probe")).probePst(context); },
+  },
+  {
+    manifest: mboxManifest,
+    async probe(context) { return (await import("@anyfile/mbox-viewer/probe")).probeMbox(context); },
   },
   {
     manifest: mindMapManifest,

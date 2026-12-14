@@ -5,15 +5,14 @@ import {
   type OpenViewerContext,
   type ViewerController,
   abortError,
-  readBlob,
 } from "@anyfile/viewer-protocol";
 
 import { captureLegacyOfficePage } from "./capture";
 import { CfbfError } from "./cfbf";
 import { DocParseError } from "./doc";
+import { parseLegacyOfficeInWorker } from "./legacy-office-client";
 import { legacyOfficeManifest } from "./manifest";
 import { MAX_FILE_BYTES } from "./model";
-import { LegacyOfficeInvalidFile, parseLegacyOfficeBytes } from "./parse";
 import { PptParseError } from "./ppt";
 import { renderLegacyOffice, type RenderedViewer } from "./renderer";
 import { RtfParseError } from "./rtf";
@@ -41,17 +40,6 @@ function getCopy(locale: OpenViewerContext["locale"]) {
   });
 }
 
-function parseLegacyOfficeBytesForLocale(bytes: Uint8Array, fileName: string, copy: ReturnType<typeof getCopy>) {
-  try {
-    return parseLegacyOfficeBytes(bytes, fileName);
-  } catch (error) {
-    if (error instanceof LegacyOfficeInvalidFile) {
-      throw new ViewerError("invalid-file", copy.invalid, { cause: error });
-    }
-    throw error;
-  }
-}
-
 async function openLegacyOffice(context: OpenViewerContext): Promise<ViewerController> {
   const { container, file, reportProgress, reportPreview, signal, locale } = context;
   const copy = getCopy(locale);
@@ -72,12 +60,9 @@ async function openLegacyOffice(context: OpenViewerContext): Promise<ViewerContr
     }
 
     reportProgress({ stage: "reading", message: copy.reading, loaded: 0, total: file.size });
-    const bytes = await readBlob(file.slice(0, file.size), signal);
+    const model = await parseLegacyOfficeInWorker(file, signal, copy);
     if (signal.aborted) throw abortError();
-
     reportProgress({ stage: "parsing", message: copy.parsing, loaded: file.size, total: file.size });
-    const model = parseLegacyOfficeBytesForLocale(bytes, file.name, copy);
-    if (signal.aborted) throw abortError();
 
     reportProgress({ stage: "rendering", message: copy.rendering, loaded: file.size, total: file.size });
     rendered = renderLegacyOffice(model, file.name, locale);

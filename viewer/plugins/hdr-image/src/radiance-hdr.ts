@@ -175,7 +175,20 @@ function decodeScanline(
   return pos;
 }
 
-export function decodeRadianceHdr(bytes: Uint8Array): HdrDecodedFrame {
+export interface RadianceHdrHeader {
+  readonly format: "rgbe" | "xyze";
+  readonly width: number;
+  readonly height: number;
+  readonly res: ParsedResolution;
+  readonly part: HdrPartSummary;
+  readonly metadata: readonly HdrMetadataEntry[];
+  readonly dataOffset: number;
+}
+
+export const RADIANCE_HDR_MAX_HEADER_BYTES = MAX_HEADER_BYTES;
+
+/** Parses Radiance HDR ASCII header and resolution line without decoding pixel scanlines. */
+export function inspectRadianceHdrHeader(bytes: Uint8Array): RadianceHdrHeader {
   let offset = 0;
   const first = readAsciiLine(bytes, offset);
   if (!first || (!first.line.startsWith("#?RADIANCE") && !first.line.startsWith("#?RGBE"))) {
@@ -217,6 +230,32 @@ export function decodeRadianceHdr(bytes: Uint8Array): HdrDecodedFrame {
   }
   offset = resLine.nextOffset;
   const res = parseResolutionLine(resLine.line);
+
+  const layer: HdrAovLayer = {
+    id: "rgb",
+    label: format === "xyze" ? "RGB (from XYZE)" : "RGB",
+    channels: ["R", "G", "B"],
+    kind: "rgb",
+    hasAlpha: false,
+  };
+  const part: HdrPartSummary = {
+    index: 0,
+    name: "Image",
+    width: res.width,
+    height: res.height,
+    compression: "RLE",
+    tiled: false,
+    layers: [layer],
+    channelCount: 3,
+  };
+
+  return { format, width: res.width, height: res.height, res, part, metadata, dataOffset: offset };
+}
+
+export function decodeRadianceHdr(bytes: Uint8Array): HdrDecodedFrame {
+  const header = inspectRadianceHdrHeader(bytes);
+  const { format, res, part, metadata } = header;
+  let offset = header.dataOffset;
 
   const rgba = new Float32Array(res.width * res.height * 4);
   const scanlineBuf = new Uint8Array(res.scanlineLength * 4);
@@ -263,24 +302,6 @@ export function decodeRadianceHdr(bytes: Uint8Array): HdrDecodedFrame {
       rgba[dstIdx + 3] = 1.0;
     }
   }
-
-  const layer: HdrAovLayer = {
-    id: "rgb",
-    label: format === "xyze" ? "RGB (from XYZE)" : "RGB",
-    channels: ["R", "G", "B"],
-    kind: "rgb",
-    hasAlpha: false,
-  };
-  const part: HdrPartSummary = {
-    index: 0,
-    name: "Image",
-    width: res.width,
-    height: res.height,
-    compression: "RLE",
-    tiled: false,
-    layers: [layer],
-    channelCount: 3,
-  };
 
   return {
     format: "radiance-hdr",

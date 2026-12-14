@@ -8,13 +8,18 @@ function context(file: File, signal = new AbortController().signal) {
   return { file, signal };
 }
 
-describe("Insta360 X3 probe", () => {
-  it("accepts only the verified X3 JPEG layout", async () => {
+describe("Insta360 probe", () => {
+  it("accepts Insta360 side-by-side dual-fisheye JPEG variants", async () => {
     const valid = new File([x3PhotoBytes()], "photo.insp");
-    const otherModel = new File([x3PhotoBytes("Insta360 X4")], "photo.insp");
-    expect(await inspectInsta360File(context(valid))).toMatchObject({ kind: "photo", width: 5952, height: 2976 });
+    expect(await inspectInsta360File(context(valid))).toMatchObject({ kind: "photo", device: "X3", width: 5952, height: 2976 });
     expect(await probeInsta360(context(valid))).toBe(3);
-    expect(await probeInsta360(context(otherModel))).toBe(0);
+    await expect(inspectInsta360File(context(new File([x3PhotoBytes("Insta360 X4", 11904, 5952)], "photo.insp"))))
+      .resolves.toMatchObject({ kind: "photo", device: "X4", width: 11904, height: 5952 });
+    await expect(inspectInsta360File(context(new File([x3PhotoBytes("Insta360 ONE X2", 6080, 3040)], "photo.insp"))))
+      .resolves.toMatchObject({ device: "ONE X2", width: 6080, height: 3040 });
+    expect(await probeInsta360(context(new File([x3PhotoBytes("Other camera")], "photo.insp")))).toBe(0);
+    expect(await probeInsta360(context(new File([x3PhotoBytes("Insta360 X3", 4000, 3000)], "photo.insp")))).toBe(0);
+    expect(await probeInsta360(context(new File([x3PhotoBytes("Insta360 X3", 20000, 10000)], "photo.insp")))).toBe(0);
     expect(await probeInsta360(context(new File([x3PhotoBytes()], "photo.jpg")))).toBe(0);
   });
 
@@ -89,7 +94,34 @@ describe("Insta360 X3 probe", () => {
     });
     await expect(probeInsta360(context(front))).resolves.toBe(3);
     await expect(probeInsta360(context(new File([fixture.bytes], "unrelated.insv")))).resolves.toBe(0);
-    await expect(probeInsta360(context(new File([x3LrvBytes().bytes], "VID_20230813_194503_10_713.insv")))).resolves.toBe(0);
+    await expect(inspectInsta360File(context(new File([fixture.bytes], "PRO_VID_20230813_194503_10_713.insv"))))
+      .resolves.toMatchObject({ layout: "paired-files", role: "10" });
+  });
+
+  it("accepts codec, audio and resolution variants of known layouts", async () => {
+    const hevcPaired = x3InsvBytes({ codec: "hvc1" });
+    await expect(inspectInsta360File(context(new File([hevcPaired.bytes], "VID_20230813_194503_00_713.insv"))))
+      .resolves.toMatchObject({ device: "X3", layout: "paired-files" });
+
+    const ambisonicProxy = x3LrvBytes({ audioChannels: 4 });
+    await expect(probeInsta360(context(new File([ambisonicProxy.bytes], "proxy.lrv")))).resolves.toBe(3);
+    const silentProxy = x3LrvBytes({ audio: false });
+    await expect(probeInsta360(context(new File([silentProxy.bytes], "proxy.lrv")))).resolves.toBe(3);
+
+    const unknownProxy = x3LrvBytes({ width: 1440, height: 720, codec: "hvc1", trailerModel: "X5" });
+    await expect(inspectInsta360File(context(new File([unknownProxy.bytes], "LRV_20250101_120000_01_001.lrv"))))
+      .resolves.toMatchObject({ device: "X5", layout: "sbs", width: 1440, height: 720 });
+
+    const oneX = x3LrvBytes({ width: 5760, height: 2880 });
+    await expect(inspectInsta360File(context(new File([oneX.bytes], "VID_20200101_120000_00_001.insv"))))
+      .resolves.toMatchObject({ device: "Insta360", layout: "sbs", width: 5760, height: 2880 });
+
+    const otherPaired = x3InsvBytes({ width: 2560, trailerModel: "ONE X2" });
+    await expect(inspectInsta360File(context(new File([otherPaired.bytes], "VID_20210101_120000_10_002.insv"))))
+      .resolves.toMatchObject({ device: "ONE X2", layout: "paired-files", width: 2560 });
+
+    const flat = x3LrvBytes({ width: 1920, height: 1080 });
+    await expect(probeInsta360(context(new File([flat.bytes], "proxy.lrv")))).resolves.toBe(0);
   });
 
   it("recognizes One RS, X4 proxy and model-specific single-file dual-track layouts", async () => {
@@ -120,6 +152,10 @@ describe("Insta360 X3 probe", () => {
     const x4 = modernInsvBytes({ model: "X4" });
     await expect(inspectInsta360File(context(new File([x4.bytes], "x4.insv"))))
       .resolves.toMatchObject({ device: "X4", layout: "dual-track", projection: { kind: "mei" } });
+
+    const futureModel = modernInsvBytes({ model: "X7", width: 4096, codec: "avc1" });
+    await expect(inspectInsta360File(context(new File([futureModel.bytes], "x7.insv"))))
+      .resolves.toMatchObject({ device: "X7", layout: "dual-track", width: 4096, projection: undefined });
   });
 
   it("preserves standard AbortError cancellation", async () => {

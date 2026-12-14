@@ -41,11 +41,14 @@ const MCP_TOOLS = [
     name: "list_directory",
     annotations: READ_ONLY_ANNOTATIONS,
     description:
-      "List the immediate entries (files and subdirectories, with sizes) of a directory inside an allowed root. Use this to discover files to inspect when paths are unknown, e.g. a directory of mixed or extension-less files.",
+      "List the immediate entries (files and subdirectories, with sizes) of a directory inside an allowed root. Use this to discover files to inspect when paths are unknown, e.g. a directory of mixed or extension-less files. Large directories are paginated: pass `filter` to narrow by name, and pass the returned `nextCursor` back with `cursor` to page through results.",
     inputSchema: {
       type: "object",
       properties: {
         path: { type: "string", description: "Path to the directory to list." },
+        filter: { type: "string", description: "Optional case-insensitive substring to match against entry names." },
+        limit: { type: "number", description: "Max entries per page (default 200, max 1000)." },
+        cursor: { type: "string", description: "Opaque nextCursor from a previous list_directory call." },
       },
       required: ["path"],
     },
@@ -54,7 +57,7 @@ const MCP_TOOLS = [
     name: "inspect_file",
     annotations: READ_ONLY_ANNOTATIONS,
     description:
-      "Inspect one local file (via `path`, or an embedded archive member / email attachment via `entry`/`entries`) or several files at once (via `paths`) to identify each file's format, supported capabilities (read/query/render), metadata, and readable targets.",
+      "Inspect one local file (via `path`, or an embedded archive member / email attachment via `entry`/`entries`) or several files at once (via `paths`) to identify each file's format, supported capabilities (read/query/render), render engines (`renderEngines`: `chromium` always, plus `node-pixel` for natively-rendered formats), metadata, and readable targets.",
     inputSchema: {
       type: "object",
       properties: {
@@ -160,7 +163,11 @@ export async function runMcpServer(options: McpServerOptions): Promise<number> {
         if (!path) {
           throw new AgentError("invalid-argument", "Missing required parameter: path.");
         }
-        const result = await service.listDirectory(path);
+        const result = await service.listDirectory(path, {
+          filter: typeof args.filter === "string" ? args.filter : undefined,
+          limit: typeof args.limit === "number" ? args.limit : undefined,
+          cursor: typeof args.cursor === "string" ? args.cursor : undefined,
+        });
         return {
           content: [{ type: "text", text: JSON.stringify(result, null, 2) }],
         };

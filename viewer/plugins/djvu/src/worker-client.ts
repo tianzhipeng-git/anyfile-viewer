@@ -48,10 +48,10 @@ export class DjvuWorkerClient {
     );
   }
 
-  async open(buffer: ArrayBuffer): Promise<DjvuOpenResult> {
+  async open(file: Blob): Promise<DjvuOpenResult> {
     const response = await this.rpc.send(
-      { type: "open", id: this.nextId++, buffer },
-      { expectedType: "opened", transfer: [buffer], timeoutMs: DJVU_LIMITS.operationTimeoutMs },
+      { type: "open", id: this.nextId++, file },
+      { expectedType: "opened", timeoutMs: DJVU_LIMITS.operationTimeoutMs },
     );
     return response.document;
   }

@@ -5,9 +5,6 @@ settings:
   excludeLinksFromLockfile: false
 
 patchedDependencies:
-  openskp@1.3.0:
-    hash: aa298ff3cf4f91c4148303f3bc0e42fdd69e702d8c452d249f1e09b80c104f2a
-    path: patches/openskp@1.3.0.patch
   three@0.185.1:
     hash: b60505f94b3d37d9e549caeff4baf49188fa77f68e5a8ac1971df398eedf3aec
     path: patches/three@0.185.1.patch
@@ -55,6 +52,9 @@ importers:
       '@anyfile/comic-book-reader':
         specifier: workspace:*
         version: link:viewer/plugins/comic-book
+      '@anyfile/coreldraw-viewer':
+        specifier: workspace:*
+        version: link:viewer/plugins/coreldraw
       '@anyfile/design-source-viewer':
         specifier: workspace:*
         version: link:viewer/plugins/design-source
@@ -127,12 +127,21 @@ importers:
       '@anyfile/insta360-viewer':
         specifier: workspace:*
         version: link:viewer/plugins/insta360
+      '@anyfile/iso-image-viewer':
+        specifier: workspace:*
+        version: link:viewer/plugins/iso
       '@anyfile/iwork-viewer':
         specifier: workspace:*
         version: link:viewer/plugins/iwork
+      '@anyfile/large-log-viewer':
+        specifier: workspace:*
+        version: link:viewer/plugins/large-log
       '@anyfile/legacy-office-viewer':
         specifier: workspace:*
         version: link:viewer/plugins/legacy-office
+      '@anyfile/mbox-viewer':
+        specifier: workspace:*
+        version: link:viewer/plugins/mbox
       '@anyfile/medical-volume-viewer':
         specifier: workspace:*
         version: link:viewer/plugins/medical-volume
@@ -193,6 +202,9 @@ importers:
       '@anyfile/pst-viewer':
         specifier: workspace:*
         version: link:viewer/plugins/pst
+      '@anyfile/publisher-viewer':
+        specifier: workspace:*
+        version: link:viewer/plugins/publisher
       '@anyfile/safe-svg-viewer':
         specifier: workspace:*
         version: link:viewer/plugins/svg
@@ -202,6 +214,9 @@ importers:
       '@anyfile/scientific-data-viewer':
         specifier: workspace:*
         version: link:viewer/plugins/scientific-data
+      '@anyfile/self-describing-binary-viewer':
+        specifier: workspace:*
+        version: link:viewer/plugins/self-describing-binary
       '@anyfile/sqlite-viewer':
         specifier: workspace:*
         version: link:viewer/plugins/sqlite
@@ -567,6 +582,22 @@ importers:
         specifier: workspace:*
         version: link:../../testing
 
+  viewer/plugins/coreldraw:
+    dependencies:
+      '@anyfile/runtime-assets':
+        specifier: workspace:*
+        version: link:../../runtime-assets
+      '@anyfile/viewer-protocol':
+        specifier: workspace:*
+        version: link:../../protocol
+      '@anyfile/viewer-rendering':
+        specifier: workspace:*
+        version: link:../../rendering
+    devDependencies:
+      '@anyfile/viewer-test':
+        specifier: workspace:*
+        version: link:../../testing
+
   viewer/plugins/design-source:
     dependencies:
       '@anyfile/viewer-protocol':
@@ -747,6 +778,9 @@ importers:
 
   viewer/plugins/excel:
     dependencies:
+      '@anyfile/runtime-assets':
+        specifier: workspace:*
+        version: link:../../runtime-assets
       '@anyfile/viewer-protocol':
         specifier: workspace:*
         version: link:../../protocol
@@ -974,6 +1008,19 @@ importers:
         specifier: workspace:*
         version: link:../../testing
 
+  viewer/plugins/iso:
+    dependencies:
+      '@anyfile/viewer-protocol':
+        specifier: workspace:*
+        version: link:../../protocol
+      '@anyfile/viewer-ui':
+        specifier: workspace:*
+        version: link:../../ui
+    devDependencies:
+      '@anyfile/viewer-test':
+        specifier: workspace:*
+        version: link:../../testing
+
   viewer/plugins/iwork:
     dependencies:
       '@anyfile/archive-metadata-viewer':
@@ -999,6 +1046,16 @@ importers:
         specifier: 0.8.3
         version: 0.8.3
 
+  viewer/plugins/large-log:
+    dependencies:
+      '@anyfile/viewer-protocol':
+        specifier: workspace:*
+        version: link:../../protocol
+    devDependencies:
+      '@anyfile/viewer-test':
+        specifier: workspace:*
+        version: link:../../testing
+
   viewer/plugins/legacy-office:
     dependencies:
       '@anyfile/viewer-protocol':
@@ -1009,8 +1066,24 @@ importers:
         specifier: workspace:*
         version: link:../../testing
 
+  viewer/plugins/mbox:
+    dependencies:
+      '@anyfile/viewer-protocol':
+        specifier: workspace:*
+        version: link:../../protocol
+      '@anyfile/viewer-ui':
+        specifier: workspace:*
+        version: link:../../ui
+    devDependencies:
+      '@anyfile/viewer-test':
+        specifier: workspace:*
+        version: link:../../testing
+
   viewer/plugins/medical-volume:
     dependencies:
+      '@anyfile/runtime-assets':
+        specifier: workspace:*
+        version: link:../../runtime-assets
       '@anyfile/viewer-protocol':
         specifier: workspace:*
         version: link:../../protocol
@@ -1037,8 +1110,8 @@ importers:
         specifier: 0.18.13
         version: 0.18.13
       openskp:
-        specifier: 1.3.0
-        version: 1.3.0(patch_hash=aa298ff3cf4f91c4148303f3bc0e42fdd69e702d8c452d249f1e09b80c104f2a)
+        specifier: 1.7.0
+        version: 1.7.0
       three:
         specifier: 0.185.1
         version: 0.185.1(patch_hash=b60505f94b3d37d9e549caeff4baf49188fa77f68e5a8ac1971df398eedf3aec)
@@ -1380,11 +1453,30 @@ importers:
         specifier: workspace:*
         version: link:../../testing
 
+  viewer/plugins/publisher:
+    dependencies:
+      '@anyfile/runtime-assets':
+        specifier: workspace:*
+        version: link:../../runtime-assets
+      '@anyfile/viewer-protocol':
+        specifier: workspace:*
+        version: link:../../protocol
+      '@anyfile/viewer-rendering':
+        specifier: workspace:*
+        version: link:../../rendering
+    devDependencies:
+      '@anyfile/viewer-test':
+        specifier: workspace:*
+        version: link:../../testing
+
   viewer/plugins/scene-3d:
     dependencies:
       '@anyfile/rendering-3d':
         specifier: workspace:*
         version: link:../../rendering-3d
+      '@anyfile/runtime-assets':
+        specifier: workspace:*
+        version: link:../../runtime-assets
       '@anyfile/viewer-protocol':
         specifier: workspace:*
         version: link:../../protocol
@@ -1419,6 +1511,19 @@ importers:
       h5wasm:
         specifier: 0.10.3
         version: 0.10.3
+    devDependencies:
+      '@anyfile/viewer-test':
+        specifier: workspace:*
+        version: link:../../testing
+
+  viewer/plugins/self-describing-binary:
+    dependencies:
+      '@anyfile/viewer-protocol':
+        specifier: workspace:*
+        version: link:../../protocol
+      '@anyfile/viewer-ui':
+        specifier: workspace:*
+        version: link:../../ui
     devDependencies:
       '@anyfile/viewer-test':
         specifier: workspace:*
@@ -1613,6 +1718,9 @@ importers:
       '@anyfile/comic-book-reader':
         specifier: workspace:*
         version: link:../plugins/comic-book
+      '@anyfile/coreldraw-viewer':
+        specifier: workspace:*
+        version: link:../plugins/coreldraw
       '@anyfile/design-source-viewer':
         specifier: workspace:*
         version: link:../plugins/design-source
@@ -1682,12 +1790,21 @@ importers:
       '@anyfile/insta360-viewer':
         specifier: workspace:*
         version: link:../plugins/insta360
+      '@anyfile/iso-image-viewer':
+        specifier: workspace:*
+        version: link:../plugins/iso
       '@anyfile/iwork-viewer':
         specifier: workspace:*
         version: link:../plugins/iwork
+      '@anyfile/large-log-viewer':
+        specifier: workspace:*
+        version: link:../plugins/large-log
       '@anyfile/legacy-office-viewer':
         specifier: workspace:*
         version: link:../plugins/legacy-office
+      '@anyfile/mbox-viewer':
+        specifier: workspace:*
+        version: link:../plugins/mbox
       '@anyfile/medical-volume-viewer':
         specifier: workspace:*
         version: link:../plugins/medical-volume
@@ -1748,6 +1865,9 @@ importers:
       '@anyfile/pst-viewer':
         specifier: workspace:*
         version: link:../plugins/pst
+      '@anyfile/publisher-viewer':
+        specifier: workspace:*
+        version: link:../plugins/publisher
       '@anyfile/safe-svg-viewer':
         specifier: workspace:*
         version: link:../plugins/svg
@@ -1757,6 +1877,9 @@ importers:
       '@anyfile/scientific-data-viewer':
         specifier: workspace:*
         version: link:../plugins/scientific-data
+      '@anyfile/self-describing-binary-viewer':
+        specifier: workspace:*
+        version: link:../plugins/self-describing-binary
       '@anyfile/sqlite-viewer':
         specifier: workspace:*
         version: link:../plugins/sqlite
@@ -1781,6 +1904,9 @@ importers:
 
   viewer/rendering:
     dependencies:
+      '@anyfile/runtime-assets':
+        specifier: workspace:*
+        version: link:../runtime-assets
       '@anyfile/viewer-protocol':
         specifier: workspace:*
         version: link:../protocol
@@ -5099,9 +5225,9 @@ packages:
     resolution: {integrity: sha512-7x81NCL719oNbsq/3mh+hVrAWmFuEYUqrq/Iw3kUzH8ReypT9QQ0BLoJS7/G9k6N81XjW4qHWtjWwe/9eLy1EQ==}
     engines: {node: '>=12'}
 
-  openskp@1.3.0:
-    resolution: {integrity: sha512-YSQPGVzBOSEbAgIWA+oOUMyKzcuUCLoDzRis8sF7VPa2SM9PcZyt11YyRH84VDOSSL8TPtqJaEAF12wFNkxAWw==}
-    engines: {node: '>=20'}
+  openskp@1.7.0:
+    resolution: {integrity: sha512-QZTZBP/4+kZ7cAqG4aN84HBlv8l4u+B3sS/E3WbkUJcv1hgdw0jao4aMCHk+0P0c3qImOj4DfWeEAsZVyTua6Q==}
+    engines: {node: '>=22.12.0'}
 
   optionator@0.9.4:
     resolution: {integrity: sha512-6IpQ7mKUxRcZNLIObR0hz7lxsapSSIYNZJwXPGeF0mTVqGKFIXj1DQcMoT22S3ROcLyY/rz0PWaWZ9ayWmad9g==}
@@ -9117,7 +9243,7 @@ snapshots:
       is-docker: 2.2.1
       is-wsl: 2.2.0
 
-  openskp@1.3.0(patch_hash=aa298ff3cf4f91c4148303f3bc0e42fdd69e702d8c452d249f1e09b80c104f2a):
+  openskp@1.7.0:
     dependencies:
       earcut: 3.2.4
       fflate: 0.8.3

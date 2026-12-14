@@ -18,7 +18,8 @@ Requires **Node.js 24+**. Rendering documents, CAD, and 3D also needs a local Ch
 The skill tells the agent when to use `anyfile` and how to follow the inspect → read / query / render workflow. The agent runs the CLI through `npx -y anyfile-cli`, or you can install it globally with `npm i -g anyfile-cli`.
 
 ```bash
-anyfile inspect ./archive.pst                      # format, capabilities, metadata, target ids
+anyfile inspect ./archive.pst                      # format, capabilities, render engines, metadata, target ids
+anyfile inspect ./a.png ./b.pdf ./c.dwg            # batch-probe several files in one call
 anyfile read ./archive.pst --target <target-id>    # structured Markdown / JSON, paginated
 anyfile query ./data.duckdb --sql "SELECT * FROM items LIMIT 20"
 anyfile render ./drawing.dwg --out preview.png     # bounded PNG preview
@@ -41,7 +42,7 @@ anyfile doctor                                     # diagnose Node, browser, and
 }
 ```
 
-Tools: `list_directory`, `inspect_file`, `read_file`, `query_file`, `render_file`. Use `list_directory` to discover file paths in a directory (including mixed or extension-less files), and pass a `paths` array to `inspect_file` to identify several files in one call. When `--allow-dir` is given, only those roots are readable; otherwise the process working directory is the sole readable root.
+Tools: `list_directory`, `inspect_file`, `read_file`, `query_file`, `render_file`. Use `list_directory` to discover file paths in a directory (including mixed or extension-less files); large directories are paginated via `limit`/`cursor` and can be narrowed with `filter`. Pass a `paths` array to `inspect_file` to identify several files in one call. When `--allow-dir` is given, only those roots are readable; otherwise the process working directory is the sole readable root.
 
 ## Offline use
 

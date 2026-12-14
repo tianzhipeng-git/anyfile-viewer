@@ -13,7 +13,7 @@ self.onmessage = async ({ data }: MessageEvent<Request>) => {
       engine.setIcuData(new Uint8Array(await response.arrayBuffer()));
       send({ type: "ready" });
     } else if (data.type === "open") {
-      send({ type: "opened", pages: openDrawing(engine, new Uint8Array(data.bytes)) });
+      send({ type: "opened", pages: openDrawing(engine, new Uint8Array(await data.file.arrayBuffer())) });
     } else {
       send({ type: "page", svg: pageSvg(engine, data.index) });
     }

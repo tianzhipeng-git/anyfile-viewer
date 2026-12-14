@@ -114,6 +114,10 @@ describe("mind map format support", () => {
   it("rejects input, topic count, text, sheet and depth budgets", async () => {
     const test = context({ name: "huge.mm", size: LIMITS.file + 1 } as File);
     await expect(mindMapViewer.open(test.context)).rejects.toMatchObject({ code: "resource-limit" });
+    const sliceSpy = vi.fn(() => { throw new Error("should not read oversized .mm"); });
+    const oversizedMm = context({ name: "large.mm", size: LIMITS.content + 1, slice: sliceSpy } as unknown as File);
+    await expect(mindMapViewer.open(oversizedMm.context)).rejects.toMatchObject({ code: "resource-limit" });
+    expect(sliceSpy).not.toHaveBeenCalled();
     const deep = '<map>' + '<node TEXT="x">'.repeat(LIMITS.depth + 2) + '</node>'.repeat(LIMITS.depth + 2) + '</map>';
     expect(() => parseContent(deep, "mm", signal())).toThrowError(expect.objectContaining({ code: "resource-limit" }));
     const wide = JSON.stringify([{ rootTopic: { children: { attached: Array.from({ length: LIMITS.nodes }, () => ({ title: "x" })) } } }]);

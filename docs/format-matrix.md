@@ -7,12 +7,12 @@ Browse the searchable online directory at [`/en/formats`](https://www.anyfile.to
 
 | Metric | Count |
 | --- | ---: |
-| Registered viewer plugins | 67 |
-| Unique declared extensions | 449 |
-| Agent structured extraction (`inspect` / `read`) | 46 |
+| Registered viewer plugins | 73 |
+| Unique declared extensions | 466 |
+| Agent structured extraction (`inspect` / `read`) | 53 |
 | Agent read-only SQL (`query`) | 2 |
 | Agent fast Node PNG render (`renderImage`) | 8 |
-| Agent headless Chromium render (`render`) | 58 |
+| Agent headless Chromium render (`render`) | 64 |
 
 ## Plugin Capability Matrix
 
@@ -32,6 +32,7 @@ Browse the searchable online directory at [`/en/formats`](https://www.anyfile.to
 | `camera-raw` | [`camera-raw`](../viewer/plugins/camera-raw/README.md) | `.arw`, `.cr2`, `.cr3`, `.crw`, `.dng`, `.nef`, `.nrw`, `.orf`, `.pef`, `.raf`, `.raw`, `.rw2`, `.rwl`, `.sr2`, `.srf` | Yes | Yes | — | Node PNG | — | none |
 | `chm-reader` | [`chm`](../viewer/plugins/chm/README.md) | `.chm` | Yes | Yes | — | Chromium PNG | — | none |
 | `comic-book-reader` | [`comic-book`](../viewer/plugins/comic-book/README.md) | `.cb7`, `.cbr`, `.cbt`, `.cbz` | Yes | Yes | — | Chromium PNG | — | none |
+| `coreldraw` | [`coreldraw`](../viewer/plugins/coreldraw/README.md) | `.cdr`, `.cdt`, `.cmx` | Yes | Yes | — | Chromium PNG | — | none |
 | `design-source` | [`design-source`](../viewer/plugins/design-source/README.md) | `.fig`, `.sketch` | Yes | Yes | — | Chromium PNG | — | none |
 | `dev-array-viewer` | [`dev-array`](../viewer/plugins/dev-array/README.md) | `.npy`, `.npz` | Yes | Yes | — | Chromium PNG | — | none |
 | `dev-native-binary-viewer` | [`dev-native-binary`](../viewer/plugins/dev-native-binary/README.md) | `.a`, `.bundle`, `.dll`, `.dylib`, `.elf`, `.exe`, `.lib`, `.node`, `.o`, `.obj`, `.out`, `.rlib`, `.so` | Yes | Yes | — | Chromium PNG | — | none |
@@ -43,7 +44,7 @@ Browse the searchable online directory at [`/en/formats`](https://www.anyfile.to
 | `duckdb-data` | [`duckdb`](../viewer/plugins/duckdb/README.md) | `.arrow`, `.arrows`, `.csv`, `.csv.gz`, `.csv.zst`, `.ddb`, `.duckdb`, `.feather`, `.ipc`, `.json`, `.json.gz`, `.json.zst`, `.jsonl`, `.jsonl.gz`, `.jsonl.zst`, `.ndjson`, `.ndjson.gz`, `.ndjson.zst`, `.parq`, `.parquet`, `.pq`, `.tab`, `.tab.gz`, `.tab.zst`, `.tsv`, `.tsv.gz`, `.tsv.zst` | Yes | Yes | Yes | Chromium PNG | — | none |
 | `epub-reader` | [`epub`](../viewer/plugins/epub/README.md) | `.epub` | Yes | Yes | — | Chromium PNG | — | none |
 | `excel-workbook` | [`excel`](../viewer/plugins/excel/README.md) | `.123`, `.csv`, `.dbf`, `.dif`, `.et`, `.fods`, `.numbers`, `.ods`, `.prn`, `.qpw`, `.slk`, `.tsv`, `.wb1`, `.wb2`, `.wb3`, `.wk1`, `.wk2`, `.wk3`, `.wk4`, `.wks`, `.wq1`, `.wq2`, `.xlr`, `.xls`, `.xlsb`, `.xlsm`, `.xlsx`, `.xlw`, `.xml` | Yes | Yes | — | Chromium PNG | — | none |
-| `ffmpeg-audio` | [`ffmpeg-audio`](../viewer/plugins/ffmpeg-audio/README.md) | `.aif`, `.aifc`, `.aiff`, `.wma` | Yes | — | — | Chromium PNG | — | none |
+| `ffmpeg-audio` | [`ffmpeg-audio`](../viewer/plugins/ffmpeg-audio/README.md) | `.aif`, `.aifc`, `.aiff`, `.m4a`, `.wav`, `.wma` | Yes | — | — | Chromium PNG | — | none |
 | `ffmpeg-video` | [`ffmpeg-video`](../viewer/plugins/ffmpeg-video/README.md) | `.asf`, `.avi`, `.flv`, `.mpeg`, `.mpg`, `.vob`, `.wmv` | Yes | — | — | Chromium PNG | — | none |
 | `fictionbook-reader` | [`fictionbook`](../viewer/plugins/fictionbook/README.md) | `.fb2`, `.fb2.zip`, `.zip` | Yes | Yes | — | Chromium PNG | — | none |
 | `font-viewer` | [`font`](../viewer/plugins/font/README.md) | `.otf`, `.ttf`, `.woff`, `.woff2` | Yes | Yes | — | Chromium PNG | — | none |
@@ -55,11 +56,15 @@ Browse the searchable online directory at [`/en/formats`](https://www.anyfile.to
 | `http-archive` | [`har`](../viewer/plugins/har/README.md) | `.har` | Yes | Yes | — | Chromium PNG | — | none |
 | `ifc` | [`ifc`](../viewer/plugins/ifc/README.md) | `.ifc` | Yes | Yes | — | Chromium PNG | — | none |
 | `insta360` | [`insta360`](../viewer/plugins/insta360/README.md) | `.dng`, `.insp`, `.insv`, `.lrv` | Yes | — | — | Chromium PNG | — | optional |
+| `iso-image` | [`iso`](../viewer/plugins/iso/README.md) | `.iso` | Yes | Yes | — | Chromium PNG | — | none |
 | `iwork` | [`iwork`](../viewer/plugins/iwork/README.md) | `.key`, `.pages` | Yes | Yes | — | Chromium PNG | — | none |
+| `large-log-stream` | [`large-log`](../viewer/plugins/large-log/README.md) | `.csv`, `.err`, `.jsonl`, `.ldjson`, `.log`, `.ndjson`, `.syslog`, `.trace`, `.tsv`, `.txt` | Yes | Yes | — | Chromium PNG | — | none |
 | `legacy-office` | [`legacy-office`](../viewer/plugins/legacy-office/README.md) | `.doc`, `.ppt`, `.rtf` | Yes | Yes | — | Chromium PNG | — | none |
+| `mbox-archive` | [`mbox`](../viewer/plugins/mbox/README.md) | `.mbox` | Yes | Yes | — | Chromium PNG | — | none |
 | `medical-volume` | [`medical-volume`](../viewer/plugins/medical-volume/README.md) | `.nhdr`, `.nii`, `.nii.gz`, `.nrrd` | Yes | Yes | — | Node PNG | — | optional |
 | `mesh-3d` | [`mesh-3d`](../viewer/plugins/mesh-3d/README.md) | `.dae`, `.fbx`, `.glb`, `.gltf`, `.obj`, `.off`, `.ply`, `.skp`, `.stl` | Yes | — | — | Chromium PNG | — | optional |
 | `microsoft-project` | [`mpp`](../viewer/plugins/mpp/README.md) | `.mpp` | Yes | Yes | — | Chromium PNG | — | none |
+| `microsoft-publisher` | [`publisher`](../viewer/plugins/publisher/README.md) | `.pub` | Yes | Yes | — | Chromium PNG | — | none |
 | `mind-map` | [`mind-map`](../viewer/plugins/mind-map/README.md) | `.mm`, `.mmap`, `.xmind` | Yes | Yes | — | Chromium PNG | — | optional |
 | `ml-weights` | [`ml-weights`](../viewer/plugins/ml-weights/README.md) | `.gguf`, `.safetensors` | Yes | Yes | — | Chromium PNG | — | none |
 | `mobi-reader` | [`mobi`](../viewer/plugins/mobi/README.md) | `.azw`, `.azw3`, `.mobi`, `.pdb`, `.prc` | Yes | Yes | — | Chromium PNG | — | none |
@@ -73,15 +78,16 @@ Browse the searchable online directory at [`/en/formats`](https://www.anyfile.to
 | `photoshop-document` | [`photoshop`](../viewer/plugins/photoshop/README.md) | `.psb`, `.psd` | Yes | Yes | — | Node PNG | — | none |
 | `pixelmator-pxd` | [`pixelmator-pxd`](../viewer/plugins/pixelmator-pxd/README.md) | `.pxd` | Yes | — | — | Chromium PNG | — | none |
 | `point-cloud` | [`point-cloud`](../viewer/plugins/point-cloud/README.md) | `.las`, `.laz`, `.pcd`, `.xyz` | Yes | — | — | Chromium PNG | — | none |
-| `postscript-document` | [`postscript`](../viewer/plugins/postscript/README.md) | `.ai`, `.eps`, `.epsf`, `.epsi`, `.ps` | Yes | — | — | Chromium PNG | — | none |
+| `postscript-document` | [`postscript`](../viewer/plugins/postscript/README.md) | `.ai`, `.eps`, `.epsf`, `.epsi`, `.ps` | Yes | Yes | — | Chromium PNG | — | none |
 | `powerpoint-presentation` | [`powerpoint`](../viewer/plugins/powerpoint/README.md) | `.pptx` | Yes | Yes | — | Chromium PNG | — | none |
 | `print-3d` | [`print-3d`](../viewer/plugins/print-3d/README.md) | `.3mf`, `.amf` | Yes | — | — | Chromium PNG | — | none |
 | `safe-svg` | [`svg`](../viewer/plugins/svg/README.md) | `.svg`, `.svgz` | Yes | Yes | — | Chromium PNG | — | none |
 | `scene-3d` | [`scene-3d`](../viewer/plugins/scene-3d/README.md) | `.splat`, `.spz`, `.usd`, `.usda`, `.usdc`, `.usdz` | Yes | Yes | — | Chromium PNG | — | none |
 | `scientific-data` | [`scientific-data`](../viewer/plugins/scientific-data/README.md) | `.h5`, `.hdf5`, `.mat`, `.nc`, `.nc4` | Yes | Yes | — | Chromium PNG | — | none |
+| `self-describing-binary` | [`self-describing-binary`](../viewer/plugins/self-describing-binary/README.md) | `.bson`, `.cbor`, `.mpk`, `.msgpack` | Yes | Yes | — | Chromium PNG | — | none |
 | `sqlite-database` | [`sqlite`](../viewer/plugins/sqlite/README.md) | `.db`, `.sqlite`, `.sqlite3` | Yes | Yes | Yes | Chromium PNG | — | none |
 | `statistical-data` | [`stat-data`](../viewer/plugins/stat-data/README.md) | `.dta`, `.por`, `.sas7bdat`, `.sav`, `.xpt`, `.zsav` | Yes | Yes | — | Chromium PNG | — | none |
 | `visio` | [`visio`](../viewer/plugins/visio/README.md) | `.vsd`, `.vsdx` | Yes | Yes | — | Chromium PNG | — | none |
 | `word-document` | [`word`](../viewer/plugins/word/README.md) | `.docx` | Yes | Yes | — | Chromium PNG | — | none |
-| `x509-certificate` | [`certificate`](../viewer/plugins/certificate/README.md) | `.cer`, `.crt`, `.der`, `.pem` | Yes | Yes | — | Chromium PNG | — | none |
+| `x509-certificate` | [`certificate`](../viewer/plugins/certificate/README.md) | `.cer`, `.crt`, `.csr`, `.der`, `.p7b`, `.p7c`, `.pem` | Yes | Yes | — | Chromium PNG | — | none |
 | `xps-reader` | [`xps`](../viewer/plugins/xps/README.md) | `.oxps`, `.xps` | Yes | Yes | — | Chromium PNG | — | none |

@@ -68,6 +68,7 @@ export const PLUGIN_FILE_KINDS: readonly PluginFileKind[] = [
   { id: "ofd-reader", kind: "document" },
   { id: "word-document", kind: "document" },
   { id: "microsoft-project", kind: "document" },
+  { id: "microsoft-publisher", kind: "document" },
   { id: "mobi-reader", kind: "document" },
   { id: "fictionbook-reader", kind: "document" },
   { id: "epub-reader", kind: "document" },
@@ -76,12 +77,15 @@ export const PLUGIN_FILE_KINDS: readonly PluginFileKind[] = [
   { id: "comic-book-reader", kind: "document" },
   { id: "calendar-contacts", kind: "document" },
   { id: "outlook-pst", kind: "document" },
+  { id: "mbox-archive", kind: "document" },
   { id: "legacy-office", kind: "document", exclude: [".ppt"] },
   { id: "iwork", kind: "document", only: [".pages"] },
 
   { id: "mind-map", kind: "design" },
+  { id: "coreldraw", kind: "design" },
 
   { id: "ace-code-text", kind: "code" },
+  { id: "large-log-stream", kind: "code" },
   { id: "http-archive", kind: "code" },
 
   { id: "dev-array-viewer", kind: "developer" },
@@ -117,6 +121,8 @@ export const PLUGIN_FILE_KINDS: readonly PluginFileKind[] = [
   { id: "cad-dwg", kind: "design" },
 
   { id: "archive-metadata-viewer", kind: "archive" },
+  { id: "iso-image", kind: "binary" },
+  { id: "self-describing-binary", kind: "binary" },
 
   { id: "dev-native-binary-viewer", kind: "binary", exclude: [".obj"] },
 ];

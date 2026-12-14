@@ -2,6 +2,7 @@ import { mindMapManifest } from "@anyfile/mind-map-viewer/manifest";
 import { ifcManifest } from "@anyfile/ifc-viewer/manifest";
 import { visioManifest } from "@anyfile/visio-viewer/manifest";
 import { mppManifest } from "@anyfile/mpp-viewer/manifest";
+import { publisherManifest } from "@anyfile/publisher-viewer/manifest";
 import { dicomManifest } from "@anyfile/dicom-viewer/manifest";
 import { medicalVolumeManifest } from "@anyfile/medical-volume-viewer/manifest";
 import { dwgManifest } from "@anyfile/cad-dwg-viewer/manifest";
@@ -17,12 +18,17 @@ import { print3dManifest } from "@anyfile/print-3d-viewer/manifest";
 import { mesh3dManifest } from "@anyfile/mesh-3d-viewer/manifest";
 import { scene3dManifest } from "@anyfile/scene-3d-viewer/manifest";
 import { archiveMetadataManifest } from "@anyfile/archive-metadata-viewer/manifest";
+import { isoManifest } from "@anyfile/iso-image-viewer/manifest";
+import { selfDescribingBinaryManifest } from "@anyfile/self-describing-binary-viewer/manifest";
 import { browserAudioManifest } from "@anyfile/browser-audio-viewer/manifest";
+import { ffmpegAudioManifest } from "@anyfile/ffmpeg-audio-viewer/manifest";
+import { ffmpegVideoManifest } from "@anyfile/ffmpeg-video-viewer/manifest";
 import { browserImageManifest } from "@anyfile/browser-image-viewer/manifest";
 import { browserVideoManifest } from "@anyfile/browser-video-viewer/manifest";
 import { cad2dManifest } from "@anyfile/cad-2d-viewer/manifest";
 import { cameraRawManifest } from "@anyfile/camera-raw-viewer/manifest";
 import { codeManifest } from "@anyfile/code-viewer/manifest";
+import { largeLogManifest } from "@anyfile/large-log-viewer/manifest";
 import { duckdbManifest } from "@anyfile/duckdb-viewer/manifest";
 import { devArrayManifest } from "@anyfile/dev-array-viewer/manifest";
 import { devNativeBinaryManifest } from "@anyfile/dev-native-binary-viewer/manifest";
@@ -35,6 +41,7 @@ import { gpuTextureManifest } from "@anyfile/gpu-texture-viewer/manifest";
 import { hdrImageManifest } from "@anyfile/hdr-image-viewer/manifest";
 import { goProMaxManifest } from "@anyfile/gopro-max-viewer/manifest";
 import { harManifest } from "@anyfile/har-viewer/manifest";
+import { mboxManifest } from "@anyfile/mbox-viewer/manifest";
 import { bittorrentManifest } from "@anyfile/bittorrent-viewer/manifest";
 import { mlWeightsManifest } from "@anyfile/ml-weights-viewer/manifest";
 import { plistManifest } from "@anyfile/plist-viewer/manifest";
@@ -49,6 +56,7 @@ import { nonNativeVideoManifest } from "@anyfile/non-native-video-viewer/manifes
 import { pdfManifest } from "@anyfile/pdf-viewer/manifest";
 import { photoshopManifest } from "@anyfile/photoshop-viewer/manifest";
 import { designSourceManifest } from "@anyfile/design-source-viewer/manifest";
+import { coreldrawManifest } from "@anyfile/coreldraw-viewer/manifest";
 import { oraKritaManifest } from "@anyfile/ora-krita-viewer/manifest";
 import { iworkManifest } from "@anyfile/iwork-viewer/manifest";
 import { pixelmatorPxdManifest } from "@anyfile/pixelmator-pxd-viewer/manifest";
@@ -69,11 +77,11 @@ import type { ViewerPluginManifest } from "@anyfile/viewer-protocol";
 export const viewerManifests: readonly ViewerPluginManifest[] = [
   ifcManifest, dicomManifest, medicalVolumeManifest,
   mindMapManifest,
-  visioManifest, djiOsmoManifest, goProMaxManifest, insta360Manifest, browserVideoManifest, nonNativeVideoManifest, browserAudioManifest, nonNativeAudioManifest,
+  visioManifest, djiOsmoManifest, goProMaxManifest, insta360Manifest, browserVideoManifest, nonNativeVideoManifest, ffmpegVideoManifest, browserAudioManifest, nonNativeAudioManifest, ffmpegAudioManifest,
   browserImageManifest, modernRasterManifest, cameraRawManifest, generalRasterManifest, hdrImageManifest, gpuTextureManifest, pixelmatorPxdManifest,
-  dwgManifest, cadExchangeManifest, pointCloudManifest, print3dManifest, mesh3dManifest, scene3dManifest, safeSvgManifest, fontManifest, photoshopManifest, oraKritaManifest, designSourceManifest, cad2dManifest, pdfManifest, postscriptManifest, xpsManifest, ofdManifest, wordManifest, excelManifest, powerpointManifest, iworkManifest, legacyOfficeManifest, mppManifest, harManifest, bittorrentManifest, mlWeightsManifest, certificateManifest, calendarContactsManifest, pstManifest, plistManifest,
-  codeManifest, sqliteManifest, statDataManifest, scientificDataManifest, devArrayManifest, devWasmManifest, devSourceMapManifest, devNativeBinaryManifest,
-  comicBookManifest, mobiManifest, fictionBookManifest, epubManifest, chmManifest, djvuManifest, duckdbManifest, archiveMetadataManifest, hexManifest,
+  dwgManifest, cadExchangeManifest, pointCloudManifest, print3dManifest, mesh3dManifest, scene3dManifest, safeSvgManifest, fontManifest, photoshopManifest, oraKritaManifest, designSourceManifest, coreldrawManifest, cad2dManifest, pdfManifest, postscriptManifest, xpsManifest, ofdManifest, wordManifest, excelManifest, powerpointManifest, iworkManifest, legacyOfficeManifest, mppManifest, publisherManifest, harManifest, bittorrentManifest, mlWeightsManifest, certificateManifest, calendarContactsManifest, pstManifest, plistManifest, mboxManifest, selfDescribingBinaryManifest,
+  largeLogManifest, codeManifest, sqliteManifest, statDataManifest, scientificDataManifest, devArrayManifest, devWasmManifest, devSourceMapManifest, devNativeBinaryManifest,
+  comicBookManifest, mobiManifest, fictionBookManifest, epubManifest, chmManifest, djvuManifest, duckdbManifest, archiveMetadataManifest, isoManifest, hexManifest,
 ];
 
 export function manifestsForExtension(extension: string) {

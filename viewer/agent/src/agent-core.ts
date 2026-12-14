@@ -28,6 +28,29 @@ export interface EntryOptions {
   readonly entries?: readonly string[];
 }
 
+export interface ListDirectoryOptions {
+  /** Optional case-insensitive substring matched against entry names. */
+  readonly filter?: string;
+  /** Max entries returned per page (default {@link DEFAULT_LIST_LIMIT}, max {@link MAX_LIST_LIMIT}). */
+  readonly limit?: number;
+  /** Opaque `nextCursor` from a previous listDirectory call (an entry offset). */
+  readonly cursor?: string;
+}
+
+export const DEFAULT_LIST_LIMIT = 200;
+export const MAX_LIST_LIMIT = 1000;
+
+export function normalizeListLimit(limit: number | undefined): number {
+  if (limit === undefined || !Number.isFinite(limit)) return DEFAULT_LIST_LIMIT;
+  return Math.min(MAX_LIST_LIMIT, Math.max(1, Math.floor(limit)));
+}
+
+function normalizeListOffset(cursor: string | undefined): number {
+  if (!cursor) return 0;
+  const parsed = Number(cursor);
+  return Number.isInteger(parsed) && parsed > 0 ? parsed : 0;
+}
+
 export interface RenderParams extends EntryOptions {
   readonly target?: string;
   readonly maxDimension?: number;
@@ -91,13 +114,38 @@ export class AgentService {
     return opened;
   }
 
-  /** Lists immediate entries of an allowed directory so clients can discover files to inspect. */
-  async listDirectory(dirPath: string): Promise<{
+  /**
+   * Lists immediate entries of an allowed directory so clients can discover files to inspect.
+   * Applies an optional case-insensitive name filter, then offset/limit pagination so large
+   * directories do not flood the caller. `nextCursor` is the offset to pass for the next page.
+   */
+  async listDirectory(
+    dirPath: string,
+    options: ListDirectoryOptions = {},
+  ): Promise<{
     readonly path: string;
     readonly entries: readonly AllowedDirectoryEntry[];
+    readonly total: number;
+    readonly truncated: boolean;
+    readonly nextCursor?: string;
   }> {
     const { realPath, entries } = await listAllowedDirectory(dirPath, this.allowedRoots);
-    return { path: realPath, entries };
+    const needle = options.filter?.trim().toLowerCase();
+    const matched = needle
+      ? entries.filter((entry) => entry.name.toLowerCase().includes(needle))
+      : entries;
+    const offset = normalizeListOffset(options.cursor);
+    const limit = normalizeListLimit(options.limit);
+    const page = matched.slice(offset, offset + limit);
+    const nextOffset = offset + page.length;
+    const truncated = nextOffset < matched.length;
+    return {
+      path: realPath,
+      entries: page,
+      total: matched.length,
+      truncated,
+      ...(truncated ? { nextCursor: String(nextOffset) } : {}),
+    };
   }
 
   async inspectFile(inputPath: string, options: EntryOptions = {}): Promise<InspectResult> {

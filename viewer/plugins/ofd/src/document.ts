@@ -130,8 +130,17 @@ function readDocInfo(docInfo: Element | undefined) {
   return info;
 }
 
+export interface LoadOfdOptions {
+  /** Parse `PublicRes`/`DocumentRes` XML parts (skip when only inspecting document metadata/outline). */
+  readonly loadResources?: boolean;
+  /** Parse `Annotations` XML part (skip when only inspecting document metadata/outline). */
+  readonly loadAnnotations?: boolean;
+}
+
 /** Follows `OFD.xml` → `DocRoot` (first document) and reads the page list and shared parts. */
-export async function loadOfdDocument(pkg: OfdPackage): Promise<OfdDocument> {
+export async function loadOfdDocument(pkg: OfdPackage, options: LoadOfdOptions = {}): Promise<OfdDocument> {
+  const shouldLoadResources = options.loadResources ?? true;
+  const shouldLoadAnnotations = options.loadAnnotations ?? true;
   const entry = parseXml(await pkg.text("OFD.xml"));
   if (entry.localName !== "OFD") throw new OfdFormatError("Missing OFD root.");
   const body = child(entry, "DocBody");
@@ -153,12 +162,14 @@ export async function loadOfdDocument(pkg: OfdPackage): Promise<OfdDocument> {
   const resources = new ResourceTable();
   const templates = new Map<string, TemplateRef>();
   if (common) {
-    for (const name of ["PublicRes", "DocumentRes"]) {
-      for (const res of children(common, name)) {
-        const part = pkg.resolve(docDir, res.textContent);
-        if (part) await loadResources(pkg, part, resources).catch((error: unknown) => {
-          if (!(error instanceof OfdFormatError)) throw error;
-        });
+    if (shouldLoadResources) {
+      for (const name of ["PublicRes", "DocumentRes"]) {
+        for (const res of children(common, name)) {
+          const part = pkg.resolve(docDir, res.textContent);
+          if (part) await loadResources(pkg, part, resources).catch((error: unknown) => {
+            if (!(error instanceof OfdFormatError)) throw error;
+          });
+        }
       }
     }
     for (const template of children(common, "TemplatePage")) {
@@ -177,7 +188,7 @@ export async function loadOfdDocument(pkg: OfdPackage): Promise<OfdDocument> {
     templates,
     resources,
     outline: readOutline(child(doc, "Outlines"), pageIndex),
-    annotations: await readAnnotations(pkg, pkg.resolve(docDir, childText(doc, "Annotations"))),
+    annotations: shouldLoadAnnotations ? await readAnnotations(pkg, pkg.resolve(docDir, childText(doc, "Annotations"))) : new Map(),
     stamps: signatures.stamps,
     signatureCount: signatures.count,
     info: readDocInfo(child(body, "DocInfo")),

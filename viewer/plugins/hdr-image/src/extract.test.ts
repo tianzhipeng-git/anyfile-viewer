@@ -121,4 +121,36 @@ describe("hdr-image ./extract compliance & renderImage", () => {
       extractor.renderImage!(ctx, { maxDimension: 0 }),
     ).rejects.toMatchObject({ code: "invalid-argument" } satisfies Partial<AgentError>);
   });
+
+  it("inspects and reads OpenEXR and Radiance HDR headers without reading full pixel payloads", async () => {
+    // 256x256 uncompressed EXR is >256 KiB; header-only inspect/read should read well under the full file size.
+    const exrBytes = buildSyntheticExr({
+      width: 256,
+      height: 256,
+      compression: 0,
+      channels: [
+        { name: "R", pixelType: 2, valueAt: () => 1.0 },
+        { name: "G", pixelType: 2, valueAt: () => 0.5 },
+        { name: "B", pixelType: 2, valueAt: () => 0.25 },
+      ],
+    });
+    const baseSource = createBufferBinarySource(exrBytes, "large.exr");
+    let bytesRead = 0;
+    const ctx: ExtractContext = {
+      source: {
+        ...baseSource,
+        async read(offset, length, signal) {
+          const chunk = await baseSource.read(offset, length, signal);
+          bytesRead += chunk.byteLength;
+          return chunk;
+        },
+      },
+      file: new File([exrBytes], "large.exr"),
+      vendor: NOOP_VENDOR,
+      signal: new AbortController().signal,
+    };
+    const inspected = await extractor.inspect(ctx);
+    expect(inspected.metadata).toMatchObject({ format: "openexr", width: 256, height: 256 });
+    expect(bytesRead).toBeLessThan(exrBytes.byteLength);
+  });
 });

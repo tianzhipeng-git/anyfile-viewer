@@ -55,6 +55,15 @@ viewer/plugins/<dir>/
 
 - **Web `probe()` 分片规则**：`probe()` 仅读取有界文件头或文件尾分片（`<= 1 MiB`），严禁整文件读取。
 
+### Worker 执行约定
+
+CPU 密集或大体数据的解析/解码（几何、图像像素、体数据等）默认在 Web Worker 中执行，避免阻塞主线程：
+
+- **一次性任务**用 `@anyfile/runtime-assets` 的 `runWorkerTask({ createWorker, request, transfer, signal, timeoutMs, ... })`：它创建独立 Worker、传入 `AbortSignal`/超时、把 Worker 回传的 `{ result }` 解包、把 `{ error: { code, message } }` 还原为 `ViewerError`，并在结束（成功/失败/超时/abort）时必定 `terminate()`。Worker 端应回传 `{ result }` 或 `{ error }` 信封，并把大缓冲放进 `transfer`。
+- **多次请求/响应**（同一 Worker 上多次调用）用 `createWorkerRpcClient`，自行管理 `dispose()`。
+- 需要工作区伴生文件（如 `.nhdr` 外部数据，走主线程 RPC）而无法在 Worker 内完成读取的分支，可在主线程解析或先取字节再交给 Worker。
+- **`./extract` 在 Node 侧恒为主线程同步/异步执行**，不复用浏览器 Worker；Web 与 `./extract` 共享同一份纯解析逻辑（`parseXxxBytes`），Worker 仅是 Web 侧的执行外壳。
+
 ## 5. 真实样例
 
 - 每个插件必须在 `examples/`（或 `fixtures/`）提供至少一个真实格式文件。优先使用上游测试集、可再分发公开样例或用真实软件/库生成的原创文件；手写字节只用于单元测试内的边界构造。

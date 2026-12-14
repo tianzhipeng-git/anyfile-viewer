@@ -130,5 +130,36 @@ describe("document and office routing", () => {
       expect(findViewerRegistrations(`invite.${extension}`, viewerRegistrations).map(({ manifest }) => manifest.id))
         .toEqual(["calendar-contacts", "hex-viewer"]);
     }
+    expect(findViewerRegistrations("archive.mbox", viewerRegistrations).map(({ manifest }) => manifest.id))
+      .toEqual(["mbox-archive", "hex-viewer"]);
+  });
+
+  it("routes a real mbox archive to the mailbox viewer when probing bytes", async () => {
+    const mboxBytes = readFileSync(join(process.cwd(), "viewer/plugins/mbox/examples/mailbox.mbox"));
+    const resolved = await resolveViewerRegistrations(
+      new File([new Uint8Array(mboxBytes)], "archive.mbox"), viewerRegistrations,
+      { signal: new AbortController().signal },
+    );
+    expect(resolved[0].registration.manifest.id).toBe("mbox-archive");
+    expect(resolved[0].supportLevel).toBe(3);
+  });
+
+  it("routes OLE2 .pub files to microsoft-publisher while leaving SSH .pub keys for text/hex", async () => {
+    const signal = new AbortController().signal;
+    const pubBytes = readFileSync(join(process.cwd(), "viewer/plugins/publisher/examples/fdo59355-1.pub"));
+    const resolved = await resolveViewerRegistrations(
+      new File([new Uint8Array(pubBytes)], "newsletter.pub"),
+      viewerRegistrations,
+      { signal },
+    );
+    expect(resolved[0].registration.manifest.id).toBe("microsoft-publisher");
+    expect(resolved[0].supportLevel).toBe(3);
+
+    const sshKey = await resolveViewerRegistrations(
+      new File(["ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMockKey user@host\n"], "id_ed25519.pub"),
+      viewerRegistrations,
+      { signal },
+    );
+    expect(sshKey.some(({ registration }) => registration.manifest.id === "microsoft-publisher")).toBe(false);
   });
 });

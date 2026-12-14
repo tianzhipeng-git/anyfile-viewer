@@ -14,7 +14,7 @@ self.onmessage = async ({ data }: MessageEvent<Request>) => {
       send({ type: "ready" });
       return;
     }
-    send({ type: "opened", document: parseProject(parse!, new Uint8Array(data.bytes)) });
+    send({ type: "opened", document: parseProject(parse!, new Uint8Array(await data.file.arrayBuffer())) });
   } catch (error) {
     send({ type: "error", code: data.type === "init" ? "unsupported-environment" : error instanceof EngineError ? error.code : "invalid-file" });
   }

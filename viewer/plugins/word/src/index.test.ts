@@ -71,7 +71,7 @@ describe("Word viewer protocol compliance", () => {
     expect(directRead).not.toHaveBeenCalled();
     expect(fetchRequest).not.toHaveBeenCalled();
     expect(renderAsyncMock).toHaveBeenCalledWith(
-      expect.any(ArrayBuffer),
+      file,
       expect.any(HTMLElement),
       expect.any(HTMLElement),
       expect.objectContaining({ renderAltChunks: false, useBase64URL: false }),

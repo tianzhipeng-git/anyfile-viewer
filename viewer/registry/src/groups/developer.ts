@@ -1,4 +1,6 @@
 import { archiveMetadataManifest } from "@anyfile/archive-metadata-viewer/manifest";
+import { isoManifest } from "@anyfile/iso-image-viewer/manifest";
+import { selfDescribingBinaryManifest } from "@anyfile/self-describing-binary-viewer/manifest";
 import { bittorrentManifest } from "@anyfile/bittorrent-viewer/manifest";
 import { codeManifest } from "@anyfile/code-viewer/manifest";
 import { devArrayManifest } from "@anyfile/dev-array-viewer/manifest";
@@ -7,6 +9,7 @@ import { devSourceMapManifest } from "@anyfile/dev-source-map-viewer/manifest";
 import { devWasmManifest } from "@anyfile/dev-wasm-viewer/manifest";
 import { duckdbManifest } from "@anyfile/duckdb-viewer/manifest";
 import { harManifest } from "@anyfile/har-viewer/manifest";
+import { largeLogManifest } from "@anyfile/large-log-viewer/manifest";
 import { mlWeightsManifest } from "@anyfile/ml-weights-viewer/manifest";
 import { plistManifest } from "@anyfile/plist-viewer/manifest";
 import { scientificDataManifest } from "@anyfile/scientific-data-viewer/manifest";
@@ -29,6 +32,10 @@ export const developerRegistryEntries: readonly ViewerRegistryEntry[] = [
   {
     manifest: certificateManifest,
     async probe(context) { return (await import("@anyfile/x509-certificate-viewer/probe")).inspectCertificate(context); },
+  },
+  {
+    manifest: largeLogManifest,
+    async probe(context) { return (await import("@anyfile/large-log-viewer/probe")).probeLargeLog(context); },
   },
   {
     manifest: codeManifest,
@@ -69,5 +76,13 @@ export const developerRegistryEntries: readonly ViewerRegistryEntry[] = [
   {
     manifest: archiveMetadataManifest,
     async probe(context) { return (await import("@anyfile/archive-metadata-viewer/probe")).probeArchive(context); },
+  },
+  {
+    manifest: isoManifest,
+    async probe(context) { return (await import("@anyfile/iso-image-viewer/probe")).probeIso(context); },
+  },
+  {
+    manifest: selfDescribingBinaryManifest,
+    async probe(context) { return (await import("@anyfile/self-describing-binary-viewer/probe")).probeSelfDescribing(context); },
   },
 ];

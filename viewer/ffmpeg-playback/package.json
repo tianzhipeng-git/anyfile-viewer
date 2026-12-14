@@ -7,7 +7,9 @@
     ".": "./src/index.ts",
     "./probe-io": "./src/probe-io.ts",
     "./probe-asf": "./src/probe-asf.ts",
-    "./client": "./src/client.ts"
+    "./client": "./src/client.ts",
+    "./probe-riff": "./src/probe-riff.ts",
+    "./probe-m4a": "./src/probe-m4a.ts"
   },
   "dependencies": {
     "@anyfile/viewer-protocol": "workspace:*"

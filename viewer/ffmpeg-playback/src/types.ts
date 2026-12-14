@@ -8,3 +8,5 @@ export interface DecodedFrame {
   width: number; height: number; sampleRate: number; channels: number; samples: number;
 }
 export type DecodeEvent = DecodedFrame | { kind: "eof" };
+export interface M4aInfo { codec: "alac"; channels: number; sampleRate: number; duration: number }
+export interface WaveInfo { codec: "adpcm_ima_wav" | "adpcm_ms"; channels: number; sampleRate: number; duration: number }

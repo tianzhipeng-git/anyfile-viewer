@@ -122,4 +122,30 @@ describe("OFD document model", () => {
       OFD_LIMITS.pageNodes = original;
     }
   });
+
+  it("enforces streaming decompression limits on oversized and forged-size XML parts", async () => {
+    const { zipSync } = await import("fflate");
+    const validZip = zipSync({ "OFD.xml": new TextEncoder().encode(`<OFD>${"a".repeat(8192)}</OFD>`) }, { level: 6 }).slice();
+    const validPkg = await OfdPackage.open(new Blob([validZip]), new AbortController().signal);
+    try {
+      await expect(validPkg.text("OFD.xml", 1024)).rejects.toBeInstanceOf(OfdLimitError);
+      await expect(validPkg.bytes("OFD.xml", 1024)).rejects.toBeInstanceOf(OfdLimitError);
+    } finally {
+      await validPkg.close();
+    }
+
+    const forgedZip = validZip.slice();
+    const view = new DataView(forgedZip.buffer);
+    view.setUint32(22, 16, true);
+    for (let i = 0; i <= forgedZip.byteLength - 46; i += 1) {
+      if (view.getUint32(i, true) === 0x02014b50) view.setUint32(i + 24, 16, true);
+    }
+    const forgedPkg = await OfdPackage.open(new Blob([forgedZip]), new AbortController().signal);
+    try {
+      await expect(forgedPkg.text("OFD.xml", 1024)).rejects.toThrow();
+      await expect(forgedPkg.bytes("OFD.xml", 1024)).rejects.toThrow();
+    } finally {
+      await forgedPkg.close();
+    }
+  });
 });

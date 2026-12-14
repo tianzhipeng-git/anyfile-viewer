@@ -1,5 +1,5 @@
-import { BlobReader, Uint8ArrayWriter, ZipReader, type Entry, type FileEntry } from "@zip.js/zip.js/lib/zip-core-custom.js";
-import { readBlob } from "@anyfile/viewer-protocol";
+import { BlobReader, ZipReader, type Entry, type FileEntry } from "@zip.js/zip.js/lib/zip-core-custom.js";
+import { abortError, readBlob } from "@anyfile/viewer-protocol";
 
 import { OFD_LIMITS } from "./limits";
 
@@ -96,23 +96,97 @@ export class OfdPackage {
   }
 
   async bytes(path: string, limit: number): Promise<Uint8Array> {
+    const entry = this.validatedEntry(path, limit);
+    const chunks: Uint8Array[] = [];
+    let total = 0;
+    const output = new WritableStream<Uint8Array>({
+      write: (chunk) => {
+        if (this.signal.aborted) throw abortError();
+        total += chunk.byteLength;
+        if (total > limit) throw new OfdLimitError("Package part exceeds the limit.");
+        const copy = new Uint8Array(chunk.byteLength);
+        copy.set(chunk);
+        chunks.push(copy);
+      },
+    });
+    await entry.getData(output, { signal: this.signal });
+    if (this.signal.aborted) throw abortError();
+    if (chunks.length === 1) return chunks[0]!;
+    const out = new Uint8Array(total);
+    let offset = 0;
+    for (const chunk of chunks) {
+      out.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    return out;
+  }
+
+  /** Streams and decodes an XML part directly without materializing a full raw byte buffer. */
+  async text(path: string, limit = OFD_LIMITS.xmlBytes): Promise<string> {
+    const entry = this.validatedEntry(path, limit);
+    let total = 0;
+    let decoder: TextDecoder | undefined;
+    let pending: Uint8Array | undefined;
+    const parts: string[] = [];
+
+    const feed = (chunk: Uint8Array) => {
+      if (!decoder) {
+        const combined = pending ? concatTwo(pending, chunk) : chunk;
+        if (combined.byteLength < 2) {
+          pending = combined.slice();
+          return;
+        }
+        pending = undefined;
+        if (combined[0] === 0xff && combined[1] === 0xfe) {
+          decoder = new TextDecoder("utf-16le");
+          parts.push(decoder.decode(combined.subarray(2), { stream: true }));
+          return;
+        }
+        if (combined[0] === 0xfe && combined[1] === 0xff) {
+          decoder = new TextDecoder("utf-16be");
+          parts.push(decoder.decode(combined.subarray(2), { stream: true }));
+          return;
+        }
+        decoder = new TextDecoder("utf-8");
+        parts.push(decoder.decode(combined, { stream: true }));
+        return;
+      }
+      parts.push(decoder.decode(chunk, { stream: true }));
+    };
+
+    const output = new WritableStream<Uint8Array>({
+      write: (chunk) => {
+        if (this.signal.aborted) throw abortError();
+        total += chunk.byteLength;
+        if (total > limit) throw new OfdLimitError("Package part exceeds the limit.");
+        if (chunk.byteLength > 0) feed(chunk);
+      },
+    });
+    await entry.getData(output, { signal: this.signal });
+    if (this.signal.aborted) throw abortError();
+    if (pending) return new TextDecoder("utf-8").decode(pending);
+    if (decoder) parts.push(decoder.decode());
+    return parts.join("");
+  }
+
+  private validatedEntry(path: string, limit: number): FileEntry {
     const entry = this.entries.get(key(path));
     if (!entry) throw new OfdFormatError(`Missing package part ${path}.`);
     if (entry.encrypted || !SUPPORTED_METHODS.has(entry.compressionMethod)) throw new OfdFormatError("Unsupported ZIP entry.");
     if (entry.uncompressedSize > limit) throw new OfdLimitError("Package part exceeds the limit.");
-    return entry.getData(new Uint8ArrayWriter(), { signal: this.signal });
-  }
-
-  async text(path: string) {
-    const bytes = await this.bytes(path, OFD_LIMITS.xmlBytes);
-    if (bytes[0] === 0xff && bytes[1] === 0xfe) return new TextDecoder("utf-16le").decode(bytes.subarray(2));
-    if (bytes[0] === 0xfe && bytes[1] === 0xff) return new TextDecoder("utf-16be").decode(bytes.subarray(2));
-    return new TextDecoder("utf-8").decode(bytes);
+    return entry;
   }
 
   async close() {
     await this.reader.close().catch(() => undefined);
   }
+}
+
+function concatTwo(a: Uint8Array, b: Uint8Array): Uint8Array {
+  const out = new Uint8Array(a.byteLength + b.byteLength);
+  out.set(a, 0);
+  out.set(b, a.byteLength);
+  return out;
 }
 
 function isFile(entry: Entry): entry is FileEntry {

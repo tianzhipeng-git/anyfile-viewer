@@ -9,6 +9,7 @@
 - **能力**：
   - `<= 4 MiB`：Ace Editor 语法高亮、行号、内置搜索框（`ext-searchbox`）
   - `4 MiB – 256 MiB`：按 256 KiB 有界分片读取的虚拟窗口预览（UTF-8 边界对齐、超长单行分段、顶部/上一屏/下一屏/末尾跳转与虚拟滚动，无需加载 Ace 或整文件入内存）
+  - 两种模式均提供编码切换（UTF-8 / GBK / GB18030 / Big5 / Shift_JIS / EUC-JP / EUC-KR / Windows-1252 / UTF-16 LE / UTF-16 BE），默认按 BOM 嗅探，无 BOM 时按 UTF-8 解码；切换后重新解码当前内容
 - **MIME 声明（不参与路由）**：`text/*`、`application/json`、`application/xml`、`application/javascript`
 
 ## 实现原理
@@ -39,7 +40,7 @@ Ace 核心与高亮模式文件均按需动态加载，不一次性打入首包�
 
 - 256 MiB 文件大小硬上限
 - 超过 4 MiB 的大文件以纯文本虚拟窗口预览，不提供语法高亮与内置全文搜索框
-- 默认 UTF-8 解码，非 UTF-8 编码（GBK、Latin-1 等）可能乱码
+- 编码需在工具栏手动切换，不自动识别 GBK/Shift-JIS 等非 BOM 编码；超大文件中跨窗口边界的多字节字符可能显示为替换字符
 - 只读预览，不可编辑
 - 未知扩展名回退到 `plain_text`，无高亮
 - 关闭 Ace Worker，JSON 等语法的实时校验不可用

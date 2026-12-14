@@ -18,6 +18,7 @@ import {
   MX_INT32,
   MX_OBJECT,
   MX_SINGLE,
+  MX_SPARSE,
   MX_STRUCT,
   MX_UINT16,
   MX_UINT8,
@@ -26,7 +27,7 @@ import {
   parseMatrixValue,
   readNumericElement,
   readTag,
-  unzlibBounded,
+  unzlibBlobBounded,
   unzlibPrefix,
   type ParsedMatValue,
 } from "./matlab-parse";
@@ -309,8 +310,13 @@ export async function openMatlabV5Source(file: Blob, signal: AbortSignal): Promi
         `MATLAB variable "${entry.name}" exceeds ${Math.round(MAX_DECOMPRESSED_BYTES / (1024 * 1024))} MiB limit`,
       );
     }
-    const raw = new Uint8Array(await file.slice(entry.fileOffset, entry.fileOffset + entry.byteLength).arrayBuffer());
-    const matrixBytes = entry.compressed ? unzlibBounded(raw.subarray(8), MAX_DECOMPRESSED_BYTES) : raw;
+    const matrixBytes = entry.compressed
+      ? await unzlibBlobBounded(
+        file.slice(entry.fileOffset + 8, entry.fileOffset + entry.byteLength),
+        MAX_DECOMPRESSED_BYTES,
+        reqSignal,
+      )
+      : new Uint8Array(await file.slice(entry.fileOffset, entry.fileOffset + entry.byteLength).arrayBuffer());
     const { value } = parseMatrixValue(matrixBytes, 0, littleEndian, 0);
     entry.parsed = value;
     return value;
@@ -353,6 +359,29 @@ export async function openMatlabV5Source(file: Blob, signal: AbortSignal): Promi
       return { path, name: path.split("/").pop() || path, children, attributes: attrs };
     },
     async inspectDataset(path: string, reqSignal?: AbortSignal): Promise<DatasetInfo> {
+      const parts = path.split("/").filter(Boolean);
+      const top = parts.length === 1 ? entries.get(parts[0]!) : undefined;
+      if (
+        top &&
+        top.mxClass !== MX_SPARSE &&
+        top.mxClass !== MX_STRUCT &&
+        top.mxClass !== MX_CELL &&
+        top.mxClass !== MX_OBJECT
+      ) {
+        const dtype = mxClassName(top.mxClass, top.isLogical, top.isComplex);
+        return {
+          path,
+          name: top.name,
+          dtype,
+          shape: top.shape,
+          totalElements: totalElementsOf(top.shape),
+          isNumeric: isNumericMxClass(top.mxClass),
+          isComplex: top.isComplex,
+          isString: top.mxClass === MX_CHAR,
+          order: "F",
+          attributes: [{ name: "MATLAB_class", dtype: "string", shape: [], preview: dtype }],
+        };
+      }
       const val = await resolvePath(path, reqSignal);
       const attrs: AttributeItem[] = [
         { name: "MATLAB_class", dtype: "string", shape: [], preview: mxClassName(val.mxClass, val.isLogical, val.isComplex) },
@@ -385,59 +414,113 @@ export async function openMatlabV5Source(file: Blob, signal: AbortSignal): Promi
   };
 }
 
+type TopLevelV4Entry = {
+  readonly name: string;
+  readonly littleEndian: boolean;
+  readonly miType: number;
+  readonly mxClass: number;
+  readonly isComplex: boolean;
+  readonly isChar: boolean;
+  readonly shape: readonly [number, number];
+  readonly dataOffset: number;
+  readonly dataBytes: number;
+  readonly totalDataBytes: number;
+  parsed?: ParsedMatValue;
+};
+
 export async function openMatlabV4Source(file: Blob, signal: AbortSignal): Promise<ScientificDataSource> {
-  if (file.size > MAX_DECOMPRESSED_BYTES) {
-    throw new ViewerError("resource-limit", "MATLAB Level 4 file exceeds 64 MiB limit");
-  }
-  const bytes = new Uint8Array(await file.arrayBuffer());
-  signal.throwIfAborted();
-  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  const values = new Map<string, ParsedMatValue>();
+  const entries = new Map<string, TopLevelV4Entry>();
   const rootChildren: TreeNode[] = [];
   let offset = 0;
+  let index = 0;
 
-  while (offset + 20 <= bytes.length) {
-    const rawTypeLE = view.getInt32(offset, true);
+  while (offset + 20 <= file.size) {
+    signal.throwIfAborted();
+    if (index >= MAX_TOP_VARIABLES) {
+      throw new ViewerError("resource-limit", "MATLAB file exceeds maximum variable count");
+    }
+    const headerBuf = new Uint8Array(await file.slice(offset, offset + 20).arrayBuffer());
+    signal.throwIfAborted();
+    const view = new DataView(headerBuf.buffer, headerBuf.byteOffset, headerBuf.byteLength);
+    const rawTypeLE = view.getInt32(0, true);
     const littleEndian = rawTypeLE >= 0 && rawTypeLE < 1000;
-    const type = view.getInt32(offset, littleEndian);
-    const mrows = view.getInt32(offset + 4, littleEndian);
-    const ncols = view.getInt32(offset + 8, littleEndian);
-    const imagf = view.getInt32(offset + 12, littleEndian);
-    const namlen = view.getInt32(offset + 16, littleEndian);
+    const type = view.getInt32(0, littleEndian);
+    const mrows = view.getInt32(4, littleEndian);
+    const ncols = view.getInt32(8, littleEndian);
+    const imagf = view.getInt32(12, littleEndian);
+    const namlen = view.getInt32(16, littleEndian);
     const p = Math.floor((type % 100) / 10);
     const t = type % 10;
-    if (mrows < 0 || ncols < 0 || namlen < 2 || offset + 20 + namlen > bytes.length) {
+    if (mrows < 0 || ncols < 0 || namlen < 2 || namlen > 65536 || offset + 20 + namlen > file.size) {
       throw new ViewerError("invalid-file", "Invalid MATLAB Level 4 matrix header");
     }
-    const name = utf8Decoder.decode(bytes.subarray(offset + 20, offset + 20 + namlen - 1));
-    offset += 20 + namlen;
+    const nameBytes = new Uint8Array(await file.slice(offset + 20, offset + 20 + namlen).arrayBuffer());
+    signal.throwIfAborted();
+    const rawName = utf8Decoder.decode(nameBytes.subarray(0, namlen - 1)).replace(/\0+$/, "") || `var_${index}`;
+    const uniqueName = entries.has(`/${rawName}`) ? `${rawName}_${index}` : rawName;
+    const dataOffset = offset + 20 + namlen;
     const miType = p === 0 ? MI_DOUBLE : p === 1 ? MI_SINGLE : p === 2 ? MI_INT32 : p === 3 ? MI_INT16 : p === 4 ? MI_UINT16 : MI_UINT8;
     const mxClass = t === 1 ? MX_CHAR : p === 0 ? MX_DOUBLE : p === 1 ? MX_SINGLE : p === 2 ? MX_INT32 : p === 3 ? MX_INT16 : p === 4 ? MX_UINT16 : MX_UINT8;
     const elemSize = p === 0 ? 8 : p === 1 || p === 2 ? 4 : p === 3 || p === 4 ? 2 : 1;
     const dataBytes = mrows * ncols * elemSize;
-    if (offset + dataBytes * (imagf ? 2 : 1) > bytes.length) {
+    const totalDataBytes = dataBytes * (imagf ? 2 : 1);
+    if (!Number.isSafeInteger(totalDataBytes) || totalDataBytes < 0 || dataOffset + totalDataBytes > file.size) {
       throw new ViewerError("invalid-file", "Truncated MATLAB Level 4 matrix data");
     }
-    const real = readNumericElement(bytes, offset, dataBytes, miType, littleEndian);
-    offset += dataBytes;
-    let imag: Float64Array | BigInt64Array | BigUint64Array | undefined;
-    if (imagf) {
-      imag = readNumericElement(bytes, offset, dataBytes, miType, littleEndian);
-      offset += dataBytes;
-    }
-    const text = t === 1 ? Array.from(real as Float64Array, (c) => String.fromCharCode(c)).join("") : undefined;
-    const val: ParsedMatValue = {
-      name,
+    const entry: TopLevelV4Entry = {
+      name: uniqueName,
+      littleEndian,
+      miType,
       mxClass,
       isComplex: imagf !== 0,
-      isLogical: false,
+      isChar: t === 1,
       shape: [mrows, ncols],
+      dataOffset,
+      dataBytes,
+      totalDataBytes,
+    };
+    entries.set(`/${uniqueName}`, entry);
+    rootChildren.push({
+      path: `/${uniqueName}`,
+      name: uniqueName,
+      kind: "dataset",
+      shape: entry.shape,
+      dtype: mxClassName(mxClass, false, entry.isComplex),
+    });
+    offset = dataOffset + totalDataBytes;
+    index += 1;
+  }
+
+  async function loadV4Entry(path: string, reqSignal?: AbortSignal): Promise<ParsedMatValue> {
+    const entry = entries.get(path);
+    if (!entry) throw new ViewerError("invalid-file", `Variable not found: ${path}`);
+    if (entry.parsed) return entry.parsed;
+    reqSignal?.throwIfAborted();
+    if (entry.totalDataBytes > MAX_DECOMPRESSED_BYTES) {
+      throw new ViewerError(
+        "resource-limit",
+        `MATLAB variable "${entry.name}" exceeds ${Math.round(MAX_DECOMPRESSED_BYTES / (1024 * 1024))} MiB limit`,
+      );
+    }
+    const bytes = new Uint8Array(await file.slice(entry.dataOffset, entry.dataOffset + entry.totalDataBytes).arrayBuffer());
+    reqSignal?.throwIfAborted();
+    const real = readNumericElement(bytes, 0, entry.dataBytes, entry.miType, entry.littleEndian);
+    const imag = entry.isComplex
+      ? readNumericElement(bytes, entry.dataBytes, entry.dataBytes, entry.miType, entry.littleEndian)
+      : undefined;
+    const text = entry.isChar ? Array.from(real as Float64Array, (c) => String.fromCharCode(c)).join("") : undefined;
+    const val: ParsedMatValue = {
+      name: entry.name,
+      mxClass: entry.mxClass,
+      isComplex: entry.isComplex,
+      isLogical: false,
+      shape: entry.shape,
       real,
       imag,
       text,
     };
-    values.set(`/${name}`, val);
-    rootChildren.push({ path: `/${name}`, name, kind: "dataset", shape: val.shape, dtype: mxClassName(mxClass, false, val.isComplex) });
+    entry.parsed = val;
+    return val;
   }
 
   const summary: ContainerSummary = {
@@ -445,7 +528,7 @@ export async function openMatlabV4Source(file: Blob, signal: AbortSignal): Promi
     formatDetail: "MATLAB Level 4 MAT-file",
     fileSize: file.size,
     rootChildren,
-    rootAttributes: [{ name: "variables", dtype: "int32", shape: [], preview: String(values.size) }],
+    rootAttributes: [{ name: "variables", dtype: "int32", shape: [], preview: String(entries.size) }],
   };
 
   return {
@@ -455,33 +538,32 @@ export async function openMatlabV4Source(file: Blob, signal: AbortSignal): Promi
       return { path: "/", name: "/", children: rootChildren, attributes: summary.rootAttributes };
     },
     async inspectDataset(path: string): Promise<DatasetInfo> {
-      const val = values.get(path);
-      if (!val) throw new ViewerError("invalid-file", `Variable not found: ${path}`);
+      const entry = entries.get(path);
+      if (!entry) throw new ViewerError("invalid-file", `Variable not found: ${path}`);
       return {
         path,
-        name: val.name,
-        dtype: mxClassName(val.mxClass, false, val.isComplex),
-        shape: val.shape,
-        totalElements: totalElementsOf(val.shape),
-        isNumeric: isNumericMxClass(val.mxClass),
-        isComplex: val.isComplex,
-        isString: val.mxClass === MX_CHAR,
+        name: entry.name,
+        dtype: mxClassName(entry.mxClass, false, entry.isComplex),
+        shape: entry.shape,
+        totalElements: totalElementsOf(entry.shape),
+        isNumeric: isNumericMxClass(entry.mxClass),
+        isComplex: entry.isComplex,
+        isString: entry.mxClass === MX_CHAR,
         order: "F",
         attributes: [],
       };
     },
-    async readSlice(request: SliceRequest): Promise<SliceResult> {
-      const val = values.get(request.path);
-      if (!val) throw new ViewerError("invalid-file", `Variable not found: ${request.path}`);
+    async readSlice(request: SliceRequest, reqSignal?: AbortSignal): Promise<SliceResult> {
+      const val = await loadV4Entry(request.path, reqSignal);
       return sliceParsedValue(val, request);
     },
-    async readHeatmap(request: HeatmapRequest): Promise<HeatmapResult> {
-      const val = values.get(request.path);
-      if (!val) throw new ViewerError("invalid-file", `Variable not found: ${request.path}`);
+    async readHeatmap(request: HeatmapRequest, reqSignal?: AbortSignal): Promise<HeatmapResult> {
+      const val = await loadV4Entry(request.path, reqSignal);
       return heatmapParsedValue(val, request);
     },
     dispose() {
-      values.clear();
+      for (const entry of entries.values()) entry.parsed = undefined;
+      entries.clear();
     },
   };
 }

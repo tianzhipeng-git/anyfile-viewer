@@ -9,6 +9,7 @@ import {
   resolveViewerRegistrations,
   type AgentCapability,
   type AgentFileError,
+  type AgentRenderEngine,
   type BinarySource,
   type ExtractContext,
   type ExtractedEntryFile,
@@ -66,6 +67,7 @@ export interface RouteResult {
   readonly matchedBy: InspectResult["matchedBy"];
   readonly candidates: InspectResult["candidates"];
   readonly capabilities: readonly AgentCapability[];
+  readonly renderEngines: readonly AgentRenderEngine[];
   readonly targetSizeBytes: number;
 }
 
@@ -200,13 +202,15 @@ async function route(file: File, workspace: WorkspaceReader | undefined, signal:
   const primary = resolved[0];
   if (!primary) throw new AgentError("invalid-file", "No viewer recognizes this file.");
   const pluginId = primary.registration.manifest.id;
+  const capabilities = await capabilitiesOf(pluginId);
   return {
     pluginId,
     formatName: localizeText(primary.registration.manifest.name, "en"),
     supportLevel: primary.supportLevel,
     matchedBy: primary.matchedBy ?? "extension",
     candidates: resolved.map(({ registration, supportLevel }) => ({ pluginId: registration.manifest.id, supportLevel })),
-    capabilities: await capabilitiesOf(pluginId),
+    capabilities,
+    renderEngines: ["chromium", ...(capabilities.includes("render") ? (["node-pixel"] as const) : [])],
     targetSizeBytes: file.size,
   };
 }

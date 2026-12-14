@@ -36,7 +36,26 @@ workerScope.onmessage = async (event: MessageEvent<DjvuWorkerRequest>) => {
     }
 
     if (request.type === "open") {
-      post({ type: "opened", id: request.id, document: engine.open(new Uint8Array(request.buffer)) });
+      if (typeof FileReaderSync !== "undefined") {
+        const reader = new FileReaderSync();
+        const blob = request.file;
+        post({
+          type: "opened",
+          id: request.id,
+          document: engine.openSource({
+            size: blob.size,
+            readSync(offset, target) {
+              if (offset >= blob.size || target.byteLength === 0) return 0;
+              const end = Math.min(blob.size, offset + target.byteLength);
+              const chunk = new Uint8Array(reader.readAsArrayBuffer(blob.slice(offset, end)));
+              target.set(chunk);
+              return chunk.byteLength;
+            },
+          }),
+        });
+      } else {
+        post({ type: "opened", id: request.id, document: engine.open(new Uint8Array(await request.file.arrayBuffer())) });
+      }
       return;
     }
 

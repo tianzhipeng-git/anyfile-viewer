@@ -45,7 +45,7 @@ export function inspectObject(root: Object3D) {
     bytes += index?.array.byteLength ?? 0;
   });
   if (!vertices) throw new Error("Empty scene");
-  if (vertices > 6_000_000 || bytes > 256 * 1024 * 1024 || draws > 4096) throw new RangeError("Scene budget exceeded");
+  if (vertices > 6_000_000 || bytes > 256 * 1024 * 1024 || draws > 16_384) throw new RangeError("Scene budget exceeded");
   const bounds = new Box3().setFromObject(root);
   const size = bounds.getSize(new Vector3());
   if (![...bounds.min, ...bounds.max, ...size].every(Number.isFinite)) throw new Error("Invalid bounds");

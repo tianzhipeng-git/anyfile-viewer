@@ -139,6 +139,8 @@ describe("media routing", () => {
     expect(findViewerRegistrations("tone.wma", viewerRegistrations).map(({ manifest }) => manifest.id))
       .toEqual(["ffmpeg-audio", "hex-viewer"]);
     expect(findViewerRegistrations("tone.wav", viewerRegistrations).map(({ manifest }) => manifest.id))
-      .toEqual(["browser-audio", "non-native-audio", "hex-viewer"]);
+      .toEqual(["browser-audio", "non-native-audio", "ffmpeg-audio", "hex-viewer"]);
+    expect(findViewerRegistrations("tone.m4a", viewerRegistrations).map(({ manifest }) => manifest.id))
+      .toEqual(["browser-audio", "ffmpeg-audio", "hex-viewer"]);
   });
 });

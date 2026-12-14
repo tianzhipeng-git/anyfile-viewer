@@ -58,6 +58,45 @@ describe("@anyfile/agent core guards", () => {
     });
   });
 
+  it("paginates and filters list_directory results without flooding the caller", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "anyfile-list-"));
+    try {
+      for (let i = 0; i < 25; i += 1) {
+        const name = i % 2 === 0 ? `report-${String(i).padStart(2, "0")}.pdf` : `note-${String(i).padStart(2, "0")}.txt`;
+        await writeFile(join(dir, name), "x");
+      }
+      const service = new AgentService({ allowedRoots: [dir], persistent: false });
+      try {
+        const first = await service.listDirectory(dir, { limit: 10 });
+        expect(first.total).toBe(25);
+        expect(first.entries).toHaveLength(10);
+        expect(first.truncated).toBe(true);
+        expect(first.nextCursor).toBe("10");
+
+        const second = await service.listDirectory(dir, { limit: 10, cursor: first.nextCursor });
+        expect(second.entries).toHaveLength(10);
+        expect(second.nextCursor).toBe("20");
+        // Pages do not overlap.
+        const firstNames = new Set(first.entries.map((entry) => entry.name));
+        expect(second.entries.every((entry) => !firstNames.has(entry.name))).toBe(true);
+
+        const last = await service.listDirectory(dir, { limit: 10, cursor: second.nextCursor });
+        expect(last.entries).toHaveLength(5);
+        expect(last.truncated).toBe(false);
+        expect(last.nextCursor).toBeUndefined();
+
+        const filtered = await service.listDirectory(dir, { filter: "REPORT", limit: 100 });
+        expect(filtered.total).toBe(13);
+        expect(filtered.entries.every((entry) => entry.name.toLowerCase().includes("report"))).toBe(true);
+        expect(filtered.truncated).toBe(false);
+      } finally {
+        await service.dispose();
+      }
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
   it("rejects post-close reads on DiskBinarySource instead of re-opening fd", async () => {
     const filePath = join(rootDir, "ok.txt");
     const source = new DiskBinarySource(filePath, 11);

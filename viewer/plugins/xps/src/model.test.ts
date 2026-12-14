@@ -82,6 +82,33 @@ describe("XPS document model", () => {
     expect(nodes.find((node) => node.kind === "canvas" && node.opacity === 0.5)?.transform).toEqual([1, 0, 0, 1, 10, 20]);
     await pkg.close();
   });
+
+  it("enforces streaming decompression limits on oversized and forged-size XML parts", async () => {
+    const { zipSync } = await import("fflate");
+    const { XpsLimitError } = await import("./package");
+    const validZip = zipSync({ "Doc.fdseq": new TextEncoder().encode(`<FixedDocumentSequence>${"x".repeat(8192)}</FixedDocumentSequence>`) }, { level: 6 }).slice();
+    const validPkg = await XpsPackage.open(new Blob([validZip]), new AbortController().signal);
+    try {
+      await expect(validPkg.text("Doc.fdseq", 1024)).rejects.toBeInstanceOf(XpsLimitError);
+      await expect(validPkg.bytes("Doc.fdseq", 1024)).rejects.toBeInstanceOf(XpsLimitError);
+    } finally {
+      await validPkg.close();
+    }
+
+    const forgedZip = validZip.slice();
+    const view = new DataView(forgedZip.buffer);
+    view.setUint32(22, 16, true);
+    for (let i = 0; i <= forgedZip.byteLength - 46; i += 1) {
+      if (view.getUint32(i, true) === 0x02014b50) view.setUint32(i + 24, 16, true);
+    }
+    const forgedPkg = await XpsPackage.open(new Blob([forgedZip]), new AbortController().signal);
+    try {
+      await expect(forgedPkg.text("Doc.fdseq", 1024)).rejects.toThrow();
+      await expect(forgedPkg.bytes("Doc.fdseq", 1024)).rejects.toThrow();
+    } finally {
+      await forgedPkg.close();
+    }
+  });
 });
 
 describe("XPS primitives", () => {

@@ -23,9 +23,10 @@ import {
   type StructuredExtractor,
 } from "@anyfile/viewer-protocol";
 import { inspectRawHeader } from "./probe-format";
+import { readTiffRawMetadataFromSource } from "./range-metadata";
 
 const PLUGIN_ID = "camera-raw";
-const PROBE_BYTES = 1024 * 1024;
+const PROBE_BYTES = 256 * 1024;
 const THUMB_FORMATS = ["unknown", "jpeg", "bitmap", "bitmap16", "layer", "rollei", "h265"];
 
 let runtime: Promise<LibRawNodeModule> | undefined;
@@ -137,16 +138,26 @@ function formatValue(value: JsonValue): string {
   return value && typeof value === "object" ? JSON.stringify(value) : String(value);
 }
 
+async function extractRawMetadata(context: ExtractContext): Promise<Record<string, JsonValue>> {
+  if (context.signal.aborted) throw abortError();
+  const { source, signal } = context;
+  const header = inspectRawHeader(await source.read(0, Math.min(PROBE_BYTES, source.size), signal), source.name);
+  if (!header) fail("invalid-file", "Not a supported camera RAW file.");
+  const fast = await readTiffRawMetadataFromSource(source, header.format, signal);
+  if (fast) return fast;
+  return withRaw(context, true, (raw, format) => summarize(raw.metadata(true) ?? {}, format));
+}
+
 const cameraRawExtractor: StructuredExtractor = {
   async inspect(context: ExtractContext): Promise<InspectPayload> {
-    const metadata = await withRaw(context, true, (raw, format) => summarize(raw.metadata(true) ?? {}, format));
+    const metadata = await extractRawMetadata(context);
     return { metadata, targets: [{ id: "metadata", title: "Camera & capture metadata", kind: "metadata" }] };
   },
 
   async read(context: ExtractContext, params: ReadParams): Promise<ReadResult> {
     if (context.signal.aborted) throw abortError();
     checkTarget(params.target);
-    const metadata = await withRaw(context, true, (raw, format) => summarize(raw.metadata(true) ?? {}, format));
+    const metadata = await extractRawMetadata(context);
     let lines = [`# Camera RAW (${String(metadata.format)})`, "", ...Object.entries(metadata).map(([key, value]) => `- **${key}**: ${formatValue(value)}`)];
     const filter = params.filter?.trim().toLowerCase();
     if (filter) lines = lines.filter((line) => line.toLowerCase().includes(filter));

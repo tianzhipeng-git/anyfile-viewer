@@ -1,0 +1,5 @@
+{"ts":"2026-12-09T08:00:01Z","level":"info","service":"api","reqId":"r-1","latencyMs":12,"msg":"request completed"}
+{"ts":"2026-12-09T08:00:02Z","level":"warn","service":"cache","reqId":"r-2","hitRate":0.41,"msg":"low cache hit ratio"}
+{"ts":"2026-12-09T08:00:03Z","level":"error","service":"billing","reqId":"r-3","code":"E_TIMEOUT","msg":"upstream gateway timeout","meta":{"region":"eu-west-1","attempt":2}}
+{"ts":"2026-12-09T08:00:04Z","level":20,"service":"auth","reqId":"r-4","msg":"token signature verified"}
+{"ts":"2026-12-09T08:00:05Z","level":60,"service":"ingestor","reqId":"r-5","msg":"fatal disk quota exceeded","meta":{"mount":"/var/data"}}

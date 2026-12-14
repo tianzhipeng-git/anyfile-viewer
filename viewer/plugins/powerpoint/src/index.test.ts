@@ -70,7 +70,7 @@ describe("PowerPoint viewer protocol compliance", () => {
     expect(directRead).not.toHaveBeenCalled();
     expect(fetchRequest).not.toHaveBeenCalled();
     expect(openMock).toHaveBeenCalledWith(
-      expect.any(ArrayBuffer),
+      file,
       expect.any(HTMLElement),
       expect.objectContaining({
         lazyMedia: true,

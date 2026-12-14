@@ -1,0 +1,73 @@
+From alice@example.com Mon Dec 09 08:15:00 2024
+Return-Path: <alice@example.com>
+Message-ID: <msg-001@example.com>
+Date: Mon, 09 Dec 2024 08:15:00 +0000
+From: Alice Smith <alice@example.com>
+To: Bob Jones <bob@example.com>
+Subject: Project kickoff notes
+MIME-Version: 1.0
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: 7bit
+
+Hi Bob,
+
+Here are the notes from today's kickoff. We agreed on three milestones
+for the quarter and will review progress every two weeks.
+
+Thanks,
+Alice
+
+From bob@example.com Mon Dec 09 09:30:00 2024
+Return-Path: <bob@example.com>
+Message-ID: <msg-002@example.com>
+Date: Mon, 09 Dec 2024 09:30:00 +0000
+From: Bob Jones <bob@example.com>
+To: Alice Smith <alice@example.com>
+Cc: team@example.com
+Subject: Re: Project kickoff notes
+In-Reply-To: <msg-001@example.com>
+MIME-Version: 1.0
+Content-Type: multipart/alternative; boundary="b1_alt_9f2c"
+
+--b1_alt_9f2c
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: quoted-printable
+
+Thanks Alice. The schedule looks good. I will set up the shared folder
+and add a calendar invite for the biweekly review =E2=80=94 the first one
+is next Monday.
+
+--b1_alt_9f2c
+Content-Type: text/html; charset=utf-8
+Content-Transfer-Encoding: quoted-printable
+
+<html><body><p>Thanks Alice. The schedule looks good. I will set up the
+shared folder and add a calendar invite for the biweekly review &mdash; the
+first one is next Monday.</p></body></html>
+--b1_alt_9f2c--
+
+From alice@example.com Tue Dec 10 14:05:22 2024
+Return-Path: <alice@example.com>
+Message-ID: <msg-003@example.com>
+Date: Tue, 10 Dec 2024 14:05:22 +0000
+From: Alice Smith <alice@example.com>
+To: Bob Jones <bob@example.com>
+Subject: Quarterly checklist attached
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="b2_mix_7a1d"
+
+--b2_mix_7a1d
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: 7bit
+
+Bob,
+
+Attached is the checklist we discussed. Let me know if anything is missing.
+
+--b2_mix_7a1d
+Content-Type: text/plain; charset=us-ascii; name="checklist.txt"
+Content-Disposition: attachment; filename="checklist.txt"
+Content-Transfer-Encoding: base64
+
+Q2hlY2tsaXN0IGZvciB0aGUgcXVhcnRlcjoKMS4gRmluaXNoIGRlc2lnbgoyLiBSZXZpZXcgY29kZQozLiBTaGlwIHJlbGVhc2UK--b2_mix_7a1d--
+
