@@ -7,7 +7,6 @@ import { formatTime, type Insta360ViewerElements } from "./ui";
 
 const BUFFER_SECONDS = 0.5;
 const PREFETCH_SECONDS = 0.7;
-const PREVIEW_SECONDS = 0.1;
 const copyFor = (locale: Locale) => selectMessages(locale, { "zh-CN": {
   play: "播放", pause: "暂停", replay: "重播", buffering: "正在缓冲全景视频…", failed: "全景视频播放失败。", limit: "当前设备无法在资源限制内解码此全景视频。",
   software: "FFmpeg 软件解码 · 每路 1920×1920 预览；播放速度取决于设备性能。",
@@ -51,8 +50,9 @@ export class FfmpegPanoramaPlayback {
   }
   static async open(file: File, renderer: PanoramaRenderer, projection: PanoramaProjectionProfile,
     elements: Insta360ViewerElements, locale: Locale, signal: AbortSignal) {
-    if (typeof VideoFrame === "undefined" || typeof AudioContext === "undefined" || typeof Worker === "undefined") {
-      throw new ViewerError("unsupported-environment", "VideoFrame, Web Audio and Worker are required.");
+    if (typeof VideoFrame === "undefined" || typeof AudioContext === "undefined" || typeof Worker === "undefined"
+      || globalThis.crossOriginIsolated === false) {
+      throw new ViewerError("unsupported-environment", "VideoFrame, Web Audio, Worker and cross-origin isolation are required.");
     }
     const client = await initializeFfmpeg(signal);
     let session: FfmpegPanoramaPlayback | undefined;
@@ -63,7 +63,7 @@ export class FfmpegPanoramaPlayback {
         || !Number.isFinite(info.duration) || info.duration <= 0 || !info.audio) throw new ViewerError("invalid-file", "Unexpected panorama tracks.");
       session = new FfmpegPanoramaPlayback(client, info, renderer, projection, elements, locale);
       session.listen(signal, "abort", () => { void session?.dispose(); });
-      await session.prime(0, 0, PREVIEW_SECONDS);
+      await session.primeFirstFrame(0, 0);
       signal.throwIfAborted();
       session.drawFirst();
       session.bind(); session.update();
@@ -135,7 +135,8 @@ export class FfmpegPanoramaPlayback {
       if (generation !== this.#generation) continue;
       this.#queue = new PanoramaFrameQueue(this.info.duration, this.info.sampleRate, this.info.channels);
       this.#eof = false;
-      await this.prime(position, generation, this.#wanted ? BUFFER_SECONDS : PREVIEW_SECONDS);
+      if (this.#wanted) await this.prime(position, generation, BUFFER_SECONDS);
+      else await this.primeFirstFrame(position, generation);
       if (this.#disposed) return;
       if (generation !== this.#generation) continue;
       this.drawFirst();
@@ -152,6 +153,15 @@ export class FfmpegPanoramaPlayback {
       this.#eof = true; this.#duration = Math.min(this.info.duration, this.#queue.end); return;
     }
     if (frame.timestamp + frame.duration > position) this.#queue.push(frame);
+  }
+  private async primeFirstFrame(position: number, generation: number) {
+    for (let count = 0; count < 8192 && !this.#disposed && generation === this.#generation; count++) {
+      await this.pull(position, generation);
+      if (this.#disposed || generation !== this.#generation) return;
+      if (this.#queue.firstFrames.every(Boolean)) return;
+      if (this.#eof) throw new ViewerError("invalid-file", "Missing panorama samples.");
+    }
+    if (!this.#disposed && generation === this.#generation) throw new ViewerError("resource-limit", "Panorama preroll exceeded its budget.");
   }
   private async prime(position: number, generation: number, seconds: number) {
     for (let count = 0; count < 8192 && !this.#disposed && generation === this.#generation; count++) {

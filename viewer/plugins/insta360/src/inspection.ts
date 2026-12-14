@@ -1,13 +1,14 @@
-import type { ProbeViewerContext } from "@anyfile/viewer-protocol";
+import { abortError, readBlob, type ProbeViewerContext } from "@anyfile/viewer-protocol";
 
 import { inspectInsta360DngDirectory, locateTiffDirectory, type Insta360DngInspection } from "./dng-inspection";
 import { inspectInsta360Photo, type Insta360PhotoInspection } from "./jpeg-inspection";
 
 import { inspectInsta360Video, type Insta360VideoInspection } from "./video-inspection";
-import { readBlob } from "@anyfile/viewer-protocol";
 
 const JPEG_INSPECTION_BYTES = 1024 * 1024;
 const DNG_DIRECTORY_WINDOW_BYTES = 64 * 1024;
+/** Reuses completed probe results when `open()` inspects the same `File` instance. */
+const inspectionCache = new WeakMap<File, Insta360Inspection | null>();
 
 function extensionOf(name: string) {
   const dot = name.lastIndexOf(".");
@@ -16,8 +17,9 @@ function extensionOf(name: string) {
 
 export type Insta360Inspection = Insta360PhotoInspection | Insta360DngInspection | Insta360VideoInspection;
 
-export async function inspectInsta360File(
-  { file, signal }: ProbeViewerContext,
+async function inspectInsta360Uncached(
+  file: File,
+  signal: AbortSignal,
 ): Promise<Insta360Inspection | undefined> {
   const extension = extensionOf(file.name);
   if (extension === ".insp") {
@@ -35,4 +37,14 @@ export async function inspectInsta360File(
   }
   if (extension === ".lrv" || extension === ".insv") return inspectInsta360Video(file, signal);
   return undefined;
+}
+
+export async function inspectInsta360File(
+  { file, signal }: ProbeViewerContext,
+): Promise<Insta360Inspection | undefined> {
+  if (signal.aborted) throw abortError();
+  if (inspectionCache.has(file)) return inspectionCache.get(file) ?? undefined;
+  const result = await inspectInsta360Uncached(file, signal);
+  if (!signal.aborted) inspectionCache.set(file, result ?? null);
+  return result;
 }

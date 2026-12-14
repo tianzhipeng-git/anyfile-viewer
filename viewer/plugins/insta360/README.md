@@ -11,9 +11,9 @@
 
 ## 实现原理
 
-1. 有界探测通过顶层 MP4 box 长度定点计算尾部 `moov` 偏移，不扫描或整体载入大文件。INSP 覆盖 Exif `Make` 为 `Arashi Vision` / `Insta360` 且宽高为 `2:1` 并排双鱼眼（单镜头高 512–8192 px）的 JPEG 照片；LRV 与 `.insv` 按容器轨几何布局探测（2:1 单轨 `sbs`、配对单轨正方形 `paired-files`、双轨正方形+AAC `dual-track`，单镜头高 256–4096 px，AVC/H.264 或 HEVC/H.265），已知分辨率优先匹配 X3/X4/One RS 机型常量，其余通过文件尾元数据或通用机型识别。
-2. INSV 配对覆盖 `VID_YYYYMMDD_HHMMSS_00|10_<num>.insv`（通过 `WorkspaceReader` 关联，`_00` 作音频主时钟、`_10` 静音，取较短时长，`0.97/1.03` 倍速纠偏与 >180 ms 硬同步，缺配对返回 `missing-related-file`），以及单文件双轨正方形 AVC/HEVC + AAC 布局。
-3. 单文件双轨视频优先使用 Mediabunny + WebCodecs + Web Audio 播放；3840² HEVC 在浏览器无法原生解码时按需回退到共享 `@anyfile/ffmpeg-playback` 的 `openPanorama` 软件路径（输出双 1920² BT.709 I420，4-Worker pthread 池需 `SharedArrayBuffer` 与跨源隔离，256 MiB 显示队列，不保证实时）；仍不可用且文件含内嵌帧时降级为 1280×640 I420 静态 360° 预览。
+1. 有界探测按顶层 ISO BMFF box 顺序定位 `moov`（兼容任意盒顺序、`qt  ` 容器与大文件 `>16 MiB` `moov` 稀疏轨头读取，跳过 `stsz`/`co64` 采样表），并在 `probe` 与 `open` 之间按 `File` 实例复用检查结果，避免重复扫描。INSP 覆盖 Exif `Make` 为 `Arashi Vision` / `Insta360` 且宽高为 `2:1` 并排双鱼眼（单镜头高 512–8192 px）的 JPEG 照片；LRV 与 `.insv` 按容器轨几何布局探测（2:1 单轨 `sbs`、配对单轨正方形 `paired-files`、双轨正方形 `dual-track`，单镜头高 256–4096 px，AVC/H.264 或 HEVC/H.265，兼容无音轨/非 AAC/多音轨），已知分辨率优先匹配 X3/X4/One RS 机型常量，其余通过文件尾元数据或通用机型识别。
+2. INSV 配对覆盖标准 `VID_YYYYMMDD_HHMMSS_00|10_<num>.insv`（含前后缀与副本后缀）及保留 `_00`/`_10` 镜头标识的改名文件（通过 `WorkspaceReader` 关联，`_00` 作音频主时钟、`_10` 静音，取较短时长，`0.97/1.03` 倍速纠偏与 >180 ms 硬同步，缺配对返回 `missing-related-file`），以及单文件双轨正方形 AVC/HEVC 布局（优先选 AAC 音轨，无音轨或音轨不可解码时自动静音播放）。
+3. 单文件双轨视频优先使用 Mediabunny + WebCodecs + Web Audio 播放（音视频首帧并行解码）；3840² HEVC + AAC 在浏览器无法原生解码且支持跨源隔离时按需回退到共享 `@anyfile/ffmpeg-playback` 的 `openPanorama` 软件路径（打开与暂停 seek 仅预解码首对关键帧，播放时再缓冲，输出双 1920² BT.709 I420，4-Worker pthread 池需 `SharedArrayBuffer`，256 MiB 显示队列，不保证实时）；不满足软件回退条件或仍不可用且文件含内嵌帧时直接降级为 1280×640 I420 静态 360° 预览。
 4. 投影模型使用等距鱼眼（X3 照片 `thetaMax=98.5°` / 视频 `95.75°`、`blend=8°`）；X4/X5 读取文件尾部 protobuf `offset_v3` MEI 逐镜头标定，X6 使用机型常量。支持方向键环顾、`+`/`-` 调 FOV、`0` 重置、空格播放/暂停。
 5. DNG 覆盖 X3 2976×5952 上下布局和 X6 15520×7760 并排布局；X6 的 31 条 Adobe Deflate 条带在专用 Worker 中解码为 2×2 CFA 半分辨率预览（绕过 LibRaw 64 MP 限制）。
 

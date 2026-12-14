@@ -17,7 +17,7 @@ import { findInsvPair } from "./pairing";
 import { PanoramaRenderer } from "./panorama-renderer";
 import { ONE_RS_VIDEO_PROJECTION, X3_VIDEO_PROJECTION, X4_INSV_PROJECTION, X4_VIDEO_PROJECTION, X5_VIDEO_PROJECTION, X6_PROJECTION } from "./projection";
 
-import { inspectInsta360Video } from "./video-inspection";
+import { inspectInsta360Video, type Insta360VideoInspection } from "./video-inspection";
 import {
   bindVideoControls,
   createInsta360ViewerElements,
@@ -32,6 +32,13 @@ function copyFor(locale: OpenViewerContext["locale"]) {
     en: { reading: "Inspecting the Insta360 file…", pairing: "Finding the paired Insta360 video…", decoding: "Decoding the panorama…", developing: "Developing the Insta360 RAW panorama…", loading: "Loading the 360° video…", ready: "Panorama opened", invalid: "This is not a valid supported Insta360 file.", missingPair: "Select both matching INSV files together, or open the folder that contains them.", unsupported: "This browser cannot provide the WebGL, media or RAW decoding features required for this panorama.", resource: "This panorama exceeds the current device's safe resource limits.", rawTooLarge: "The Insta360 RAW file exceeds the 256 MiB input limit.", failed: "The panorama could not be opened." },
     "zh-CN": { reading: "正在检查 Insta360 文件…", pairing: "正在查找成对的 Insta360 视频…", decoding: "正在解码全景照片…", developing: "正在显影 Insta360 RAW 全景…", loading: "正在加载 360° 视频…", ready: "全景已打开", invalid: "文件不是有效且受支持的 Insta360 文件。", missingPair: "请同时选择成对的 INSV 文件，或打开包含它们的整个文件夹。", unsupported: "当前浏览器缺少此全景所需的 WebGL、媒体或 RAW 解码能力。", resource: "此全景超过当前设备的安全资源限制。", rawTooLarge: "Insta360 RAW 文件超过 256 MiB 输入上限。", failed: "无法打开此全景。" },
   });
+}
+
+function canUseFfmpegPanoramaFallback(inspection: Insta360VideoInspection) {
+  return inspection.width === 3840
+    && inspection.height === 3840
+    && inspection.media.videoTracks[0]?.codec === "HEVC/H.265"
+    && inspection.media.audioTracks.some((track) => track.codec.startsWith("AAC"));
 }
 
 async function openInsta360(context: OpenViewerContext): Promise<ViewerController> {
@@ -140,18 +147,27 @@ async function openInsta360(context: OpenViewerContext): Promise<ViewerControlle
           disposeDualTrack = () => playback.dispose();
         } catch (error) {
           if (!(error instanceof ViewerError) || error.code !== "unsupported-environment") throw error;
-          const { FfmpegPanoramaPlayback } = await import("./ffmpeg-playback");
-          try {
-            const playback = await FfmpegPanoramaPlayback.open(file, renderer, projection, elements, context.locale, signal);
-            if (disposed) { await playback.dispose(); throw abortError(); }
-            playback.onPlayback = () => context.reportPreview?.({ outcome: "success", kind: "video_playback" });
-            playback.onFailure = () => context.reportPreview?.({ outcome: "failure", reason: "open-failed" });
-            disposeDualTrack = () => playback.dispose();
-          } catch (fallbackError) {
-            if (!(fallbackError instanceof ViewerError) || fallbackError.code !== "unsupported-environment" || !inspection.preview) throw fallbackError;
+          const tryStaticPreview = async (fallbackError: unknown) => {
+            if (!(fallbackError instanceof ViewerError) || fallbackError.code !== "unsupported-environment" || !inspection.preview) {
+              throw fallbackError;
+            }
             previewBitmap = await decodeEmbeddedPreview(file, inspection.preview, signal, copy.invalid);
-            renderer.setEquirectangularSource(previewBitmap, inspection.preview.width, inspection.preview.height);
-            showStaticPreview(elements, context.locale);
+            renderer!.setEquirectangularSource(previewBitmap, inspection.preview.width, inspection.preview.height);
+            showStaticPreview(elements!, context.locale);
+          };
+          if (!canUseFfmpegPanoramaFallback(inspection)) {
+            await tryStaticPreview(error);
+          } else {
+            const { FfmpegPanoramaPlayback } = await import("./ffmpeg-playback");
+            try {
+              const playback = await FfmpegPanoramaPlayback.open(file, renderer, projection, elements, context.locale, signal);
+              if (disposed) { await playback.dispose(); throw abortError(); }
+              playback.onPlayback = () => context.reportPreview?.({ outcome: "success", kind: "video_playback" });
+              playback.onFailure = () => context.reportPreview?.({ outcome: "failure", reason: "open-failed" });
+              disposeDualTrack = () => playback.dispose();
+            } catch (fallbackError) {
+              await tryStaticPreview(fallbackError);
+            }
           }
         }
       } else {

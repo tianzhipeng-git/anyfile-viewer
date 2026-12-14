@@ -158,6 +158,60 @@ describe("Insta360 probe", () => {
       .resolves.toMatchObject({ device: "X7", layout: "dual-track", width: 4096, projection: undefined });
   });
 
+  it("reads large (>16 MiB) moov boxes sparsely and caches probe results across open", async () => {
+    const fixture = modernInsvBytes({
+      model: "X5",
+      stszPaddingBytes: 8.5 * 1024 * 1024,
+      betweenMdatAndMoov: true,
+    });
+    expect(fixture.moovBytes).toBeGreaterThan(16 * 1024 * 1024);
+    const file = new File([fixture.bytes], "large-x5.insv");
+    const originalSlice = file.slice.bind(file);
+    let totalBytesRead = 0;
+    let sliceCount = 0;
+    Object.defineProperty(file, "slice", { value(start = 0, end = file.size, type?: string) {
+      const s = Number(start);
+      const e = Number(end);
+      totalBytesRead += Math.max(0, e - s);
+      sliceCount += 1;
+      return originalSlice(start, end, type);
+    } });
+
+    await expect(probeInsta360(context(file))).resolves.toBe(3);
+    expect(totalBytesRead).toBeLessThan(128 * 1024);
+    const readsAfterProbe = sliceCount;
+    await expect(inspectInsta360File(context(file))).resolves.toMatchObject({
+      kind: "video", device: "X5", layout: "dual-track", width: 3840, height: 3840, moovOffset: fixture.moovOffset,
+    });
+    expect(sliceCount).toBe(readsAfterProbe);
+  });
+
+  it("accepts multi-audio, non-AAC, silent dual-track, QuickTime, and renamed paired INSV files", async () => {
+    const multiAudio = modernInsvBytes({ model: "X5", audioCodecs: ["sowt", "mp4a"] });
+    await expect(inspectInsta360File(context(new File([multiAudio.bytes], "multi-audio.insv"))))
+      .resolves.toMatchObject({ device: "X5", layout: "dual-track", width: 3840 });
+
+    const pcmOnly = modernInsvBytes({ model: "X4", audioCodecs: ["sowt"] });
+    await expect(probeInsta360(context(new File([pcmOnly.bytes], "pcm.insv")))).resolves.toBe(3);
+
+    const silent = modernInsvBytes({ model: "X5", audioCodecs: [], brand: "qt  " });
+    await expect(inspectInsta360File(context(new File([silent.bytes], "timelapse.insv"))))
+      .resolves.toMatchObject({ device: "X5", layout: "dual-track", width: 3840 });
+
+    const pairedFixture = x3InsvBytes();
+    for (const [name, role] of [
+      ["VID_20230813_194503_00_713 (1).insv", "00"],
+      ["trip_VID_20230813_194503_10_713.insv", "10"],
+      ["vacation_00.insv", "00"],
+      ["vacation_10_002.insv", "10"],
+      ["00_beach.insv", "00"],
+      ["10-beach.insv", "10"],
+    ] as const) {
+      await expect(inspectInsta360File(context(new File([pairedFixture.bytes], name))))
+        .resolves.toMatchObject({ device: "X3", layout: "paired-files", role, width: 2880 });
+    }
+  });
+
   it("preserves standard AbortError cancellation", async () => {
     const controller = new AbortController();
     controller.abort();

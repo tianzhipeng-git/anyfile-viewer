@@ -5,6 +5,7 @@ import {
   CanvasSink,
   Input,
   MP4,
+  QTFF,
   type InputAudioTrack,
   type InputVideoTrack,
   type WrappedAudioBuffer,
@@ -16,15 +17,15 @@ import type { PanoramaProjectionProfile } from "./projection";
 import { formatTime, type Insta360UiCopy, type Insta360ViewerElements } from "./ui";
 import type { Insta360VideoInspection } from "./video-inspection";
 
-const BLOB_CACHE_BYTES = 8 * 1024 * 1024;
+const BLOB_CACHE_BYTES = 16 * 1024 * 1024;
 const AUDIO_LOOKAHEAD_SECONDS = 1;
 
 interface DualTrackMedia {
   readonly input: Input<BlobSource>;
   readonly videos: readonly [InputVideoTrack, InputVideoTrack];
-  readonly audio: InputAudioTrack;
+  readonly audio?: InputAudioTrack;
   readonly start: number;
-  readonly audioStart: number;
+  readonly audioStart?: number;
   readonly duration: number;
   /** Lens frame edge in pixels. */
   readonly size: number;
@@ -39,44 +40,54 @@ async function inspectDualTrackMedia(
 ): Promise<DualTrackMedia> {
   const input = new Input({
     source: new BlobSource(file, { maxCacheSize: BLOB_CACHE_BYTES }),
-    formats: [MP4],
+    formats: [MP4, QTFF],
   });
   const abort = () => input.dispose();
   signal.addEventListener("abort", abort, { once: true });
   try {
     if (signal.aborted) throw abortError();
-    if (!await input.canRead() || await input.getFormat() !== MP4) {
+    const format = await input.canRead() ? await input.getFormat() : undefined;
+    if (format !== MP4 && format !== QTFF) {
       throw new ViewerError("invalid-file", "Invalid Insta360 MP4 container.");
     }
     const videos = await input.getVideoTracks();
     const audios = await input.getAudioTracks();
-    if (videos.length !== 2 || audios.length !== 1) {
-      throw new ViewerError("invalid-file", "Expected two video tracks and one audio track.");
+    if (videos.length !== 2) {
+      throw new ViewerError("invalid-file", "Expected two video tracks.");
     }
     const dimensions = await Promise.all(videos.flatMap((track) => [track.getCodedWidth(), track.getCodedHeight()]));
-    const codecs = await Promise.all([...videos.map((track) => track.getCodec()), audios[0].getCodec()]);
+    const videoCodecs = await Promise.all(videos.map((track) => track.getCodec()));
     if (dimensions.some((value) => value !== inspection.width)
-      || (codecs[0] !== "hevc" && codecs[0] !== "avc") || codecs[1] !== codecs[0] || codecs[2] !== "aac") {
+      || (videoCodecs[0] !== "hevc" && videoCodecs[0] !== "avc") || videoCodecs[1] !== videoCodecs[0]) {
       throw new ViewerError("invalid-file", "Unexpected Insta360 media tracks.");
     }
-    if (typeof VideoDecoder === "undefined" || typeof AudioDecoder === "undefined") {
+    if (typeof VideoDecoder === "undefined") {
       throw new ViewerError("unsupported-environment", "WebCodecs is unavailable.");
     }
+    const audioCodecs = await Promise.all(audios.map((track) => track.getCodec()));
+    const aacIndex = audioCodecs.indexOf("aac");
+    const candidateAudio = aacIndex >= 0 ? audios[aacIndex] : audios[0];
+    const audio = candidateAudio && typeof AudioDecoder !== "undefined" && typeof AudioContext !== "undefined"
+      ? candidateAudio
+      : undefined;
     const starts = await Promise.all([videos[0].getFirstTimestamp(), videos[1].getFirstTimestamp()]);
-    const audioStart = await audios[0].getFirstTimestamp();
+    const rawAudioStart = audio ? await audio.getFirstTimestamp() : undefined;
     const start = Math.max(0, ...starts);
-    const durations = await Promise.all([...videos, audios[0]].map((track) => (
+    const tracksForDuration = audio ? [...videos, audio] : [...videos];
+    const durations = await Promise.all(tracksForDuration.map((track) => (
       input.getDurationFromMetadata([track], { skipLiveWait: true })
     )));
     const duration = durations.every((value): value is number => value !== null && Number.isFinite(value))
       ? Math.min(...durations)
       : Number.NaN;
-    if (!Number.isFinite(start) || !Number.isFinite(audioStart) || !Number.isFinite(duration)
-      || duration <= start || audioStart >= duration) {
+    if (!Number.isFinite(start) || !Number.isFinite(duration) || duration <= start) {
       throw new ViewerError("invalid-file", "Invalid Insta360 track timeline.");
     }
+    const validAudio = audio && rawAudioStart !== undefined && Number.isFinite(rawAudioStart) && rawAudioStart < duration
+      ? { audio, audioStart: rawAudioStart }
+      : {};
     signal.removeEventListener("abort", abort);
-    return { input, videos: [videos[0], videos[1]], audio: audios[0], start, audioStart, duration, size: inspection.width };
+    return { input, videos: [videos[0], videos[1]], ...validAudio, start, duration, size: inspection.width };
   } catch (error) {
     signal.removeEventListener("abort", abort);
     input.dispose();
@@ -94,9 +105,9 @@ export class DualTrackPlayback {
   readonly #elements: Insta360ViewerElements;
   readonly #copy: Insta360UiCopy;
   readonly #videoSinks: readonly [CanvasSink, CanvasSink];
-  readonly #audioSink: AudioBufferSink;
-  readonly #audioContext: AudioContext;
-  readonly #gain: GainNode;
+  #audioSink?: AudioBufferSink;
+  #audioContext?: AudioContext;
+  #gain?: GainNode;
   readonly #iterators = new Set<MediaIterator>();
   readonly #audioSources = new Set<AudioBufferSourceNode>();
   readonly #listeners: Array<() => void> = [];
@@ -127,10 +138,12 @@ export class DualTrackPlayback {
     this.#copy = copy;
     this.#position = media.start;
     this.#videoSinks = [new CanvasSink(media.videos[0], { poolSize: 2 }), new CanvasSink(media.videos[1], { poolSize: 2 })];
-    this.#audioSink = new AudioBufferSink(media.audio);
-    this.#audioContext = new AudioContext({ latencyHint: "playback" });
-    this.#gain = this.#audioContext.createGain();
-    this.#gain.connect(this.#audioContext.destination);
+    if (media.audio && typeof AudioContext !== "undefined") {
+      this.#audioSink = new AudioBufferSink(media.audio);
+      this.#audioContext = new AudioContext({ latencyHint: "playback" });
+      this.#gain = this.#audioContext.createGain();
+      this.#gain.connect(this.#audioContext.destination);
+    }
   }
 
   static async open(
@@ -142,9 +155,6 @@ export class DualTrackPlayback {
     copy: Insta360UiCopy,
     signal: AbortSignal,
   ) {
-    if (typeof AudioContext === "undefined") {
-      throw new ViewerError("unsupported-environment", "Web Audio is unavailable.");
-    }
     const media = await inspectDualTrackMedia(file, inspection, signal);
     const playback = new DualTrackPlayback(media, projection, renderer, elements, copy);
     playback.listen(signal, "abort", () => { void playback.dispose(); });
@@ -159,21 +169,37 @@ export class DualTrackPlayback {
     }
   }
 
+  private disableAudio() {
+    this.#audioSink = undefined;
+    this.#gain?.disconnect();
+    this.#gain = undefined;
+    const context = this.#audioContext;
+    this.#audioContext = undefined;
+    if (context && context.state !== "closed") {
+      void context.close().catch(() => undefined);
+    }
+  }
+
   private async initialize(inspection: Insta360VideoInspection, signal: AbortSignal) {
     if (signal.aborted) throw abortError();
-    const frames = await Promise.all(this.#videoSinks.map((sink) => sink.getCanvas(this.#position)));
+    const audioPromise = this.#audioSink && this.#media.audioStart !== undefined
+      ? this.#audioSink.getBuffer(Math.max(this.#position, this.#media.audioStart)).catch(() => null)
+      : Promise.resolve(null);
+    const [frames, audio] = await Promise.all([
+      Promise.all(this.#videoSinks.map((sink) => sink.getCanvas(this.#position))),
+      audioPromise,
+    ]);
     if (signal.aborted || this.#disposed) throw abortError();
     if (!frames[0] || !frames[1]) throw new ViewerError("invalid-file", "The fisheye tracks have no first frame.");
-    const audio = await this.#audioSink.getBuffer(Math.max(this.#position, this.#media.audioStart));
-    if (signal.aborted || this.#disposed) throw abortError();
-    if (!audio) throw new ViewerError("invalid-file", "The audio track has no first buffer.");
+    if (this.#audioSink && !audio) this.disableAudio();
     this.#renderer.setDualFrames(frames[0].canvas, frames[1].canvas, inspection.width, inspection.height, this.#projection);
     const { play, seek, volume, viewport } = this.#elements;
     if (!play || !seek || !volume) throw new ViewerError("open-failed", "Missing playback controls.");
+    volume.disabled = !this.#audioSink;
     this.listen(play, "click", () => void this.toggle());
     this.listen(seek, "input", () => { this.previewSeek(Number(seek.value)); });
     this.listen(seek, "change", () => void this.seek(Number(seek.value)).catch(() => this.fail()));
-    this.listen(volume, "input", () => { this.#gain.gain.value = Number(volume.value); });
+    this.listen(volume, "input", () => { if (this.#gain) this.#gain.gain.value = Number(volume.value); });
     this.listen(viewport, "keydown", (event) => {
       const keyboard = event as KeyboardEvent;
       if (keyboard.key !== " ") return;
@@ -197,19 +223,25 @@ export class DualTrackPlayback {
     }
   }
 
+  private wallTime() {
+    return this.#audioContext ? this.#audioContext.currentTime : performance.now() / 1000;
+  }
+
   private async play() {
     if (this.#disposed || this.#failed || this.#playing) return;
     if (this.#position >= this.#media.duration - 0.001) await this.seek(this.#media.start);
-    await this.#audioContext.resume();
+    if (this.#audioContext) await this.#audioContext.resume();
     if (this.#disposed) return;
     this.cancelPipelines();
     const generation = this.#generation;
     this.#playing = true;
     this.#clockMedia = this.#position;
-    this.#clockWall = this.#audioContext.currentTime;
+    this.#clockWall = this.wallTime();
     this.updateControls();
     void this.runVideo(generation).catch(() => this.fail());
-    void this.runAudio(generation).catch(() => this.fail());
+    if (this.#audioSink && this.#audioContext) {
+      void this.runAudio(generation).catch(() => this.fail());
+    }
     this.updateTimeline();
   }
 
@@ -257,7 +289,7 @@ export class DualTrackPlayback {
 
   private currentPosition() {
     return this.#playing
-      ? Math.min(this.#media.duration, this.#clockMedia + this.#audioContext.currentTime - this.#clockWall)
+      ? Math.min(this.#media.duration, this.#clockMedia + this.wallTime() - this.#clockWall)
       : this.#position;
   }
 
@@ -281,6 +313,7 @@ export class DualTrackPlayback {
   }
 
   private async runAudio(generation: number) {
+    if (!this.#audioSink || this.#media.audioStart === undefined) return;
     const iterator = this.#audioSink.buffers(Math.max(this.#position, this.#media.audioStart)) as MediaIterator;
     this.#iterators.add(iterator);
     try {
@@ -299,6 +332,7 @@ export class DualTrackPlayback {
   }
 
   private scheduleAudio({ buffer, timestamp, duration }: WrappedAudioBuffer) {
+    if (!this.#audioContext || !this.#gain) return;
     const source = this.#audioContext.createBufferSource();
     source.buffer = buffer;
     source.connect(this.#gain);
@@ -388,9 +422,9 @@ export class DualTrackPlayback {
     this.#playing = false;
     this.cancelPipelines();
     this.#listeners.splice(0).forEach((remove) => remove());
-    this.#gain.disconnect();
+    this.#gain?.disconnect();
     this.#media.input.dispose();
-    if (this.#audioContext.state !== "closed") {
+    if (this.#audioContext && this.#audioContext.state !== "closed") {
       try { await this.#audioContext.close(); } catch { /* Best effort during teardown. */ }
     }
   }
