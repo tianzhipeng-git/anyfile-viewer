@@ -67,14 +67,15 @@ function decodeDataUri(uri: string, allowedMime: RegExp): { bytes: Uint8Array; m
   const comma = uri.indexOf(",");
   if (comma < 0) throw new Error("Unsupported data URI");
   const header = uri.slice(0, comma);
-  const match = /^data:([^;]+);base64$/.exec(header);
+  const match = /^data:([^;,]+)(?:;[^;,]+)*;base64$/i.exec(header);
   if (!match || !allowedMime.test(match[1])) throw new Error("Unsupported data URI");
   const payload = uri.slice(comma + 1);
   if (payload.length > 90_000_000) throw new RangeError("Data URI budget");
   const binary = atob(payload.replace(/\s+/g, ""));
   const bytes = new Uint8Array(binary.length);
   for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-  return { bytes, mime: match[1] };
+  const normalizedMime = match[1].toLowerCase() === "image/jpg" ? "image/jpeg" : match[1].toLowerCase();
+  return { bytes, mime: normalizedMime };
 }
 
 async function decodeUtf8Chunked(source: StreamSource): Promise<string> {
@@ -102,36 +103,40 @@ export async function parseGltfStreaming(
   let hasBinChunk = false;
 
   if (binary) {
-    if (
-      head.byteLength < 20
-      || headView.getUint32(4, true) !== 2
-      || headView.getUint32(8, true) !== totalSize
-      || headView.getUint32(16, true) !== 0x4e4f534a
-    ) {
+    if (head.byteLength < 20 || headView.getUint32(4, true) !== 2 || headView.getUint32(16, true) !== 0x4e4f534a) {
       throw new Error("Invalid GLB");
     }
+    const declaredLength = headView.getUint32(8, true);
+    if (declaredLength < 20 || declaredLength > totalSize) throw new Error("Invalid GLB");
     const jsonLength = headView.getUint32(12, true);
-    if (20 + jsonLength > totalSize || jsonLength > 16 * 1024 * 1024) throw new RangeError("GLB JSON chunk budget");
+    if (20 + jsonLength > declaredLength || jsonLength > 16 * 1024 * 1024) throw new RangeError("GLB JSON chunk budget");
     const jsonBytes = await readSlice(source, 20, 20 + jsonLength);
-    jsonText = new TextDecoder("utf-8").decode(jsonBytes);
+    // Some real-world GLB writers pad the JSON chunk with NUL bytes instead of ASCII spaces.
+    jsonText = new TextDecoder("utf-8").decode(jsonBytes).replace(/\0+$/, "");
 
-    const binHeaderOffset = 20 + jsonLength;
-    if (binHeaderOffset + 8 <= totalSize) {
-      const binHeader = await readSlice(source, binHeaderOffset, binHeaderOffset + 8);
-      const binView = new DataView(binHeader.buffer, binHeader.byteOffset, binHeader.byteLength);
-      if (binView.getUint32(4, true) === 0x004e4942) {
-        binDataLength = binView.getUint32(0, true);
-        binDataStart = binHeaderOffset + 8;
-        if (binDataStart + binDataLength > totalSize) throw new Error("Invalid GLB binary chunk");
+    let chunkOffset = 20 + jsonLength;
+    while (chunkOffset + 8 <= declaredLength) {
+      const chunkHeader = await readSlice(source, chunkOffset, chunkOffset + 8);
+      const chunkView = new DataView(chunkHeader.buffer, chunkHeader.byteOffset, chunkHeader.byteLength);
+      const chunkLength = chunkView.getUint32(0, true);
+      const chunkType = chunkView.getUint32(4, true);
+      const chunkDataStart = chunkOffset + 8;
+      if (chunkDataStart + chunkLength > declaredLength) throw new Error("Invalid GLB binary chunk");
+      if (chunkType === 0x004e4942 && !hasBinChunk) {
+        binDataLength = chunkLength;
+        binDataStart = chunkDataStart;
         hasBinChunk = true;
       }
+      chunkOffset = chunkDataStart + chunkLength;
     }
   } else {
     jsonText = await decodeUtf8Chunked(source);
   }
 
   const json = JSON.parse(jsonText);
-  if (json.asset?.version !== "2.0") throw new Error("Unsupported glTF version");
+  if (typeof json.asset?.version !== "string" || !/^2(?:\.\d+)*$/.test(json.asset.version)) {
+    throw new Error("Unsupported glTF version");
+  }
   if ((json.nodes?.length ?? 0) > 16384 || (json.accessors?.length ?? 0) > 65536) throw new RangeError("glTF structure budget");
   validateNodeGraph(
     json.nodes ?? [],
@@ -152,13 +157,17 @@ export async function parseGltfStreaming(
   // Pre-resolve non-GLB buffers (data URIs decoded in Worker, relative URIs fetched via resolver).
   const resolvedBuffers = new Map<number, ArrayBuffer>();
   for (const [index, entry] of (json.buffers ?? []).entries()) {
-    if (entry.uri === undefined) {
-      if (!binary || index !== 0 || !hasBinChunk) throw new Error("Missing GLB binary buffer");
-      continue;
+    if (entry.uri === undefined || (binary && index === 0 && entry.uri === "")) {
+      if (binary && index === 0 && hasBinChunk) continue;
+      if (entry.byteLength === 0) {
+        resolvedBuffers.set(index, new ArrayBuffer(0));
+        continue;
+      }
+      throw new Error("Missing GLB binary buffer");
     }
     if (typeof entry.uri !== "string") throw new Error("Invalid buffer URI");
     if (entry.uri.startsWith("data:")) {
-      const { bytes } = decodeDataUri(entry.uri, /^application\/(?:octet-stream|gltf-buffer)$/);
+      const { bytes } = decodeDataUri(entry.uri, /^application\/(?:octet-stream|gltf-buffer)$/i);
       resolvedBuffers.set(index, bytes.buffer as ArrayBuffer);
     } else {
       resolvedBuffers.set(index, await resolveBuffer(entry.uri));
@@ -171,7 +180,7 @@ export async function parseGltfStreaming(
     try {
       if (typeof entry.uri === "string" && entry.uri) {
         if (entry.uri.startsWith("data:")) {
-          const { bytes, mime } = decodeDataUri(entry.uri, /^image\/(?:png|jpeg|webp)$/);
+          const { bytes, mime } = decodeDataUri(entry.uri, /^image\/(?:png|jpe?g|webp)$/i);
           imageRecords.set(imageIndex, { blob: new Blob([bytes.buffer as ArrayBuffer], { type: mime }) });
         } else {
           imageRecords.set(imageIndex, { uri: entry.uri });
@@ -245,6 +254,7 @@ export async function parseGltfStreaming(
         if (sampler.wrapT && WRAP_MAP[sampler.wrapT]) texture.wrapT = WRAP_MAP[sampler.wrapT];
       }
       const record = sourceIndex !== undefined ? imageRecords.get(sourceIndex) : undefined;
+      texture.userData.__afImageId = texture.uuid;
       deferredImages.push({
         id: texture.uuid,
         uri: record?.uri,
@@ -255,10 +265,27 @@ export async function parseGltfStreaming(
     },
   }));
 
+  // Promote EXT_texture_webp / EXT_texture_avif sources so built-in GLTFLoader plugins do not
+  // attempt Worker-side ImageBitmapLoader fetches against the blocked LoadingManager.
+  for (const textureDef of json.textures ?? []) {
+    const ext = textureDef.extensions;
+    if (!ext) continue;
+    const webpSource = ext.EXT_texture_webp?.source;
+    const avifSource = ext.EXT_texture_avif?.source;
+    if (webpSource !== undefined) {
+      textureDef.source = webpSource;
+      delete ext.EXT_texture_webp;
+    } else if (avifSource !== undefined) {
+      textureDef.source = avifSource;
+      delete ext.EXT_texture_avif;
+    }
+  }
+
   // Strip buffer URIs so GLTFLoader never tries to fetch them directly; loadBufferView supplies all data.
   for (const buf of json.buffers ?? []) delete buf.uri;
   const result = await loader.parseAsync(JSON.stringify(json), "");
-  const root = result.scene;
+  const root = result.scene ?? result.scenes?.[0];
+  if (!root) throw new Error("Empty glTF scene");
   root.animations = result.animations;
 
   try {
