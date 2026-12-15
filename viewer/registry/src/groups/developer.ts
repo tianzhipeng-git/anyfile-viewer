@@ -19,8 +19,14 @@ import { certificateManifest } from "@anyfile/x509-certificate-viewer/manifest";
 import type { ViewerRegistryEntry } from "@anyfile/viewer-protocol";
 
 export const developerRegistryEntries: readonly ViewerRegistryEntry[] = [
-  { manifest: harManifest },
-  { manifest: bittorrentManifest },
+  {
+    manifest: harManifest,
+    async probe(context) { return (await import("@anyfile/har-viewer/probe")).probeHar(context); },
+  },
+  {
+    manifest: bittorrentManifest,
+    async probe(context) { return (await import("@anyfile/bittorrent-viewer/probe")).probeTorrent(context); },
+  },
   {
     manifest: mlWeightsManifest,
     async probe(context) { return (await import("@anyfile/ml-weights-viewer/probe")).probeMlWeights(context); },
