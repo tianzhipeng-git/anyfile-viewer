@@ -44,7 +44,7 @@ export const epubViewer: FileViewerPlugin = {
       checkBookAbort(lifetime.signal);
       context.container.append(root);
       viewport = createPublicationViewport(root, { ...book, loadSection: (path, signal) => prepareChapter(zip!, book, path, signal) }, context.locale, copy);
-      return { dispose };
+      return { dispose, captureImage: viewport.captureImage };
     } catch (error) {
       if (error instanceof ProtectedBookError && !lifetime.signal.aborted) {
         root.textContent = copy.protected;

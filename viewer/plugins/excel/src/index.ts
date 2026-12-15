@@ -8,6 +8,7 @@ import {
 } from "@anyfile/viewer-protocol";
 import { createPagedTableViewer, type TableViewerPage } from "@anyfile/viewer-ui";
 
+import { captureExcelSheet } from "./capture";
 import { openExcelSession, type ExcelPageData, type ExcelSession } from "./excel-client";
 import { excelManifest } from "./manifest";
 import { MAX_COLUMNS, MAX_FILE_BYTES, columnLabel, type SheetMetrics } from "./workbook";
@@ -159,7 +160,13 @@ async function openExcel(context: OpenViewerContext): Promise<ViewerController> 
     signal.addEventListener("abort", dispose, { once: true });
     reportProgress({ stage: "ready", message: copy.ready });
     reportPreview?.({ outcome: "success", kind: "structure" });
-    return { dispose };
+    return {
+      dispose,
+      captureImage(options) {
+        if (disposed || !session) return Promise.reject(new ViewerError("open-failed", "Excel viewer has been disposed."));
+        return captureExcelSheet(session, context.locale, copy.emptySheet, options, signal, () => disposed);
+      },
+    };
   } catch (error) {
     dispose();
     if (error instanceof ViewerError || (error instanceof DOMException && error.name === "AbortError")) throw error;

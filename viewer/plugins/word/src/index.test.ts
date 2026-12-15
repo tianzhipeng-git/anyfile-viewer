@@ -150,10 +150,13 @@ describe("Word viewer protocol compliance", () => {
       const page2 = await controller.captureImage!({ target: "page:2", maxDimension: 300 });
       expect(page2.type).toBe("image/png");
 
+      const section2 = await controller.captureImage!({ target: "section:2", maxDimension: 300 });
+      expect(section2.type).toBe("image/png");
+
       const page2Num = await controller.captureImage!({ target: "2", maxDimension: 300 });
       expect(page2Num.type).toBe("image/png");
 
-      for (const badTarget of ["page:0", "page:3", "invalid"]) {
+      for (const badTarget of ["page:0", "page:3", "section:0", "section:3", "invalid"]) {
         const err = await controller.captureImage!({ target: badTarget, maxDimension: 300 }).catch((e: unknown) => e);
         expect(err).toBeInstanceOf(AgentError);
         expect((err as AgentError).code).toBe("target-not-found");

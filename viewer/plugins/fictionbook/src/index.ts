@@ -59,7 +59,7 @@ export const fictionBookViewer: FileViewerPlugin = {
       checkBookAbort(lifetime.signal);
       context.container.append(root);
       viewport = createPublicationViewport(root, book, context.locale);
-      return { dispose };
+      return { dispose, captureImage: viewport.captureImage };
     } catch (error) {
       if (error instanceof ProtectedBookError && !lifetime.signal.aborted) {
         root.textContent = selectMessages(context.locale, { en: { protected: "Encrypted FictionBook archives are not supported." }, "zh-CN": { protected: "不支持加密的 FictionBook 归档。" } }).protected;

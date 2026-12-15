@@ -1,3 +1,9 @@
+import type { CaptureImageOptions } from "@anyfile/viewer-protocol";
+import {
+  captureSvgStringToPng,
+  parseIndexedCaptureTarget,
+  validateCaptureOptions,
+} from "@anyfile/viewer-rendering/capture";
 import type { Sheet, Topic } from "./model";
 import type { MindMapCopy } from "./messages";
 import { layoutMap, type MapLayout } from "./layout";
@@ -179,7 +185,34 @@ export function createMindMapView(sheets: Sheet[], copy: MindMapCopy) {
     for (const url of urls.values()) URL.revokeObjectURL(url);
     root.replaceChildren(); throw error;
   }
-  return { root, dispose() {
+  const captureImage = async (options: CaptureImageOptions): Promise<Blob> => {
+    validateCaptureOptions(options, listeners.signal, disposed, "Mind map viewer");
+    const sheetIndex = parseIndexedCaptureTarget(options.target, sheets.length, ["sheet", "page"], "Mind map sheet");
+    const targetSheet = sheets[sheetIndex]!;
+    const targetLayout = layoutMap(targetSheet, new Set(), measure);
+    const natW = Math.max(1, Math.ceil(targetLayout.width));
+    const natH = Math.max(1, Math.ceil(targetLayout.height));
+    const standalone = svg("svg", {
+      xmlns: "http://www.w3.org/2000/svg",
+      width: String(natW),
+      height: String(natH),
+      viewBox: `0 0 ${natW} ${natH}`,
+      style: "font-family:system-ui,sans-serif;background:#f8fafc",
+    });
+    standalone.append(drawDiagram(targetLayout, targetSheet, new Map(), new Set(), copy, () => {}, () => {}));
+    const serialized = typeof XMLSerializer !== "undefined" ? new XMLSerializer().serializeToString(standalone) : standalone.outerHTML;
+    return await captureSvgStringToPng({
+      svg: serialized,
+      natW,
+      natH,
+      options,
+      openSignal: listeners.signal,
+      disposed: () => disposed,
+      label: "Mind map sheet",
+      background: "#f8fafc",
+    });
+  };
+  return { root, captureImage, dispose() {
     if (disposed) return; disposed = true; listeners.abort(); observer?.disconnect();
     for (const url of urls.values()) URL.revokeObjectURL(url); urls.clear(); collapsed.clear();
     root.replaceChildren(); root.remove(); sheets = [];

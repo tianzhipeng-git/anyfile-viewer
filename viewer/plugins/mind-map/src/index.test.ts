@@ -164,4 +164,25 @@ describe("mind map format support", () => {
     expect(maps[0].root.title).toBe("项目计划 / Project plan");
     expect(maps[0].root.children).toHaveLength(3);
   });
+  it("captures sheets via captureImage with target and dispose guards", async () => {
+    const ctx2d = { fillStyle: "", font: "", fillRect: vi.fn(), drawImage: vi.fn(), measureText: () => ({ width: 40 }) };
+    const getCtxSpy = vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(ctx2d as unknown as CanvasRenderingContext2D);
+    const toBlobSpy = vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation(function (cb, type) {
+      cb(new Blob([new Uint8Array([137, 80, 78, 71])], { type: type ?? "image/png" }));
+    });
+    try {
+      const test = context();
+      const controller = await mindMapViewer.open(test.context);
+      expect(typeof controller.captureImage).toBe("function");
+      const sheet1 = await controller.captureImage!({ target: "sheet:1", maxDimension: 400 });
+      expect(sheet1.type).toBe("image/png");
+      const bad = await controller.captureImage!({ target: "sheet:9", maxDimension: 400 }).catch((e: unknown) => e);
+      expect(bad).toMatchObject({ code: "target-not-found" });
+      await controller.dispose();
+      await expect(controller.captureImage!({ maxDimension: 400 })).rejects.toMatchObject({ code: "open-failed" });
+    } finally {
+      getCtxSpy.mockRestore();
+      toBlobSpy.mockRestore();
+    }
+  });
 });
