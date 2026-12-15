@@ -52,6 +52,24 @@ describe("developer, data and archive routing", () => {
     expect(sourceMap.map(({ registration, supportLevel }) => [registration.manifest.id, supportLevel]))
       .toEqual([["dev-source-map-viewer", 3], ["hex-viewer", 1]]);
 
+    const harBytes = readFileSync(join(process.cwd(), "viewer/plugins/har/examples/network.har"));
+    const har = await resolveViewerRegistrations(
+      new File([harBytes], "network.har"),
+      viewerRegistrations,
+      { signal: new AbortController().signal },
+    );
+    expect(har.map(({ registration, supportLevel }) => [registration.manifest.id, supportLevel]))
+      .toEqual([["http-archive", 3], ["hex-viewer", 1]]);
+
+    const torrentBytes = readFileSync(join(process.cwd(), "viewer/plugins/torrent/examples/sintel.torrent"));
+    const torrent = await resolveViewerRegistrations(
+      new File([torrentBytes], "sintel.torrent"),
+      viewerRegistrations,
+      { signal: new AbortController().signal },
+    );
+    expect(torrent.map(({ registration, supportLevel }) => [registration.manifest.id, supportLevel]))
+      .toEqual([["bittorrent-metadata", 3], ["hex-viewer", 1]]);
+
     for (const nativeName of ["sample.elf", "sample.dll", "sample-universal.dylib", "sample.a", "sample.obj"]) {
       const nativeBytes = readFileSync(join(process.cwd(), "viewer/plugins/dev-native-binary/examples", nativeName));
       const nativeResolved = await resolveViewerRegistrations(
