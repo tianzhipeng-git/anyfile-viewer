@@ -51,8 +51,9 @@
 
 [src/extract.ts](src/extract.ts) 在 Node 中使用 `pdfjs-dist` 的 legacy 构建（预加载 `pdf.worker.mjs` 作为同线程 fake worker，不起 Worker 线程），通过 `PDFDataRangeTransport` 按需从 `BinarySource` 区间读取（关闭自动预取），CMap / 标准字体经 `context.vendor` 从 `pdfjs/<version>/` 读取，全程不联网、不解码图片：
 
-- `inspect`：页数、PDF 版本、是否加密、`documentInfo`（Title / Author / Subject / Keywords / Creator / Producer / 日期）、大纲标题（最多 200 条，缩进表示层级）、前 20 页的页面尺寸与含文本页数；目标为 `page:<n>`。
-- `read`：Markdown；`page:<n>` 为该页 `getTextContent()` 文本，同一基线的文本片段合为一行（自上而下、行内自左向右）；省略 `target` 时为文档信息 + 全部页面，只解析到当前分页窗口所需的页面。无 `filter` 按字节偏移分页（`offset:`），有 `filter` 只返回包含关键字的行（`line:`）。
+- `inspect`：页数、PDF 版本、是否加密、`documentInfo`（Title / Author / Subject / Keywords / Creator / Producer / 日期）、大纲标题（最多 200 条，缩进表示层级）、前 20 页的页面尺寸与含文本页数；另列出 AcroForm 表单字段（名称 / 类型 / 填报值 / 所在页）、批注（页 / 类型 / 作者 / 文本）与内嵌附件（名称 / 描述）。目标为 `page:<n>`，有表单字段时追加 `form`，有批注时追加 `annotations`，每个附件追加 `attachment:<id>`。
+- `read`：Markdown；`page:<n>` 为该页 `getTextContent()` 文本，同一基线的文本片段合为一行（自上而下、行内自左向右）；`form` 为表单字段清单，`annotations` 为批注清单；省略 `target` 时为文档信息 + 全部页面，只解析到当前分页窗口所需的页面。无 `filter` 按字节偏移分页（`offset:`），有 `filter` 只返回包含关键字的行（`line:`）。
+- `openEntry`：`attachment:<id>` 读取 `.pdf` 内嵌附件（PDF Portfolio / 发票 XML 等）的原始字节，超出 `maxBytes` 报 `resource-limit`。
 - 需要打开密码的 PDF 返回 `encrypted-file`；文件上限 2 GiB（`resource-limit`）。
 - 浏览器 `captureImage({ target, maxDimension })`：`target` 为 `page:<n>` 或页码（默认第 1 页），离屏 Canvas 按 2 倍 CSS 尺寸渲染单页，受 `maxDimension` 与 1,600 万像素上限约束，不含工具栏；未知页返回 `target-not-found`，等待密码时返回 `encrypted-file`。
 

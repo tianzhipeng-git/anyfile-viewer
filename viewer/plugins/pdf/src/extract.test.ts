@@ -42,6 +42,11 @@ describe("pdf ./extract", () => {
         name: "demo.pdf",
         filePath: resolve(EXAMPLES, "demo.pdf"),
       },
+      {
+        name: "form-annotations-attachments.pdf",
+        filePath: resolve(EXAMPLES, "form-annotations-attachments.pdf"),
+        targetId: "page:1",
+      },
     ]);
   }, 30_000);
 
@@ -80,6 +85,84 @@ describe("pdf ./extract", () => {
 
   it("maps password-protected PDFs to encrypted-file", async () => {
     await expect(extractor.inspect(context("encrypted-password.pdf"))).rejects.toMatchObject({ code: "encrypted-file" });
+  }, 30_000);
+
+  it("inspects AcroForm fields, annotations and embedded attachments", async () => {
+    const inspected = await extractor.inspect(context("form-annotations-attachments.pdf"));
+    expect(inspected.metadata).toMatchObject({
+      formFieldCount: 3,
+      annotationCount: 1,
+      attachmentCount: 1,
+      formFields: [
+        { name: "applicant_name", type: "text", value: "Alice Zhang", page: 1 },
+        { name: "agree_terms", type: "checkbox", value: "Yes", page: 1 },
+        { name: "department", type: "combobox", value: "Engineering", page: 1 },
+      ],
+      annotations: [{ page: 1, type: "Text", author: "Reviewer Bob", contents: "Please review the totals." }],
+      attachments: [{ id: "invoice.xml", name: "invoice.xml", description: "Sample invoice XML" }],
+    });
+    expect(inspected.targets.map((target) => target.id)).toEqual([
+      "page:1",
+      "form",
+      "annotations",
+      "attachment:invoice.xml",
+    ]);
+  }, 30_000);
+
+  it("reads form fields and annotations as markdown targets", async () => {
+    const form = await extractor.read(context("form-annotations-attachments.pdf"), {
+      target: "form",
+      maxBytes: DEFAULT_READ_MAX_BYTES,
+    });
+    expect(form.content).toBe([
+      "# Form fields",
+      "",
+      "- **applicant_name** (text, page 1): Alice Zhang",
+      "- **agree_terms** (checkbox, page 1): Yes",
+      "- **department** (combobox, page 1): Engineering",
+    ].join("\n"));
+
+    const annotations = await extractor.read(context("form-annotations-attachments.pdf"), {
+      target: "annotations",
+      maxBytes: DEFAULT_READ_MAX_BYTES,
+    });
+    expect(annotations.content).toBe(["# Annotations", "", "## Page 1", "", "- **Text** — Reviewer Bob: Please review the totals."].join("\n"));
+
+    const filtered = await extractor.read(context("form-annotations-attachments.pdf"), {
+      target: "annotations",
+      filter: "totals",
+      maxBytes: DEFAULT_READ_MAX_BYTES,
+    });
+    expect(filtered.filterApplied).toBe(true);
+    expect(filtered.content).toContain("Please review the totals.");
+
+    await expect(
+      extractor.read(context("demo.pdf"), { target: "form", maxBytes: DEFAULT_READ_MAX_BYTES }),
+    ).rejects.toMatchObject({ code: "target-not-found" });
+    await expect(
+      extractor.read(context("demo.pdf"), { target: "annotations", maxBytes: DEFAULT_READ_MAX_BYTES }),
+    ).rejects.toMatchObject({ code: "target-not-found" });
+  }, 30_000);
+
+  it("reads embedded attachments via openEntry and enforces size/name guards", async () => {
+    const attachment = await extractor.openEntry!(context("form-annotations-attachments.pdf"), {
+      entry: "attachment:invoice.xml",
+      maxBytes: 1024 * 1024,
+    });
+    expect(attachment.name).toBe("invoice.xml");
+    expect(new TextDecoder().decode(attachment.bytes)).toBe("<invoice><id>42</id></invoice>");
+
+    await expect(
+      extractor.openEntry!(context("form-annotations-attachments.pdf"), { entry: "attachment:invoice.xml", maxBytes: 8 }),
+    ).rejects.toMatchObject({ code: "resource-limit" });
+
+    await expect(
+      extractor.openEntry!(context("form-annotations-attachments.pdf"), { entry: "attachment:missing.xml", maxBytes: 1024 }),
+    ).rejects.toMatchObject({ code: "target-not-found" });
+
+    await expect(
+      extractor.openEntry!(context("demo.pdf"), { entry: "attachment:invoice.xml", maxBytes: 1024 }),
+    ).rejects.toMatchObject({ code: "target-not-found" });
   }, 30_000);
 
   it("provides a pure-JS 2D DOMMatrix polyfill for Node runtimes", () => {
