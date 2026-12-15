@@ -19,6 +19,7 @@ import {
   indexMbox,
   parseAddressList,
   parseDate,
+  readAttachment,
   readMessage,
 } from "./parse";
 import type { MessageRange, MessageSource } from "./types";
@@ -90,7 +91,37 @@ const extractor: StructuredExtractor = {
     if (!match) throw new AgentError("target-not-found", `Unknown mbox target: "${target}".`, { pluginId: PLUGIN_ID });
     const index = Number(match[1]);
     if (index < 0 || index >= ranges.length) throw new AgentError("target-not-found", `Message ${index} not found.`, { pluginId: PLUGIN_ID });
-    return messageDetail(ranges[index], source, params, context.signal);
+    return messageDetail(ranges[index], index, source, params, context.signal);
+  },
+
+  async openEntry(context, params) {
+    const { ranges, source } = await load(context);
+    const match = /^attachment:(\d+):(\d+)$/.exec(params.entry);
+    if (!match) {
+      throw new AgentError("target-not-found", `Invalid mbox attachment entry: "${params.entry}".`, { pluginId: PLUGIN_ID });
+    }
+    const messageIndex = Number(match[1]);
+    const attachmentIndex = Number(match[2]);
+    if (messageIndex < 0 || messageIndex >= ranges.length) {
+      throw new AgentError("target-not-found", `Message ${messageIndex} not found.`, { pluginId: PLUGIN_ID });
+    }
+    const found = await readAttachment(source, ranges[messageIndex], attachmentIndex, context.signal);
+    if (!found) {
+      throw new AgentError("target-not-found", `Attachment ${attachmentIndex} not found in message ${messageIndex}.`, { pluginId: PLUGIN_ID });
+    }
+    if (found.bytes.byteLength > params.maxBytes) {
+      throw new AgentError(
+        "resource-limit",
+        `Attachment exceeds the ${params.maxBytes} byte extraction limit.`,
+        { pluginId: PLUGIN_ID },
+      );
+    }
+    const name = found.attachment.fileName ?? `attachment-${attachmentIndex}`;
+    return {
+      name,
+      bytes: found.bytes,
+      ...(found.attachment.mimeType ? { mimeType: found.attachment.mimeType } : {}),
+    };
   },
 };
 
@@ -116,7 +147,7 @@ async function messagesTable(ranges: readonly MessageRange[], source: MessageSou
   return needle ? { ...result, filterApplied: true } : result;
 }
 
-async function messageDetail(range: MessageRange, source: MessageSource, params: ReadParams, signal: AbortSignal): Promise<ReadResult> {
+async function messageDetail(range: MessageRange, index: number, source: MessageSource, params: ReadParams, signal: AbortSignal): Promise<ReadResult> {
   const message = await readMessage(source, range, signal);
   const body = message.body.slice(0, BODY_LIMIT);
   const lines: string[] = [];
@@ -129,8 +160,11 @@ async function messageDetail(range: MessageRange, source: MessageSource, params:
   lines.push("");
   if (message.attachments.length > 0) {
     lines.push("Attachments:");
-    for (const attachment of message.attachments) {
-      lines.push(`- ${attachment.fileName ?? attachment.mimeType ?? "attachment"} (${attachment.mimeType ?? "unknown"}, ${attachment.bytes} bytes)`);
+    for (const [attachmentIndex, attachment] of message.attachments.entries()) {
+      const entryId = `attachment:${index}:${attachmentIndex}`;
+      lines.push(
+        `- \`${entryId}\` — ${attachment.fileName ?? attachment.mimeType ?? "attachment"} (${attachment.mimeType ?? "unknown"}, ${attachment.bytes} bytes)`,
+      );
     }
     lines.push("");
   }

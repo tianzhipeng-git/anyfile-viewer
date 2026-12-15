@@ -37,7 +37,46 @@ describe("ISO 9660 ./extract", () => {
       directoryCount: 1,
     });
     expect(inspected.metadata.volumeLabel).toBeTruthy();
-    expect(inspected.targets.map(({ id }) => id)).toEqual(["tree"]);
+    expect(inspected.targets.map(({ id }) => id)).toEqual([
+      "tree",
+      "entry:DATA.BIN",
+      "entry:README.TXT",
+      "entry:subdir/NOTES.TXT",
+    ]);
+  });
+
+  it("extracts a file's bytes via openEntry and enforces size/path guards", async () => {
+    const readme = await extractor.openEntry!(context("sample.iso"), {
+      entry: "entry:README.TXT",
+      maxBytes: 1024 * 1024,
+    });
+    expect(readme.name).toBe("README.TXT");
+    expect(new TextDecoder().decode(readme.bytes)).toBe("Hello from Anyfile ISO sample.\n");
+
+    const bare = await extractor.openEntry!(context("sample.iso"), {
+      entry: "subdir/NOTES.TXT",
+      maxBytes: 1024 * 1024,
+    });
+    expect(bare.name).toBe("NOTES.TXT");
+    expect(new TextDecoder().decode(bare.bytes)).toBe("Second file.\n");
+
+    const binary = await extractor.openEntry!(context("sample.iso"), {
+      entry: "entry:DATA.BIN",
+      maxBytes: 1024 * 1024,
+    });
+    expect(binary.bytes.byteLength).toBe(13);
+
+    await expect(
+      extractor.openEntry!(context("sample.iso"), { entry: "entry:README.TXT", maxBytes: 4 }),
+    ).rejects.toMatchObject({ code: "resource-limit" });
+
+    await expect(
+      extractor.openEntry!(context("sample.iso"), { entry: "missing.txt", maxBytes: 1024 }),
+    ).rejects.toMatchObject({ code: "target-not-found" });
+
+    await expect(
+      extractor.openEntry!(context("sample.iso"), { entry: "subdir", maxBytes: 1024 }),
+    ).rejects.toMatchObject({ code: "target-not-found" });
   });
 
   it("renders a filterable directory listing", async () => {
