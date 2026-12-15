@@ -17,7 +17,7 @@ export function parseLegacyCaptureTarget(
     if (count < 1) throw new AgentError("target-not-found", `Legacy Office ${kind} has no renderable items.`);
     return 0;
   }
-  const pattern = kind === "presentation" ? /^(?:(?:slide|page):)?([1-9]\d*)$/ : /^(?:page:)?([1-9]\d*)$/;
+  const pattern = kind === "presentation" ? /^(?:(?:slide|page):)?([1-9]\d*)$/ : /^(?:(?:page|section):)?([1-9]\d*)$/;
   const index = Number(pattern.exec(trimmed)?.[1] ?? Number.NaN);
   if (!(index >= 1 && index <= count)) {
     throw new AgentError("target-not-found", `Legacy Office target "${target}" is out of range (1..${count}).`);

@@ -1,5 +1,7 @@
+import type { CaptureImageOptions } from "@anyfile/viewer-protocol";
 import { CanvasSurface, InteractiveViewport, ResourceScope, type ViewTransform } from "@anyfile/viewer-rendering";
 import { el } from "@anyfile/viewer-ui";
+import { captureDesignPage } from "./capture";
 import type { DesignMessages } from "./i18n";
 import { renderInspectorContent } from "./inspector";
 import { computeContentBounds, type DesignBounds, type DesignDocument, type DesignNode, type DesignPage } from "./model";
@@ -43,6 +45,7 @@ function nodeMatchesQuery(node: DesignNode, query: string): boolean {
 
 export type DesignViewerInstance = {
   readonly root: HTMLElement;
+  captureImage(options: CaptureImageOptions): Promise<Blob>;
   dispose(): void;
 };
 
@@ -527,5 +530,11 @@ export function mountDesignSourceViewer(
 
   resources.listen(signal, "abort", () => dispose(), { once: true });
 
-  return { root, dispose };
+  return {
+    root,
+    captureImage(options) {
+      return captureDesignPage(doc, decodedImages, options, signal, () => disposed);
+    },
+    dispose,
+  };
 }

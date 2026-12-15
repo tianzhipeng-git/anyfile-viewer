@@ -8,6 +8,7 @@ import {
 } from "@anyfile/viewer-protocol";
 import type { InspectorShell } from "@anyfile/viewer-ui";
 
+import { captureIworkTarget } from "./capture";
 import { IwaLimitError } from "./iwa";
 import { detectIworkLayout, iworkAppFromName, previewPath } from "./layout";
 import { buildIworkModel } from "./load";
@@ -104,12 +105,19 @@ async function openIwork(context: OpenViewerContext): Promise<ViewerController> 
     const preview = previewPath(pkg.names, layout.prefix);
     const images = await extractImages(pkg, model, preview, urls);
     if (signal.aborted) throw abortError();
-    shell = renderIwork(file.name, model, preview ? images.get(preview) : undefined, images, copy);
+    const previewUrl = preview ? images.get(preview) : undefined;
+    shell = renderIwork(file.name, model, previewUrl, images, copy);
     container.append(shell.root);
     signal.addEventListener("abort", dispose, { once: true });
     reportProgress({ stage: "ready", message: copy.ready });
     context.reportPreview?.({ outcome: "success", kind: "static" });
-    return { dispose };
+    return {
+      dispose,
+      captureImage(options) {
+        if (disposed || !shell) return Promise.reject(new ViewerError("open-failed", "iWork viewer has been disposed."));
+        return captureIworkTarget(shell.root, model, previewUrl, images, copy, options, signal, () => disposed);
+      },
+    };
   } catch (error) {
     dispose();
     if (signal.aborted || (error instanceof DOMException && error.name === "AbortError")) throw abortError();

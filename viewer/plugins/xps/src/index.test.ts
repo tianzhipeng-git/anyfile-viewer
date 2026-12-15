@@ -111,4 +111,36 @@ describe("XPS viewer", () => {
     active.abortController.abort();
     expect(active.container.childElementCount).toBe(0);
   });
+
+  it("captures requested pages via captureImage with target and dispose guards", async () => {
+    const identity = { is2D: true, a: 1, b: 0, c: 0, d: 1, e: 0, f: 0, inverse: () => ({ transformPoint: (p: { x: number; y: number }) => p }) };
+    const ctx2d = new Proxy(
+      {
+        canvas: { width: 400, height: 400 },
+        getTransform: () => identity,
+        measureText: () => ({ width: 8 }),
+        createLinearGradient: () => ({ addColorStop: vi.fn() }),
+        createRadialGradient: () => ({ addColorStop: vi.fn() }),
+      } as Record<string, unknown>,
+      { get: (target, prop) => (prop in target ? target[prop as string] : vi.fn()) },
+    );
+    const getCtxSpy = vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(ctx2d as unknown as CanvasRenderingContext2D);
+    const toBlobSpy = vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation(function (cb, type) {
+      cb(new Blob([new Uint8Array([137, 80, 78, 71])], { type: type ?? "image/png" }));
+    });
+    try {
+      const ctx = context(buildXps());
+      const controller = await xpsViewer.open(ctx.context);
+      expect(typeof controller.captureImage).toBe("function");
+      const page1 = await controller.captureImage!({ target: "page:1", maxDimension: 400 });
+      expect(page1.type).toBe("image/png");
+      const bad = await controller.captureImage!({ target: "page:9", maxDimension: 400 }).catch((e: unknown) => e);
+      expect(bad).toMatchObject({ code: "target-not-found" });
+      await controller.dispose();
+      await expect(controller.captureImage!({ maxDimension: 400 })).rejects.toMatchObject({ code: "open-failed" });
+    } finally {
+      getCtxSpy.mockRestore();
+      toBlobSpy.mockRestore();
+    }
+  });
 });

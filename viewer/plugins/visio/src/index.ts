@@ -1,5 +1,6 @@
 import {
   ViewerError,
+  type CaptureImageOptions,
   type FileViewerPlugin,
   type OpenViewerContext,
 } from "@anyfile/viewer-protocol";
@@ -37,7 +38,13 @@ async function open(context: OpenViewerContext) {
     await view.render();
     signal.throwIfAborted();
     context.reportPreview?.({ outcome: "success", kind: "static" });
-    return { dispose };
+    return {
+      dispose,
+      captureImage(options: CaptureImageOptions) {
+        if (disposed || !view) return Promise.reject(new ViewerError("open-failed", "Visio viewer has been disposed."));
+        return view.captureImage(options);
+      },
+    };
   } catch (error) {
     dispose();
     if (signal.aborted) throw new DOMException("Aborted", "AbortError");

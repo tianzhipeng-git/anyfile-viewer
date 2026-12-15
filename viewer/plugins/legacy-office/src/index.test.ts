@@ -260,8 +260,10 @@ describe("legacy-office viewer", () => {
       expect(docPage1.type).toBe("image/png");
       const docPage2 = await docCtrl.captureImage!({ target: "page:2", maxDimension: 400 });
       expect(docPage2.type).toBe("image/png");
+      const docSection2 = await docCtrl.captureImage!({ target: "section:2", maxDimension: 400 });
+      expect(docSection2.type).toBe("image/png");
 
-      for (const badTarget of ["page:0", "page:3", "bogus"]) {
+      for (const badTarget of ["page:0", "page:3", "section:0", "section:3", "bogus"]) {
         const err = await docCtrl.captureImage!({ target: badTarget, maxDimension: 400 }).catch((e: unknown) => e);
         expect(err).toBeInstanceOf(AgentError);
         expect((err as AgentError).code).toBe("target-not-found");

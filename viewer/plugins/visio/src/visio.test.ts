@@ -76,4 +76,25 @@ describe("Visio lifecycle", () => {
     abort.abort(); next.click(); await Promise.resolve(); controller.dispose();
     expect(container.children).toHaveLength(0); expect(FakeWorker.instances[0].terminate).toHaveBeenCalledTimes(1);
   });
+  it("captures pages via captureImage with target and dispose guards", async () => {
+    const ctx2d = { fillStyle: "", fillRect: vi.fn(), drawImage: vi.fn() };
+    const getCtxSpy = vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(ctx2d as unknown as CanvasRenderingContext2D);
+    const toBlobSpy = vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation(function (cb, type) {
+      cb(new Blob([new Uint8Array([137, 80, 78, 71])], { type: type ?? "image/png" }));
+    });
+    try {
+      const { context } = setup();
+      const controller = await visioViewer.open(context);
+      expect(typeof controller.captureImage).toBe("function");
+      const page2 = await controller.captureImage!({ target: "page:2", maxDimension: 400 });
+      expect(page2.type).toBe("image/png");
+      const bad = await controller.captureImage!({ target: "page:3", maxDimension: 400 }).catch((e: unknown) => e);
+      expect(bad).toMatchObject({ code: "target-not-found" });
+      await controller.dispose();
+      await expect(controller.captureImage!({ maxDimension: 400 })).rejects.toMatchObject({ code: "open-failed" });
+    } finally {
+      getCtxSpy.mockRestore();
+      toBlobSpy.mockRestore();
+    }
+  });
 });

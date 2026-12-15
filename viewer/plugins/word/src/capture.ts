@@ -7,7 +7,7 @@ const DEFAULT_PAGE_HEIGHT = 1056;
 export function parseWordCaptureTarget(target: string | undefined, pageCount: number): number {
   const trimmed = target?.trim() ?? "";
   if (!trimmed) return 0;
-  const page = Number(/^(?:page:)?([1-9]\d*)$/.exec(trimmed)?.[1] ?? Number.NaN);
+  const page = Number(/^(?:(?:page|section):)?([1-9]\d*)$/.exec(trimmed)?.[1] ?? Number.NaN);
   if (!(page >= 1 && page <= pageCount)) {
     throw new AgentError("target-not-found", `Word page target "${target}" is out of range (1..${pageCount}).`);
   }

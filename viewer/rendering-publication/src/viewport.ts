@@ -1,4 +1,11 @@
-import { ViewerError, type Locale } from "@anyfile/viewer-protocol";
+import { ViewerError, abortError, type CaptureImageOptions, type Locale } from "@anyfile/viewer-protocol";
+import {
+  captureDomElementToPng,
+  collectStyleText,
+  combineCaptureSignal,
+  parseIndexedCaptureTarget,
+  validateCaptureOptions,
+} from "@anyfile/viewer-rendering/capture";
 import { createPublicationSidebar } from "./sidebar";
 import type { PublicationSource, SafeChapter } from "./types";
 import { button, publicationCopy, select } from "./ui";
@@ -46,6 +53,7 @@ export function createPublicationViewport(
     dark = false,
     disposed = false,
     frameRequest = 0;
+  const lifetime = new AbortController();
   let pending: { index: number; fragment: string } | undefined;
   const active = new Map<
     number,
@@ -351,11 +359,50 @@ export function createPublicationViewport(
       jump(current - 1);
     }
   };
+  async function captureImage(options: CaptureImageOptions): Promise<Blob> {
+    validateCaptureOptions(options, lifetime.signal, disposed, "Publication viewer");
+    const chapterIndex = parseIndexedCaptureTarget(
+      options.target,
+      book.spine.length,
+      ["chapter", "page"],
+      "Publication chapter",
+    );
+    const captureSignal = combineCaptureSignal(lifetime.signal, options.signal);
+    const chapter = await book.loadSection(book.spine[chapterIndex]!.path, captureSignal);
+    try {
+      if (options.signal?.aborted) throw abortError();
+      if (disposed || lifetime.signal.aborted) {
+        throw new ViewerError("open-failed", "Publication viewer has been disposed.");
+      }
+      const parsed = new DOMParser().parseFromString(chapter.html, "text/html");
+      const bg = dark ? "#171717" : "#ffffff";
+      const fg = dark ? "#eeeeee" : "#202020";
+      const readerCss = `html,body{background:${bg};color:${fg};margin:0;padding:24px;box-sizing:border-box;font-family:system-ui,sans-serif;font-size:${size}px;line-height:${spacing};overflow-wrap:anywhere}img{max-width:100%;height:auto}table{max-width:100%}`;
+      const styleText = `${readerCss}\n${collectStyleText(parsed)}`;
+      const natW = Math.max(480, width + 48);
+      const natH = 1056;
+      return await captureDomElementToPng(parsed.body, {
+        styleText,
+        natW,
+        natH,
+        options,
+        openSignal: lifetime.signal,
+        disposed: () => disposed,
+        label: "Publication chapter",
+        background: bg,
+        clone: false,
+      });
+    } finally {
+      chapter.dispose();
+    }
+  }
   refresh();
   return {
+    captureImage,
     dispose() {
       if (disposed) return;
       disposed = true;
+      lifetime.abort();
       cancelAnimationFrame(frameRequest);
       viewport.onscroll = null;
       viewport.onkeydown = null;
