@@ -20,7 +20,7 @@
 - [x] 低 | 为 `powerpoint-presentation`（`viewer/plugins/powerpoint`）补齐 `.ppsx` 放映文件支持 | `viewer/plugins/powerpoint/README.md` 明确列为未支持；与 `.pptx` 同属 OOXML 结构，补齐成本低；已加入 manifest（`.ppsx` 与 slideshow MIME）、archive ZIP 容器回退、PWA 文件关联、SEO `pptx` 格式页别名并更新文案与测试
 - [x] 低 | 为 `http-archive`（`viewer/plugins/har`）与 `bittorrent-metadata`（`viewer/plugins/torrent`）补齐有界内容 `probe.ts` | 两插件 README 均记录当前仅凭扩展名路由、缺少内容探测，错改后缀或损坏文件易直接进入无效打开；已新增 `src/probe.ts`（har 有界头/尾 256 KiB 确认顶层 `log.entries`，torrent 只读头 64 KiB 按 bencode 结构扫描顶层 `info` 键），并接入 registry `./probe` 与路由测试
 - [x] 低 | 为 `mbox-archive`（`viewer/plugins/mbox`）与 `iso-image`（`viewer/plugins/iso`）补齐 `openEntry` 子项/附件直读能力 | 两插件已能解析邮件附件与镜像目录，补齐后 Agent 可直接用 `--entry` 读取或渲染 `.mbox` 附件与 `.iso` 内嵌文件，无需解包落盘；已实现 mbox `attachment:<邮件序号>:<附件序号>`（`readMessage` 拆分共享 `extractBody` 并新增 `readAttachment` 解码全量附件字节，message 详情列出 entry id）与 iso `entry:<路径>`（或裸路径）按 extent 读文件字节，均带 `maxBytes` 上限，`inspect` 列出最多 50 个 `entry:` 目标
-- [ ] 低 | 为 `pdfjs-pdf`（`viewer/plugins/pdf`）的 `./extract` 补齐 AcroForm 表单字段、批注与内嵌附件（`openEntry`）提取 | 当前 `./extract` 仅读正文与大纲，PDF 表单填报值、审阅批注及内嵌附件（如电子发票 XML、PDF Portfolio）对 Agent 不可见
+- [x] 低 | 为 `pdfjs-pdf`（`viewer/plugins/pdf`）的 `./extract` 补齐 AcroForm 表单字段、批注与内嵌附件（`openEntry`）提取 | `inspect` 新增 `formFields`/`annotations`/`attachments` 与计数，并追加 `form`、`annotations`、`attachment:<id>` 目标；`read` 支持 `form`/`annotations` 两个 Markdown 目标（`filter` 可用）；`openEntry` 按 `attachment:<id>`（或裸 id/文件名）读取内嵌附件原始字节并带 `maxBytes` 上限；新增 1 个含表单/批注/附件的真实样例
 - [ ] 低 | 为 `comic-book-reader`（`viewer/plugins/comic-book`）补齐 Node 侧 `renderImage` 与 `openEntry` 单页直读 | 漫画包内嵌页本身为光栅图，当前 `anyfile render` 需冷启动浏览器且忽略 `target`，补齐后可免浏览器按页出图与直读
 - [x] 中 | 为 `anyfile render`（`viewer/agent`）支持多 `target` 批量渲染与单次浏览器复用 | 已在 `ChromiumRenderer.renderBatch` / `AgentService.renderFileBatch` 实现单次浏览器启动与单次插件 `open()` 复用按序批量抓图（单批上限 50 个目标、单目标错误内联不中断批次），CLI 支持重复 `--target` + `--out-dir` 输出有序安全文件名与 JSON 摘要，MCP `render_file` 支持 `targets` 数组返回多图与摘要
 - [x] 中 | 补齐未支持按 `target` 渲染的表格、文档与设计类插件的渲染目标支持 | 已在 `@anyfile/viewer-rendering/capture` 抽取共享 DOM/SVG/目标解析与 PNG 抓图工具；统一 `word-document`/`legacy-office` 的 `section:N` 与 `page:N` 目标命名；在 `@anyfile/rendering-publication` 补齐 4 个电子书插件（`epub`/`mobi`/`fictionbook`/`chm`）的 `chapter:N`/`page:N` `captureImage`，并补齐 `excel-workbook`（`sheet:<name|N>`）、`xps-reader`/`visio`/`design-source`/`comic-book-reader`（`page:N`）、`mind-map`（`sheet:N`）、`iwork`（`slide:N`/`section:N`/`body`/`text-boxes`/`preview`）与 `microsoft-project`（`tasks`/`resources`/`assignments`）的 `captureImage()` 支持
@@ -69,3 +69,5 @@
 
 ## 待处理建议
 在每日开发 Agent的执行过程中发现的问题, 更新在这个下方, 每周会经过评估和确认后加入需求池.
+
+- Agent `--entry` 递归读取内嵌条目时只按条目文件名扩展名路由：`resolveEntryChain` 对提取出的 `openEntry` 文件调用 `route()`，`invoice.xml` 被 `excel-workbook` 的扩展名 probe 命中后按电子表格读取失败（`mbox` 的 `checklist.txt` 同样被 `ace-code-text` 命中并报 `unsupported-capability`），导致常见附件类型无法通过 `--entry` 直读。建议 `resolveEntryChain` 在按扩展名候选失败后回退到其他候选或按内容 probe 重新路由（本次 mbox/iso 与 pdf 的 `openEntry` 单测未覆盖该链路）。

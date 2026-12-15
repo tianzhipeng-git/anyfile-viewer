@@ -74,7 +74,7 @@ Browse the searchable online directory at [`/en/formats`](https://www.anyfile.to
 | `ofd-reader` | [`ofd`](../viewer/plugins/ofd/README.md) | `.ofd` | Yes | Yes | — | Chromium PNG | — | none |
 | `ora-krita` | [`ora-krita`](../viewer/plugins/ora-krita/README.md) | `.kra`, `.ora` | Yes | — | — | Chromium PNG | — | none |
 | `outlook-pst` | [`pst`](../viewer/plugins/pst/README.md) | `.ost`, `.pst` | Yes | Yes | — | Chromium PNG | Yes | none |
-| `pdfjs-pdf` | [`pdf`](../viewer/plugins/pdf/README.md) | `.ai`, `.pdf` | Yes | Yes | — | Chromium PNG | — | none |
+| `pdfjs-pdf` | [`pdf`](../viewer/plugins/pdf/README.md) | `.ai`, `.pdf` | Yes | Yes | — | Chromium PNG | Yes | none |
 | `photoshop-document` | [`photoshop`](../viewer/plugins/photoshop/README.md) | `.psb`, `.psd` | Yes | Yes | — | Node PNG | — | none |
 | `pixelmator-pxd` | [`pixelmator-pxd`](../viewer/plugins/pixelmator-pxd/README.md) | `.pxd` | Yes | — | — | Chromium PNG | — | none |
 | `point-cloud` | [`point-cloud`](../viewer/plugins/point-cloud/README.md) | `.las`, `.laz`, `.pcd`, `.xyz` | Yes | — | — | Chromium PNG | — | none |
