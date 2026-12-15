@@ -56,11 +56,11 @@ Browse the searchable online directory at [`/en/formats`](https://www.anyfile.to
 | `http-archive` | [`har`](../viewer/plugins/har/README.md) | `.har` | Yes | Yes | — | Chromium PNG | — | none |
 | `ifc` | [`ifc`](../viewer/plugins/ifc/README.md) | `.ifc` | Yes | Yes | — | Chromium PNG | — | none |
 | `insta360` | [`insta360`](../viewer/plugins/insta360/README.md) | `.dng`, `.insp`, `.insv`, `.lrv` | Yes | — | — | Chromium PNG | — | optional |
-| `iso-image` | [`iso`](../viewer/plugins/iso/README.md) | `.iso` | Yes | Yes | — | Chromium PNG | — | none |
+| `iso-image` | [`iso`](../viewer/plugins/iso/README.md) | `.iso` | Yes | Yes | — | Chromium PNG | Yes | none |
 | `iwork` | [`iwork`](../viewer/plugins/iwork/README.md) | `.key`, `.pages` | Yes | Yes | — | Chromium PNG | — | none |
 | `large-log-stream` | [`large-log`](../viewer/plugins/large-log/README.md) | `.csv`, `.err`, `.jsonl`, `.ldjson`, `.log`, `.ndjson`, `.syslog`, `.trace`, `.tsv`, `.txt` | Yes | Yes | — | Chromium PNG | — | none |
 | `legacy-office` | [`legacy-office`](../viewer/plugins/legacy-office/README.md) | `.doc`, `.ppt`, `.rtf` | Yes | Yes | — | Chromium PNG | — | none |
-| `mbox-archive` | [`mbox`](../viewer/plugins/mbox/README.md) | `.mbox` | Yes | Yes | — | Chromium PNG | — | none |
+| `mbox-archive` | [`mbox`](../viewer/plugins/mbox/README.md) | `.mbox` | Yes | Yes | — | Chromium PNG | Yes | none |
 | `medical-volume` | [`medical-volume`](../viewer/plugins/medical-volume/README.md) | `.nhdr`, `.nii`, `.nii.gz`, `.nrrd` | Yes | Yes | — | Node PNG | — | optional |
 | `mesh-3d` | [`mesh-3d`](../viewer/plugins/mesh-3d/README.md) | `.dae`, `.fbx`, `.glb`, `.gltf`, `.obj`, `.off`, `.ply`, `.skp`, `.stl` | Yes | — | — | Chromium PNG | — | optional |
 | `microsoft-project` | [`mpp`](../viewer/plugins/mpp/README.md) | `.mpp` | Yes | Yes | — | Chromium PNG | — | none |

@@ -291,6 +291,8 @@ function decodeHtmlEntities(text: string) {
 interface BodyResult {
   readonly text: string;
   readonly attachments: MailAttachment[];
+  /** Decoded bytes of each attachment, parallel to {@link attachments}. */
+  readonly attachmentData: Uint8Array[];
 }
 
 /** Recursively walk a MIME tree collecting the best text body and the attachment list. */
@@ -301,13 +303,14 @@ function extractBody(
   bytes: Uint8Array,
   depth: number,
 ): BodyResult {
-  if (depth > 8) return { text: "", attachments: [] };
+  if (depth > 8) return { text: "", attachments: [], attachmentData: [] };
   const charset = contentType.params.charset;
 
   if (contentType.mimeType.startsWith("multipart/") && contentType.boundary) {
     const parts = splitMultipart(bytes, contentType.boundary);
     const texts: string[] = [];
     const attachments: MailAttachment[] = [];
+    const attachmentData: Uint8Array[] = [];
     let html: string | undefined;
     for (const part of parts) {
       const headers = parseHeaders(decodeAscii(part.headerBytes));
@@ -316,29 +319,38 @@ function extractBody(
       const te = headerValue(headers, "content-transfer-encoding");
       const nested = extractBody(ct, disp, te, part.bodyBytes, depth + 1);
       attachments.push(...nested.attachments);
+      attachmentData.push(...nested.attachmentData);
       if (nested.text) {
         if (ct.mimeType === "text/html" && !html) html = nested.text;
         else texts.push(nested.text);
       }
     }
-    if (texts.length > 0) return { text: texts.join("\n\n"), attachments };
-    if (html) return { text: html, attachments };
-    return { text: "", attachments };
+    if (texts.length > 0) return { text: texts.join("\n\n"), attachments, attachmentData };
+    if (html) return { text: html, attachments, attachmentData };
+    return { text: "", attachments, attachmentData };
   }
 
   const fileName = attachmentName(contentType, disposition);
   const isAttachment = /attachment/i.test(disposition ?? "") || (fileName !== undefined && !contentType.mimeType.startsWith("text/"));
   const decoded = decodeTransfer(bytes, transferEncoding);
   if (isAttachment) {
-    return { text: "", attachments: [{ fileName, mimeType: contentType.mimeType, bytes: decoded.length }] };
+    return {
+      text: "",
+      attachments: [{ fileName, mimeType: contentType.mimeType, bytes: decoded.length }],
+      attachmentData: [decoded],
+    };
   }
   if (contentType.mimeType === "text/html") {
-    return { text: stripHtml(decodeCharset(decoded, charset)), attachments: [] };
+    return { text: stripHtml(decodeCharset(decoded, charset)), attachments: [], attachmentData: [] };
   }
   if (contentType.mimeType.startsWith("text/") || contentType.mimeType === "message/rfc822") {
-    return { text: decodeCharset(decoded, charset), attachments: [] };
+    return { text: decodeCharset(decoded, charset), attachments: [], attachmentData: [] };
   }
-  return { text: "", attachments: [{ fileName, mimeType: contentType.mimeType, bytes: decoded.length }] };
+  return {
+    text: "",
+    attachments: [{ fileName, mimeType: contentType.mimeType, bytes: decoded.length }],
+    attachmentData: [decoded],
+  };
 }
 
 function attachmentName(contentType: ReturnType<typeof parseContentType>, disposition: string | undefined) {
@@ -385,19 +397,23 @@ function findAll(haystack: Uint8Array, needle: Uint8Array): number[] {
   return found;
 }
 
+function parseMessageParts(bytes: Uint8Array, bodyLimit?: number) {
+  const { headerBytes, bodyBytes } = splitHeaderBody(bytes);
+  const headers = parseHeaders(new TextDecoder("utf-8", { fatal: false }).decode(headerBytes));
+  const contentType = parseContentType(headerValue(headers, "content-type"));
+  const disposition = headerValue(headers, "content-disposition");
+  const transferEncoding = headerValue(headers, "content-transfer-encoding");
+  const bodySlice = bodyLimit === undefined ? bodyBytes : bodyBytes.subarray(0, Math.min(bodyBytes.length, bodyLimit));
+  return { headers, bodyBytes, body: extractBody(contentType, disposition, transferEncoding, bodySlice, 0) };
+}
+
 export async function readMessage(
   source: MessageSource,
   range: MessageRange,
   signal: AbortSignal,
 ): Promise<MailMessage> {
   const { bytes, truncated } = await readMessageBytes(source, range, signal);
-  const { headerBytes, bodyBytes } = splitHeaderBody(bytes);
-  const headers = parseHeaders(new TextDecoder("utf-8", { fatal: false }).decode(headerBytes));
-  const contentType = parseContentType(headerValue(headers, "content-type"));
-  const disposition = headerValue(headers, "content-disposition");
-  const bodyWindow = bodyBytes.subarray(0, Math.min(bodyBytes.length, BODY_BUDGET));
-  const transferEncoding = headerValue(headers, "content-transfer-encoding");
-  const body = extractBody(contentType, disposition, transferEncoding, bodyWindow, 0);
+  const { headers, bodyBytes, body } = parseMessageParts(bytes, BODY_BUDGET);
 
   const summary: MailMessageHeaders = {
     date: decodeHeaderValue(headerValue(headers, "date")),
@@ -419,6 +435,23 @@ export async function readMessage(
     attachments: body.attachments,
     truncated: truncated || bodyBytes.length > BODY_BUDGET,
   };
+}
+
+/**
+ * Reads one decoded attachment of a message. Returns `undefined` when the index is out of range.
+ * Unlike {@link readMessage} the body window is not truncated to BODY_BUDGET, so attachments
+ * bigger than 1 MiB decode from the full message (itself capped by MAX_MESSAGE_BYTES).
+ */
+export async function readAttachment(
+  source: MessageSource,
+  range: MessageRange,
+  index: number,
+  signal: AbortSignal,
+): Promise<{ readonly attachment: MailAttachment; readonly bytes: Uint8Array } | undefined> {
+  const { bytes } = await readMessageBytes(source, range, signal);
+  const { body } = parseMessageParts(bytes);
+  if (index < 0 || index >= body.attachments.length) return undefined;
+  return { attachment: body.attachments[index], bytes: body.attachmentData[index] };
 }
 
 /** File-backed {@link MessageSource}; reuses lazy `Blob.slice()` so nothing is fully buffered. */
