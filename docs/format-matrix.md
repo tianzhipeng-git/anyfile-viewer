@@ -7,12 +7,12 @@ Browse the searchable online directory at [`/en/formats`](https://www.anyfile.to
 
 | Metric | Count |
 | --- | ---: |
-| Registered viewer plugins | 73 |
-| Unique declared extensions | 468 |
-| Agent structured extraction (`inspect` / `read`) | 53 |
+| Registered viewer plugins | 74 |
+| Unique declared extensions | 469 |
+| Agent structured extraction (`inspect` / `read`) | 54 |
 | Agent read-only SQL (`query`) | 2 |
 | Agent fast Node PNG render (`renderImage`) | 9 |
-| Agent headless Chromium render (`render`) | 63 |
+| Agent headless Chromium render (`render`) | 64 |
 
 ## Plugin Capability Matrix
 
@@ -58,6 +58,7 @@ Browse the searchable online directory at [`/en/formats`](https://www.anyfile.to
 | `insta360` | [`insta360`](../viewer/plugins/insta360/README.md) | `.dng`, `.insp`, `.insv`, `.lrv` | Yes | — | — | Chromium PNG | — | optional |
 | `iso-image` | [`iso`](../viewer/plugins/iso/README.md) | `.iso` | Yes | Yes | — | Chromium PNG | Yes | none |
 | `iwork` | [`iwork`](../viewer/plugins/iwork/README.md) | `.key`, `.pages` | Yes | Yes | — | Chromium PNG | — | none |
+| `jupyter-notebook` | [`jupyter-notebook`](../viewer/plugins/jupyter-notebook/README.md) | `.ipynb` | Yes | Yes | — | Chromium PNG | — | none |
 | `large-log-stream` | [`large-log`](../viewer/plugins/large-log/README.md) | `.csv`, `.err`, `.jsonl`, `.ldjson`, `.log`, `.ndjson`, `.syslog`, `.trace`, `.tsv`, `.txt` | Yes | Yes | — | Chromium PNG | — | none |
 | `legacy-office` | [`legacy-office`](../viewer/plugins/legacy-office/README.md) | `.doc`, `.ppt`, `.rtf` | Yes | Yes | — | Chromium PNG | — | none |
 | `mbox-archive` | [`mbox`](../viewer/plugins/mbox/README.md) | `.mbox` | Yes | Yes | — | Chromium PNG | Yes | none |

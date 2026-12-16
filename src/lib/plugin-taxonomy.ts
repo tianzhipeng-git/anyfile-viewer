@@ -90,6 +90,7 @@ export const PLUGIN_FILE_KINDS: readonly PluginFileKind[] = [
 
   { id: "dev-array-viewer", kind: "developer" },
   { id: "dev-source-map-viewer", kind: "developer" },
+  { id: "jupyter-notebook", kind: "developer" },
   { id: "dev-wasm-viewer", kind: "developer" },
   { id: "x509-certificate", kind: "developer" },
   { id: "bittorrent-metadata", kind: "developer" },

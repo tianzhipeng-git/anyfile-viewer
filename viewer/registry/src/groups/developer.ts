@@ -6,6 +6,7 @@ import { codeManifest } from "@anyfile/code-viewer/manifest";
 import { devArrayManifest } from "@anyfile/dev-array-viewer/manifest";
 import { devNativeBinaryManifest } from "@anyfile/dev-native-binary-viewer/manifest";
 import { devSourceMapManifest } from "@anyfile/dev-source-map-viewer/manifest";
+import { jupyterNotebookManifest } from "@anyfile/jupyter-notebook-viewer/manifest";
 import { devWasmManifest } from "@anyfile/dev-wasm-viewer/manifest";
 import { duckdbManifest } from "@anyfile/duckdb-viewer/manifest";
 import { harManifest } from "@anyfile/har-viewer/manifest";
@@ -70,6 +71,10 @@ export const developerRegistryEntries: readonly ViewerRegistryEntry[] = [
   {
     manifest: devSourceMapManifest,
     async probe(context) { return (await import("@anyfile/dev-source-map-viewer/probe")).probeDevSourceMap(context); },
+  },
+  {
+    manifest: jupyterNotebookManifest,
+    async probe(context) { return (await import("@anyfile/jupyter-notebook-viewer/probe")).probeNotebook(context); },
   },
   {
     manifest: devNativeBinaryManifest,

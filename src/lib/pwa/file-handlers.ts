@@ -244,7 +244,7 @@ export const PWA_FILE_HANDLER_GROUPS: readonly PwaFileHandlerGroup[] = [
       "application/x-pem-file": [".pem"],
       "text/markdown": [".md", ".markdown"],
       "text/plain": [".txt", ".log", ".ini", ".diff"],
-      "application/json": [".json", ".jsonl", ".ndjson", ".json5"],
+      "application/json": [".json", ".jsonl", ".ndjson", ".json5", ".ipynb"],
       "application/xml": [".xml"],
       "application/yaml": [".yaml", ".yml"],
       "application/toml": [".toml"],
