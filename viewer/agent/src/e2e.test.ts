@@ -267,7 +267,7 @@ describe("@anyfile/agent CLI & MCP end-to-end", { timeout: 60_000 }, () => {
 
       const tools = await rpc("tools/list", {});
       const toolNames = ((tools.result as { tools: { name: string }[] }).tools).map((t) => t.name);
-      expect(toolNames).toEqual(["list_directory", "inspect_file", "read_file", "query_file", "render_file"]);
+      expect(toolNames).toEqual(["list_directory", "inspect_file", "read_file", "search_file", "query_file", "render_file"]);
 
       // list_directory enumerates an allowed root's entries; file entries carry a full path.
       const listed = await rpc("tools/call", {

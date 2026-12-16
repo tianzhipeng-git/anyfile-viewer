@@ -13,6 +13,7 @@ import {
 import { normalizeMaxBytes, toAgentFileError, trimInspectPayload } from "./budget";
 import { ChromiumRenderer } from "./chromium-renderer";
 import { normalizeMaxDimension } from "./png";
+import { DEFAULT_SEARCH_TIMEOUT_MS, normalizeSearchParams, type SearchParams, type SearchResult } from "./search";
 import { isWithinAllowedRoots, listAllowedDirectory, resolveAllowedFile, type AllowedDirectoryEntry } from "./security";
 import type { RouteResult, WorkerRequest } from "./worker";
 import { DEFAULT_RENDER_TIMEOUT_MS, ExtractWorkerPool, type WorkerPoolOptions } from "./worker-pool";
@@ -187,6 +188,19 @@ export class AgentService {
     const readParams: ReadParams = { ...rest, maxBytes: normalizeMaxBytes(rest.maxBytes) };
     const result = await this.pool.call<ReadResult>({ op: "read", pluginId: route.pluginId, ...file, readParams });
     return { ...result, pluginId: route.pluginId };
+  }
+
+  async searchFile(
+    inputPath: string,
+    params: SearchParams & EntryOptions,
+  ): Promise<SearchResult> {
+    const { entries, ...rest } = params;
+    const searchParams = normalizeSearchParams(rest);
+    const { file, route } = await this.extractable(inputPath, "read", entries);
+    return await this.pool.call<SearchResult>(
+      { op: "search", pluginId: route.pluginId, ...file, searchParams },
+      { timeoutMs: DEFAULT_SEARCH_TIMEOUT_MS },
+    );
   }
 
   async queryFile(

@@ -10,8 +10,8 @@ const SERVER_INSTRUCTIONS =
   "Read-only access to local files that plain text tools cannot read (binary, proprietary, archive, database, CAD, 3D, image formats). " +
   "If you do not know the file paths (e.g. a directory of mixed or extension-less files), call list_directory to enumerate entries, then pass the file paths to inspect_file (which accepts a `paths` array to inspect several files at once). " +
   "Always call inspect_file first; it returns capabilities and target ids. Pass target ids and nextCursor values back exactly as returned. " +
-  "Use read_file for structured text, query_file for read-only SQL when capabilities include \"query\", and render_file for a PNG preview of visual formats. " +
-  "For files embedded inside archives (ZIP/TAR/TGZ/JMOD) or Outlook PST email attachments, pass `entry` (or `entries` for nested containers) directly to inspect_file/read_file/query_file/render_file without extracting to disk.";
+  "Use read_file for structured text, search_file to find keywords across all targets (pages, sheets, folders, tables) in one call, query_file for read-only SQL when capabilities include \"query\", and render_file for a PNG preview of visual formats. " +
+  "For files embedded inside archives (ZIP/TAR/TGZ/JMOD) or Outlook PST email attachments, pass `entry` (or `entries` for nested containers) directly to inspect_file/read_file/search_file/query_file/render_file without extracting to disk.";
 
 const READ_ONLY_ANNOTATIONS = { readOnlyHint: true, openWorldHint: false } as const;
 
@@ -87,6 +87,37 @@ const MCP_TOOLS = [
         maxBytes: { type: "number", description: "Max UTF-8 bytes to return (default 49152, max 262144)." },
       },
       required: ["path"],
+    },
+  },
+  {
+    name: "search_file",
+    annotations: READ_ONLY_ANNOTATIONS,
+    description:
+      "Search for a keyword across all readable targets (e.g. PDF pages, Excel sheets, PST folders, database tables) of a local file (or an embedded archive member / email attachment via `entry`/`entries`) in a single call. Returns matching target ids and bounded snippets so you can jump directly to relevant targets with read_file or render_file.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        path: { type: "string", description: "Path to the local file." },
+        ...ENTRY_PROPERTIES,
+        query: { type: "string", description: "Non-empty keyword substring to search for." },
+        targets: {
+          type: "array",
+          items: { type: "string" },
+          description:
+            "Optional subset of target ids from inspect_file to restrict the search to. Omit to scan all readable targets.",
+        },
+        caseSensitive: { type: "boolean", description: "Match case sensitively (default false)." },
+        maxMatches: {
+          type: "number",
+          description: "Max total matching snippets to return across all targets (default 50, max 500).",
+        },
+        maxMatchesPerTarget: {
+          type: "number",
+          description: "Max matching snippets per target before moving on to the next target (default 10, max 100).",
+        },
+        maxBytes: { type: "number", description: "Max UTF-8 bytes for the serialized result (default 49152, max 262144)." },
+      },
+      required: ["path", "query"],
     },
   },
   {
@@ -238,6 +269,34 @@ export async function runMcpServer(options: McpServerOptions): Promise<number> {
           content: [
             { type: "text", text: `${result.content}\n\n---\n${JSON.stringify(meta)}` },
           ],
+        };
+      }
+
+      if (name === "search_file") {
+        const query = typeof args.query === "string" ? args.query : "";
+        if (!query.trim()) {
+          throw new AgentError("invalid-argument", "Missing required parameter: query.");
+        }
+        if (args.targets !== undefined) {
+          if (
+            !Array.isArray(args.targets) ||
+            args.targets.length === 0 ||
+            args.targets.some((item) => typeof item !== "string" || !item.trim())
+          ) {
+            throw new AgentError("invalid-argument", "Parameter `targets` must be a non-empty array of strings.");
+          }
+        }
+        const result = await service.searchFile(path, {
+          entries,
+          query,
+          targets: args.targets as string[] | undefined,
+          caseSensitive: typeof args.caseSensitive === "boolean" ? args.caseSensitive : undefined,
+          maxMatches: typeof args.maxMatches === "number" ? args.maxMatches : undefined,
+          maxMatchesPerTarget: typeof args.maxMatchesPerTarget === "number" ? args.maxMatchesPerTarget : undefined,
+          maxBytes: typeof args.maxBytes === "number" ? args.maxBytes : undefined,
+        });
+        return {
+          content: [{ type: "text", text: JSON.stringify(result, null, 2) }],
         };
       }
 
