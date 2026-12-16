@@ -49,6 +49,7 @@ This prints JSON: the detected format, `capabilities`, `renderEngines`, format `
 | Goal | Command | When |
 |---|---|---|
 | Text, tables, or JSON | `anyfile read <path> [--target <id>]` | `capabilities` contains `read` |
+| Search across all targets | `anyfile search <path> --query "<kw>"` | `capabilities` contains `read` |
 | Filter or aggregate data | `anyfile query <path> --sql "<SELECT ...>"` | `capabilities` contains `query` |
 | See what it looks like | `anyfile render <path> [--target <id>] --out preview.png` | `renderEngines` is non-empty (almost always) |
 
@@ -64,6 +65,17 @@ anyfile read ./mail.pst --target folder:8042 --filter invoice
 - Output is capped at 48 KiB by default (`--max-bytes`, up to 262144). When more remains, `nextCursor: <cursor>` is printed on stderr. Continue with `--cursor <cursor>`, using the same `--target`.
 - For large output, add `--out chunk.md`. Content goes to the file, and stdout prints a JSON summary that includes `nextCursor`.
 - Add `--json` to `read`/`query` to get one JSON object (`content`, `pluginId`, `contentType`, `truncated`, `nextCursor`) on stdout, so nothing is split across stderr.
+
+### 3.5. Search across targets
+
+```bash
+anyfile search ./report.pdf --query "invoice"
+anyfile search ./workbook.xlsx --query "revenue" --json
+anyfile search ./mail.pst --query "urgent" --max-per-target 5 --max-matches 30
+```
+
+- Scans all readable targets (PDF pages/forms/annotations, Excel sheets, PST folders, database tables, etc.) in a single call and returns matching target ids with bounded snippets, so you can jump straight to relevant targets with `read` or `render`.
+- Pass `--target <id>` (repeatable) to restrict the search to specific targets, `--case-sensitive` for exact case, `--max-per-target` (default 10, max 100), `--max-matches` (default 50, max 500), `--max-bytes`, `--json`, or `--out <file>`.
 
 To list which plugins and extensions are supported before opening a file, run `anyfile formats --json`; run `anyfile doctor` when a command fails to see Node, browser, and vendor-cache status.
 
@@ -92,7 +104,7 @@ anyfile render ./part.step --target top --target front --target iso --out-dir /t
 
 ### 6. Nested files inside archives and email attachments
 
-Pass `--entry <id>` to `inspect`, `read`, `query`, or `render` to read embedded files directly without extracting to disk. Repeat `--entry` for multi-level containers (up to 4 levels deep).
+Pass `--entry <id>` to `inspect`, `read`, `search`, `query`, or `render` to read embedded files directly without extracting to disk. Repeat `--entry` for multi-level containers (up to 4 levels deep).
 
 ```bash
 anyfile inspect ./bundle.zip --entry docs/report.pdf

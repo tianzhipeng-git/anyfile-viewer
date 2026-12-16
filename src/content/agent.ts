@@ -45,7 +45,7 @@ const english: AgentPageContent = {
     "anyfile brings the web viewer’s local multi-format engine to AI agents. Instead of one tool per file format, it offers four uniform read-only operations, inspect, read, query, and render, backed by the same format plugins as the web viewer.",
   ctaViewer: "Open web viewer",
   ctaGitHub: "anyfile-cli on npm",
-  toolsTitle: "Four unified tools",
+  toolsTitle: "Unified tools",
   toolsDescription:
     "CLI subcommands and MCP tools share the same core runtime, pagination cursors, byte budgets, and structured error codes.",
   toolColMcp: "MCP tool",
@@ -63,6 +63,12 @@ const english: AgentPageContent = {
       cli: "anyfile read <path> [--target id] [--cursor c] [--filter kw] [--max-bytes n]",
       summary:
         "Read structured Markdown, tables, or JSON by target with bounded pagination (default 48 KiB, max 256 KiB).",
+    },
+    {
+      mcp: "search_file",
+      cli: "anyfile search <path> --query <kw> [--target id...] [--case-sensitive] [--json]",
+      summary:
+        "Search a keyword across all readable targets (pages, sheets, folders, tables) in one call and return matching target IDs with bounded snippets.",
     },
     {
       mcp: "query_file",
@@ -137,7 +143,7 @@ const chinese: AgentPageContent = {
     "anyfile 把 Web 查看器的本地多格式引擎开放给 AI Agent。它不按格式拆分工具，而是提供 inspect、read、query、render 四个统一的只读操作，与 Web 查看器共享同一套格式插件。",
   ctaViewer: "打开 Web 查看器",
   ctaGitHub: "npm 上的 anyfile-cli",
-  toolsTitle: "四个统一工具",
+  toolsTitle: "统一工具集",
   toolsDescription:
     "CLI 子命令与 MCP 工具共享同一核心运行时、分页游标、字节预算与结构化错误码。",
   toolColMcp: "MCP 工具",
@@ -153,6 +159,11 @@ const chinese: AgentPageContent = {
       mcp: "read_file",
       cli: "anyfile read <path> [--target id] [--cursor c] [--filter kw] [--max-bytes n]",
       summary: "按目标分块读取结构化 Markdown、表格或 JSON，默认预算 48 KiB、硬上限 256 KiB。",
+    },
+    {
+      mcp: "search_file",
+      cli: "anyfile search <path> --query <kw> [--target id...] [--case-sensitive] [--json]",
+      summary: "一次调用跨所有可读目标（PDF 页、Excel 工作表、PST 文件夹、数据表等）检索关键字，返回命中目标 ID 与有界上下文片段。",
     },
     {
       mcp: "query_file",

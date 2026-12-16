@@ -34,6 +34,21 @@ export { extractorLoaders, hasExtractor } from "./generated/extractors";
 export { runMcpServer, type McpServerOptions } from "./mcp";
 export { DEFAULT_RENDER_MAX_DIM, HARD_RENDER_MAX_DIM, downscaleRgba, encodePng, normalizeMaxDimension, readPngDimensions } from "./png";
 export { RenderAssetServer, type RenderServerOptions, type SessionGrant } from "./render-server";
+export {
+  DEFAULT_SEARCH_MAX_MATCHES,
+  DEFAULT_SEARCH_MAX_PER_TARGET,
+  DEFAULT_SEARCH_TIMEOUT_MS,
+  HARD_SEARCH_MAX_MATCHES,
+  HARD_SEARCH_MAX_PER_TARGET,
+  MAX_SEARCH_TARGETS,
+  extractSnippet,
+  formatSearchMarkdown,
+  normalizeSearchParams,
+  searchExtractor,
+  type SearchParams,
+  type SearchResult,
+  type SearchTargetHit,
+} from "./search";
 export { createDiskWorkspaceReader, isWithinAllowedRoots, resolveAllowedFile } from "./security";
 export { loadDefaultVendorManifest, parseVendorManifestMap } from "./vendor-manifest";
 export {

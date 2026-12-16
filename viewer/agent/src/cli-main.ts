@@ -6,9 +6,10 @@ import { toAgentFileError } from "./budget";
 import { addVendorCache, clearVendorCache, listVendorCache } from "./cache";
 import { collectDoctorReport, collectFormatListing } from "./cli-introspect";
 import { runMcpServer } from "./mcp";
+import { formatSearchMarkdown } from "./search";
 import { AGENT_VERSION } from "./version";
 
-const BOOLEAN_FLAGS = new Set(["help", "json"]);
+const BOOLEAN_FLAGS = new Set(["help", "json", "case-sensitive"]);
 
 export function parseFlags(args: readonly string[]): {
   readonly positionals: string[];
@@ -88,6 +89,7 @@ function printUsage(): void {
       "Commands:",
       "  inspect <path...> [--entry <id>...]                     Identify format, capabilities, render engines, and targets (pass several paths to batch)",
       "  read <path> [--entry <id>...] [--target t] [--cursor c] [--filter kw] [--max-bytes n] [--out file]",
+      "  search <path> --query <kw> [--entry <id>...] [--target t...] [--case-sensitive] [--max-matches n] [--max-per-target n] [--max-bytes n] [--json] [--out file]",
       "  query <path> --sql <sql> [--entry <id>...] [--target t] [--cursor c] [--max-bytes n] [--out file]",
       "  render <path> [--entry <id>...] [--target t...] [--max-dim px] [--out file | --out-dir dir] Render bounded PNG image(s)",
       "  cache <list|add <pluginIds...|all>|clear>             Manage local /vendor/ runtime asset cache",
@@ -293,6 +295,47 @@ export async function runCli(argv: readonly string[]): Promise<number> {
         maxBytes,
       });
       await emitContentResult(result, getFlag(flags, "out"), flags.has("json"));
+      return 0;
+    }
+
+    if (command === "search") {
+      const query = getFlag(flags, "query");
+      if (!query || !query.trim()) {
+        throw new AgentError("invalid-argument", "Missing required --query option.");
+      }
+      const maxMatches = parsePositiveIntFlag(getFlag(flags, "max-matches"), "max-matches");
+      const maxMatchesPerTarget = parsePositiveIntFlag(getFlag(flags, "max-per-target"), "max-per-target");
+      const maxBytes = parsePositiveIntFlag(getFlag(flags, "max-bytes"), "max-bytes");
+      const result = await service.searchFile(targetPath, {
+        entries,
+        query,
+        targets: flags.get("target"),
+        caseSensitive: flags.has("case-sensitive"),
+        maxMatches,
+        maxMatchesPerTarget,
+        maxBytes,
+      });
+      const outPath = getFlag(flags, "out");
+      const json = flags.has("json");
+      if (outPath) {
+        const body = json ? `${JSON.stringify(result, null, 2)}\n` : `${formatSearchMarkdown(result)}\n`;
+        await writeFile(resolve(outPath), body, "utf8");
+        const summary = {
+          out: resolve(outPath),
+          pluginId: result.pluginId,
+          query: result.query,
+          totalMatches: result.totalMatches,
+          targetsScanned: result.targetsScanned,
+          targetsTotal: result.targetsTotal,
+          truncated: result.truncated,
+          bytesWritten: Buffer.byteLength(body, "utf8"),
+        };
+        process.stdout.write(`${JSON.stringify(summary, null, 2)}\n`);
+      } else if (json) {
+        process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
+      } else {
+        process.stdout.write(`${formatSearchMarkdown(result)}\n`);
+      }
       return 0;
     }
 
