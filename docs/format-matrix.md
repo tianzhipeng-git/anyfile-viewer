@@ -11,8 +11,8 @@ Browse the searchable online directory at [`/en/formats`](https://www.anyfile.to
 | Unique declared extensions | 468 |
 | Agent structured extraction (`inspect` / `read`) | 53 |
 | Agent read-only SQL (`query`) | 2 |
-| Agent fast Node PNG render (`renderImage`) | 8 |
-| Agent headless Chromium render (`render`) | 64 |
+| Agent fast Node PNG render (`renderImage`) | 9 |
+| Agent headless Chromium render (`render`) | 63 |
 
 ## Plugin Capability Matrix
 
@@ -31,7 +31,7 @@ Browse the searchable online directory at [`/en/formats`](https://www.anyfile.to
 | `calendar-contacts` | [`calendar-contacts`](../viewer/plugins/calendar-contacts/README.md) | `.ics`, `.vcf` | Yes | Yes | — | Chromium PNG | — | none |
 | `camera-raw` | [`camera-raw`](../viewer/plugins/camera-raw/README.md) | `.arw`, `.cr2`, `.cr3`, `.crw`, `.dng`, `.nef`, `.nrw`, `.orf`, `.pef`, `.raf`, `.raw`, `.rw2`, `.rwl`, `.sr2`, `.srf` | Yes | Yes | — | Node PNG | — | none |
 | `chm-reader` | [`chm`](../viewer/plugins/chm/README.md) | `.chm` | Yes | Yes | — | Chromium PNG | — | none |
-| `comic-book-reader` | [`comic-book`](../viewer/plugins/comic-book/README.md) | `.cb7`, `.cbr`, `.cbt`, `.cbz` | Yes | Yes | — | Chromium PNG | — | none |
+| `comic-book-reader` | [`comic-book`](../viewer/plugins/comic-book/README.md) | `.cb7`, `.cbr`, `.cbt`, `.cbz` | Yes | Yes | — | Node PNG | Yes | none |
 | `coreldraw` | [`coreldraw`](../viewer/plugins/coreldraw/README.md) | `.cdr`, `.cdt`, `.cmx` | Yes | Yes | — | Chromium PNG | — | none |
 | `design-source` | [`design-source`](../viewer/plugins/design-source/README.md) | `.fig`, `.sketch` | Yes | Yes | — | Chromium PNG | — | none |
 | `dev-array-viewer` | [`dev-array`](../viewer/plugins/dev-array/README.md) | `.npy`, `.npz` | Yes | Yes | — | Chromium PNG | — | none |

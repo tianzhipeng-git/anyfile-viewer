@@ -10,22 +10,29 @@ import {
   isViewerAbortError,
   markdownDocumentHeader,
   paginateLines,
+  parsePageTarget,
   parsePositionCursor,
   renderMarkdownTablePage,
+  type ExtractedEntryFile,
   type ExtractContext,
   type InspectPayload,
   type ReadParams,
   type ReadResult,
+  type RgbaImage,
   type StructuredExtractor,
 } from "@anyfile/viewer-protocol";
 
 import { COMIC_ARCHIVE_RUNTIME, COMPRESSED_COMIC_LIMIT, readCompressedArchive, type ArchiveModule } from "./compressed-archive";
-import { parseComic, type ComicPage } from "./model";
+import { COMIC_LIMITS, parseComic, type ComicPage } from "./model";
+import { decodePageImage } from "./page-image";
 import { comicArchiveKind } from "./signature";
 import { openComicTar } from "./tar-source";
 
 const PLUGIN_ID = "comic-book-reader";
 const PAGE_COLUMNS = ["#", "Image", "Bytes", "Type", "Double page"];
+/** Max page targets listed by `inspect`; `page:N` targets work for every page regardless. */
+const MAX_PAGE_TARGETS = 200;
+const PAGE_TARGET_PREFIX = "page:";
 const WORKER_CODES: Record<string, "encrypted-file" | "resource-limit" | "invalid-file"> = {
   protected: "encrypted-file",
   "resource-limit": "resource-limit",
@@ -100,7 +107,10 @@ async function openArchive(context: ExtractContext): Promise<{ readonly format: 
   return { format: "CBZ (ZIP)", source: await openBookZip(file, signal) };
 }
 
-async function loadComic(context: ExtractContext): Promise<Comic> {
+async function withComic<T>(
+  context: ExtractContext,
+  run: (comic: Comic, source: BookSource) => Promise<T>,
+): Promise<T> {
   if (context.signal.aborted) throw abortError();
   let source: BookSource | undefined;
   try {
@@ -108,12 +118,31 @@ async function loadComic(context: ExtractContext): Promise<Comic> {
     source = opened.source;
     const { pages, rtl, info } = await parseComic(source, context.signal);
     const sizes = pages.map((page) => source!.entries.get(page.path)?.uncompressedSize ?? 0);
-    return { format: opened.format, pages, sizes, rtl, info };
+    return await run({ format: opened.format, pages, sizes, rtl, info }, source);
   } catch (error) {
     return mapError(error);
   } finally {
     await source?.dispose();
   }
+}
+
+const loadComic = (context: ExtractContext): Promise<Comic> => withComic(context, async (comic) => comic);
+
+/** Zero-based page index from a `page:<n>` target, or the first page when omitted. */
+function pageIndex(comic: Comic, target: string | undefined): number {
+  return target === undefined ? 0 : parsePageTarget(target, comic.pages.length, PLUGIN_ID);
+}
+
+function pageLines(comic: Comic, index: number): string[] {
+  const page = comic.pages[index]!;
+  return [
+    `# Page ${index + 1} / ${comic.pages.length}`,
+    "",
+    `- **Image**: ${page.path}`,
+    `- **Bytes**: ${comic.sizes[index]}`,
+    `- **Type**: ${page.type || "unknown"}`,
+    `- **Double page**: ${page.double ? "yes" : "no"}`,
+  ];
 }
 
 function infoLines(comic: Comic, fileName: string): string[] {
@@ -172,19 +201,37 @@ const comicBookExtractor: StructuredExtractor = {
       targets: [
         { id: "info", title: "Comic metadata (ComicInfo.xml)", kind: "metadata", size: Object.keys(comic.info).length },
         { id: "pages", title: "Page list", kind: "table", size: comic.pages.length },
+        ...comic.pages.slice(0, MAX_PAGE_TARGETS).map((page, index) => ({
+          id: `${PAGE_TARGET_PREFIX}${index + 1}`,
+          title: page.path,
+          kind: "page",
+          size: comic.sizes[index]!,
+        })),
       ],
+      ...(comic.pages.length > MAX_PAGE_TARGETS ? { targetsTruncated: true } : {}),
     };
   },
 
   async read(context: ExtractContext, params: ReadParams): Promise<ReadResult> {
     if (context.signal.aborted) throw abortError();
-    if (params.target !== undefined && params.target !== "info" && params.target !== "pages") {
+    if (
+      params.target !== undefined &&
+      params.target !== "info" &&
+      params.target !== "pages" &&
+      !params.target.startsWith(PAGE_TARGET_PREFIX)
+    ) {
       throw new AgentError("target-not-found", `Comic target not found: "${params.target}".`, { pluginId: PLUGIN_ID });
     }
     const comic = await loadComic(context);
     const maxBytes = Math.min(params.maxBytes, HARD_READ_MAX_BYTES);
     const needle = params.filter?.trim().toLowerCase() || undefined;
     if (params.target === "pages") return readPages(comic, params, maxBytes, needle);
+    if (params.target?.startsWith(PAGE_TARGET_PREFIX)) {
+      const index = pageIndex(comic, params.target);
+      let lines = pageLines(comic, index);
+      if (needle) lines = lines.filter((line) => line.toLowerCase().includes(needle));
+      return { contentType: "markdown", ...paginateLines(lines, params.cursor, maxBytes, PLUGIN_ID), ...(needle ? { filterApplied: true } : {}) };
+    }
     let lines = infoLines(comic, context.file.name);
     if (params.target === undefined) {
       lines.push("", "## Pages", "", `| ${PAGE_COLUMNS.join(" | ")} |`, `| ${PAGE_COLUMNS.map(() => "---").join(" | ")} |`);
@@ -192,6 +239,40 @@ const comicBookExtractor: StructuredExtractor = {
     }
     if (needle) lines = lines.filter((line) => line.toLowerCase().includes(needle));
     return { contentType: "markdown", ...paginateLines(lines, params.cursor, maxBytes, PLUGIN_ID), ...(needle ? { filterApplied: true } : {}) };
+  },
+
+  async renderImage(
+    context: ExtractContext,
+    params: { readonly target?: string; readonly maxDimension: number },
+  ): Promise<RgbaImage> {
+    if (!Number.isFinite(params.maxDimension) || params.maxDimension < 1) {
+      throw new AgentError("invalid-argument", `maxDimension must be a positive number, received ${params.maxDimension}.`, { pluginId: PLUGIN_ID });
+    }
+    return withComic(context, async (comic, source) => {
+      const index = pageIndex(comic, params.target);
+      const bytes = await source.read(comic.pages[index]!.path, COMIC_LIMITS.pageBytes, context.signal);
+      return decodePageImage(bytes, params.maxDimension, context.signal);
+    });
+  },
+
+  async openEntry(
+    context: ExtractContext,
+    params: { readonly entry: string; readonly maxBytes: number },
+  ): Promise<ExtractedEntryFile> {
+    const entry = params.entry.trim();
+    if (!entry) throw new AgentError("invalid-argument", "Entry id must not be empty.", { pluginId: PLUGIN_ID });
+    return withComic(context, async (comic, source) => {
+      const index = entry.startsWith(PAGE_TARGET_PREFIX)
+        ? pageIndex(comic, entry)
+        : comic.pages.findIndex((page) => page.path === entry);
+      if (index < 0) {
+        throw new AgentError("target-not-found", `Comic page not found: "${entry}".`, { pluginId: PLUGIN_ID });
+      }
+      const page = comic.pages[index]!;
+      const limit = Math.min(params.maxBytes, COMIC_LIMITS.pageBytes);
+      const bytes = await source.read(page.path, limit, context.signal);
+      return { name: page.path.split("/").pop() || "page", bytes };
+    });
   },
 };
 

@@ -22,22 +22,26 @@
 | `@anyfile/viewer-protocol` | 插件协议、错误类型与本地化辅助 |
 | `@anyfile/archive-metadata-viewer` | 复用电子书归档读取及 Worker 通信 |
 | `@anyfile/browser-image-viewer` | 复用浏览器图片识别与解码 |
+| `@anyfile/viewer-rendering` | 共享 Node 侧 PNG 解码（`./png-decode`） |
+| `jpeg-js` | Node 侧 `renderImage` 的 JPEG 解码 |
 
 CBR/CB7 额外使用源码构建的 libarchive Worker/WASM；ZIP 和图片能力复用已有插件的专用导出。
 
 ## 已知限制
 
 - 最多 5000 页、单页编码数据 16 MiB、单页 800 万像素；归档读取还有独立解压和条目限制。
-- 不支持加密归档；图片解码取决于浏览器，不包含 OCR 或文本提取。
+- 不支持加密归档；Web 端图片解码取决于浏览器，不包含 OCR 或文本提取；Agent `renderImage` 仅解码 PNG 与 JPEG 页面。
 - CBR/CB7 压缩输入最大 128 MiB，需要部署 `/vendor/comic-archive/3.8.9-anyfile.1/` 下的 libarchive WASM 资产；不提供归档提取或编辑。
 
 ## Agent 提取（`./extract`）
 
-[src/extract.ts](src/extract.ts) 在 Node 中复用同一归档读取（ZIP / TAR 按需随机读取；CBR/CB7 用 [src/compressed-archive.ts](src/compressed-archive.ts) 与浏览器 Worker 共用的 libarchive WASM，从本地 vendor 缓存加载）与 `parseComic()`，不解码图片：
+[src/extract.ts](src/extract.ts) 在 Node 中复用同一归档读取（ZIP / TAR 按需随机读取；CBR/CB7 用 [src/compressed-archive.ts](src/compressed-archive.ts) 与浏览器 Worker 共用的 libarchive WASM，从本地 vendor 缓存加载）与 `parseComic()`：
 
-- `inspect`：归档格式、页数、图片总字节与类型统计、阅读方向、ComicInfo.xml 的简单字段（Series、Title、Number、Writer、Summary…）；目标为 `info`、`pages`。
-- `read`：省略 `target` 时为元数据 + 页面表（`line:` 游标）；`info` 只读元数据；`pages` 为 Markdown 表（序号、图片路径、字节数、ComicInfo 页面类型、跨页），`row:` 游标。均支持 `filter`。
-- 加密归档返回 `encrypted-file`；不输出图片像素、尺寸或 OCR 文本。
+- `inspect`：归档格式、页数、图片总字节与类型统计、阅读方向、ComicInfo.xml 的简单字段（Series、Title、Number、Writer、Summary…）；目标为 `info`、`pages` 与最多 200 个 `page:N` 单页目标（超出时 `targetsTruncated`，其余页仍可用 `page:N`）。
+- `read`：省略 `target` 时为元数据 + 页面表（`line:` 游标）；`info` 只读元数据；`pages` 为 Markdown 表（序号、图片路径、字节数、ComicInfo 页面类型、跨页），`row:` 游标；`page:N` 为单页元数据。均支持 `filter`。
+- `renderImage`：`page:N` 或省略时取第 1 页，按像素返回 PNG/JPEG 页面（`maxDimension` 有界），无需 Chromium；其他页面格式返回 `unsupported-capability`。
+- `openEntry`：`entry` 传页面路径（如 `pages/01.jpg`）或 `page:N`，返回该页图片字节与文件名，受 `maxBytes` 限制。
+- 加密归档返回 `encrypted-file`；不输出 OCR 文本。
 
 ## 开发与验证
 

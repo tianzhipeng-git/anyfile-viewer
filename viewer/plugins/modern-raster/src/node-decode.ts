@@ -2,7 +2,7 @@ import { abortError, type BinarySource, type VendorAssets } from "@anyfile/viewe
 import type { JxlImage } from "jxl-oxide-wasm";
 import { loadHeifRuntimeFromVendor, type HeifDecoderModule } from "./heif-runtime";
 import { checkDimensions } from "./limits";
-import { decodePng } from "./png-decode";
+import { decodePng } from "@anyfile/viewer-rendering/png-decode";
 
 const JXL_WASM_VENDOR_PATH = "jxl-oxide-wasm/0.12.6/jxl_oxide_wasm_bg.wasm";
 

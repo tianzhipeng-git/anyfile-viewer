@@ -9,6 +9,7 @@
     "./capture": "./src/capture.ts",
     "./fixed-layout": "./src/fixed-layout/index.ts",
     "./paged": "./src/paged/index.ts",
+    "./png-decode": "./src/png-decode.ts",
     "./svg-page": "./src/paged/svg-page.ts",
     "./svg-paged": "./src/paged/svg-view.ts"
   },
