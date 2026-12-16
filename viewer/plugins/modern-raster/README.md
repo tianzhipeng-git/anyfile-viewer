@@ -30,7 +30,7 @@
 
 ## Agent 提取（`./extract`）
 
-[src/extract.ts](src/extract.ts) 在 Node 中运行，不经过浏览器 Worker：JXL 由 [node-decode.ts](src/node-decode.ts) 直接加载 `jxl-oxide-wasm`（wasm 字节从包内 `module.wasm` 读取），其 PNG 输出经 [png-decode.ts](src/png-decode.ts) 转为 RGBA；HEIC 通过 `context.vendor` 加载同一份 `libheif/1.23.2-anyfile.1` 产物。
+[src/extract.ts](src/extract.ts) 在 Node 中运行，不经过浏览器 Worker：JXL 由 [node-decode.ts](src/node-decode.ts) 直接加载 `jxl-oxide-wasm`（wasm 字节从包内 `module.wasm` 读取），其 PNG 输出经共享 [@anyfile/viewer-rendering/png-decode](../../rendering/src/png-decode.ts) 转为 RGBA；HEIC 通过 `context.vendor` 加载同一份 `libheif/1.23.2-anyfile.1` 产物。
 
 - `inspect`：格式、尺寸（HEIF 按 `irot` 换算）、位深、alpha、动画帧数/循环；HEIF 另有 brands、主图编码、顶层图像/缩略图/条目数、深度图、旋转/镜像、`colr` 类型。EXIF 摘要（相机、镜头、ISO、光圈、快门、焦距、拍摄/修改时间、方向、GPS 是否存在）取自 HEIF `Exif` 条目（[heif-meta.ts](src/heif-meta.ts)）或 JXL 容器 `Exif` 盒（[exif.ts](src/exif.ts)）。
 - 目标：`metadata`；JXL 动画另有 `frame:<n>`（最多列 64 个）。`read` 输出分页 Markdown，支持 `filter`。

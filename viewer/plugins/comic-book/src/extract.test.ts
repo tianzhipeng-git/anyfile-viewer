@@ -25,8 +25,8 @@ function contextFor(path: string, name = path.split("/").pop()!): ExtractContext
 describe("comic-book ./extract", () => {
   it("passes extractor compliance on the real CBZ example", async () => {
     await assertExtractorCompliance(extractor, [
-      { name: "little-square.cbz", filePath: EXAMPLE, invalidBytes: new TextEncoder().encode("not a comic"), filter: "page", smallMaxBytes: 64 },
-      { name: "little-square.cbz", filePath: EXAMPLE, targetId: "pages", filter: "jpg", smallMaxBytes: 90 },
+      { name: "little-square.cbz", filePath: EXAMPLE, invalidBytes: new TextEncoder().encode("not a comic"), targetId: "page:1", filter: "Page", smallMaxBytes: 64 },
+      { name: "little-square.cbz", filePath: EXAMPLE, targetId: "page:2", filter: "Image", smallMaxBytes: 90 },
     ]);
   }, 30_000);
 
@@ -38,7 +38,7 @@ describe("comic-book ./extract", () => {
       comicInfo: { Title: "The Little Square", Series: "Anyfile Sample Comics", Number: "1", Writer: "anyfile-viewer contributors" },
     });
     expect((metadata.comicInfo as Record<string, string>).Summary).toMatch(/^A small orange square/);
-    expect(targets.map((target) => target.id)).toEqual(["info", "pages"]);
+    expect(targets.map((target) => target.id)).toEqual(["info", "pages", "page:1", "page:2", "page:3", "page:4"]);
 
     const pages = await extractor.read(context, { target: "pages", maxBytes: DEFAULT_READ_MAX_BYTES });
     expect(pages.content.split("\n").slice(2)).toEqual([
@@ -67,6 +67,38 @@ describe("comic-book ./extract", () => {
 
   it("maps encrypted archives to encrypted-file", async () => {
     await expect(extractor.inspect(contextFor(resolve(FIXTURES, "encrypted.cbr")))).rejects.toMatchObject({ code: "encrypted-file" });
+  });
+
+  it("renders comic pages as RGBA in Node without a browser", async () => {
+    const context = contextFor(EXAMPLE);
+    const jpeg = await extractor.renderImage!(context, { target: "page:1", maxDimension: 64 });
+    expect(jpeg.width).toBeLessThanOrEqual(64);
+    expect(jpeg.height).toBeLessThanOrEqual(64);
+    expect(jpeg.data.byteLength).toBe(jpeg.width * jpeg.height * 4);
+    expect(jpeg.data.some((value, index) => index % 4 !== 3 && value > 0)).toBe(true);
+
+    const png = await extractor.renderImage!(context, { maxDimension: 64 });
+    expect(png.width).toBeGreaterThan(0);
+    expect(png.data.byteLength).toBe(png.width * png.height * 4);
+
+    await expect(extractor.renderImage!(context, { target: "page:9", maxDimension: 64 })).rejects.toMatchObject({ code: "target-not-found" });
+    await expect(extractor.renderImage!(context, { target: "page:1", maxDimension: 0 })).rejects.toMatchObject({ code: "invalid-argument" });
+  });
+
+  it("reads one page image as an entry by path or page target", async () => {
+    const context = contextFor(EXAMPLE);
+    const byPath = await extractor.openEntry!(context, { entry: "pages/01.jpg", maxBytes: 1024 * 1024 });
+    expect(byPath.name).toBe("01.jpg");
+    expect(byPath.bytes.byteLength).toBe(6830);
+    expect(Array.from(byPath.bytes.subarray(0, 3))).toEqual([0xff, 0xd8, 0xff]);
+
+    const byTarget = await extractor.openEntry!(context, { entry: "page:2", maxBytes: 1024 * 1024 });
+    expect(byTarget.name).toBe("02.png");
+    expect(byTarget.bytes.byteLength).toBe(831);
+
+    await expect(extractor.openEntry!(context, { entry: "pages/missing.png", maxBytes: 1024 })).rejects.toMatchObject({ code: "target-not-found" });
+    await expect(extractor.openEntry!(context, { entry: "pages/01.jpg", maxBytes: 100 })).rejects.toMatchObject({ code: "resource-limit" });
+    await expect(extractor.openEntry!(context, { entry: " ", maxBytes: 1024 })).rejects.toMatchObject({ code: "invalid-argument" });
   });
 
   it("skips decompressing page images in metadataOnly mode for CBR/CB7", async () => {

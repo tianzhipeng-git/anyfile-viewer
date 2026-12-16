@@ -14,7 +14,8 @@
     "@anyfile/browser-image-viewer": "workspace:*",
     "@anyfile/runtime-assets": "workspace:*",
     "@anyfile/viewer-protocol": "workspace:*",
-    "@anyfile/viewer-rendering": "workspace:*"
+    "@anyfile/viewer-rendering": "workspace:*",
+    "jpeg-js": "0.4.4"
   },
   "devDependencies": {
     "@anyfile/viewer-test": "workspace:*"
