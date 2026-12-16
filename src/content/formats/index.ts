@@ -53,6 +53,7 @@ import { docFormat } from "./doc";
 import { dxfFormat } from "./dxf";
 import { docxFormat } from "./docx";
 import { duckdbFormat } from "./duckdb";
+import { ipynbFormat } from "./ipynb";
 import { earFormat } from "./ear";
 import { eggFormat } from "./egg";
 import { epubFormat } from "./epub";
@@ -220,6 +221,7 @@ export const formatContents: readonly FormatContent[] = [
   dxfFormat,
   docxFormat,
   duckdbFormat,
+  ipynbFormat,
   earFormat,
   eggFormat,
   epubFormat, chmFormat, djvuFormat, ...mobiFormats, ...comicArchiveFormats,

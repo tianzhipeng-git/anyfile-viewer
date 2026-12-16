@@ -112,6 +112,14 @@ describe("developer, data and archive routing", () => {
     expect(tgz.map(({ registration, supportLevel }) => [registration.manifest.id, supportLevel]))
       .toEqual([["archive-metadata-viewer", 2], ["hex-viewer", 1]]);
 
+    const notebookBytes = readFileSync(join(process.cwd(), "viewer/plugins/jupyter-notebook/examples/demo.ipynb"));
+    const notebook = await resolveViewerRegistrations(
+      new File([notebookBytes], "demo.ipynb"), viewerRegistrations,
+      { signal: new AbortController().signal },
+    );
+    expect(notebook.map(({ registration, supportLevel }) => [registration.manifest.id, supportLevel]))
+      .toEqual([["jupyter-notebook", 3], ["hex-viewer", 1]]);
+
     const logBytes = readFileSync(join(process.cwd(), "viewer/plugins/large-log/examples/app-server.log"));
     const log = await resolveViewerRegistrations(
       new File([logBytes], "app-server.log"), viewerRegistrations,
@@ -159,6 +167,8 @@ describe("developer, data and archive routing", () => {
       .toEqual(["dev-wasm-viewer", "hex-viewer"]);
     expect(findViewerRegistrations("bundle.js.map", viewerRegistrations).map(({ manifest }) => manifest.id))
       .toEqual(["dev-source-map-viewer", "hex-viewer"]);
+    expect(findViewerRegistrations("analysis.ipynb", viewerRegistrations).map(({ manifest }) => manifest.id))
+      .toEqual(["jupyter-notebook", "hex-viewer"]);
     expect(findViewerRegistrations("program.elf", viewerRegistrations).map(({ manifest }) => manifest.id))
       .toEqual(["dev-native-binary-viewer", "hex-viewer"]);
     expect(findViewerRegistrations("addon.node", viewerRegistrations).map(({ manifest }) => manifest.id))

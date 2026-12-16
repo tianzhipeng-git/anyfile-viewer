@@ -66,6 +66,7 @@ const browserViewerLoaders: Readonly<Record<string, () => Promise<FileViewerPlug
   "dev-array-viewer": async () => (await import("@anyfile/dev-array-viewer")).devArrayViewer,
   "dev-wasm-viewer": async () => (await import("@anyfile/dev-wasm-viewer")).devWasmViewer,
   "dev-source-map-viewer": async () => (await import("@anyfile/dev-source-map-viewer")).devSourceMapViewer,
+  "jupyter-notebook": async () => (await import("@anyfile/jupyter-notebook-viewer")).jupyterNotebookViewer,
   "dev-native-binary-viewer": async () => (await import("@anyfile/dev-native-binary-viewer")).devNativeBinaryViewer,
   "duckdb-data": async () => (await import("@anyfile/duckdb-viewer")).duckdbViewer,
   "archive-metadata-viewer": async () => (await import("@anyfile/archive-metadata-viewer")).archiveMetadataViewer,

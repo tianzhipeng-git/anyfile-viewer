@@ -34,7 +34,7 @@
 - [ ] 中 | 为 `dicom`（`viewer/plugins/dicom`）补齐 RLE 与常见 JPEG 压缩传输语法的像素解码 | `docs/domains/images.md` 与 `viewer/plugins/dicom/README.md` 记录压缩传输语法当前仅展示元数据，临床导出 DICOM 普遍启用压缩
 - [ ] 中 | 为 `sqlite-database`（`viewer/plugins/sqlite`）与 `duckdb-data`（`viewer/plugins/duckdb`）Web 端增加只读 SQL 查询控制台 | 两者 README 均记录 Web 端仅支持内置分页，不支持自定义只读 SQL 查询
 - [ ] 中 | `archive-metadata-viewer` 补齐 `.7z` 归档目录查看与 `--entry` 子项读取 | macOS 与浏览器原生打不开 `.7z`，搜索需求高；同步在 `viewer/plugins/archive/src/extract.ts` 接入 `openEntry` 完善 Agent 读取能力
-- [ ] 低 | 新增 Jupyter Notebook 查看器与 `./extract`（`.ipynb`） | `open ipynb file online without jupyter` 搜索需求高，开发者常需免启 Python 环境本地预览代码/Markdown/输出，同时为 Agent 过滤内嵌图片避免上下文膨胀
+- [x] 低 | 新增 Jupyter Notebook 查看器与 `./extract`（`.ipynb`） | `open ipynb file online without jupyter` 搜索需求高；已新增 `jupyter-notebook` 插件（128 KiB 头尾 probe、按单元格展示 Markdown/代码/输出），`./extract` 提供 `cells` 表与 `cell:<n>` 目标并将内嵌图片换成字节占位，附带 `demo.ipynb` 样例与路由/合规测试
 - [ ] 低 | 新增金融对账单查看器与 `./extract`（`.ofx` / `.qfx` / `.qbo`） | 银行导出与 QuickBooks/Quicken 标准财务格式，高度隐私敏感绝不愿上传且无付费软件难以查看，支持本地交易汇总与 Agent 读取
 - [ ] 低 | 新增 PyTorch / Pickle 静态安全检视支持（`.pkl` / `.pickle` / `.pt` / `.pth`，扩展 `ml-weights` 或独立插件） | `docs/domains/developer.md` 候选；零反序列化执行即可静态检查张量结构与可疑全局引用，满足 ML 开发者与 Agent 安全审计需求
 - [ ] 中 | 新增 OpenDocument 文稿与演示查看器及 `./extract`（`.odt` / `.odp`） | 当前仅在 `archive-metadata-viewer` 显示 ZIP 容器目录（`word`/`powerpoint` README 均列为不支持）；LibreOffice 与政务办公高频格式，免装桌面套件本地查看与 Agent 读取刚需强

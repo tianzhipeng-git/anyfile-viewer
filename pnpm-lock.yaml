@@ -133,6 +133,9 @@ importers:
       '@anyfile/iwork-viewer':
         specifier: workspace:*
         version: link:viewer/plugins/iwork
+      '@anyfile/jupyter-notebook-viewer':
+        specifier: workspace:*
+        version: link:viewer/plugins/jupyter-notebook
       '@anyfile/large-log-viewer':
         specifier: workspace:*
         version: link:viewer/plugins/large-log
@@ -1058,6 +1061,22 @@ importers:
         specifier: 0.8.3
         version: 0.8.3
 
+  viewer/plugins/jupyter-notebook:
+    dependencies:
+      '@anyfile/dev-binary-core':
+        specifier: workspace:*
+        version: link:../../dev-binary-core
+      '@anyfile/viewer-protocol':
+        specifier: workspace:*
+        version: link:../../protocol
+      '@anyfile/viewer-ui':
+        specifier: workspace:*
+        version: link:../../ui
+    devDependencies:
+      '@anyfile/viewer-test':
+        specifier: workspace:*
+        version: link:../../testing
+
   viewer/plugins/large-log:
     dependencies:
       '@anyfile/viewer-protocol':
@@ -1814,6 +1833,9 @@ importers:
       '@anyfile/iwork-viewer':
         specifier: workspace:*
         version: link:../plugins/iwork
+      '@anyfile/jupyter-notebook-viewer':
+        specifier: workspace:*
+        version: link:../plugins/jupyter-notebook
       '@anyfile/large-log-viewer':
         specifier: workspace:*
         version: link:../plugins/large-log
