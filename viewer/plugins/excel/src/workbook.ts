@@ -5,8 +5,19 @@ export const MAX_PARSED_CELLS = 1_000_000;
 export const MAX_WORKSHEETS = 100;
 export const MAX_COLUMNS = 200;
 export const ZIP_BASED_EXTENSIONS = [".xlsx", ".xlsm", ".xlsb", ".ods", ".numbers"] as const;
+export const DELIMITED_TEXT_EXTENSIONS = [".csv", ".tsv"] as const;
 
 type DenseSheet = (CellObject | undefined)[][];
+
+export type SheetTableSchema = {
+  readonly name: string;
+  readonly rowCount: number;
+  readonly dataRowCount: number;
+  readonly columnCount: number;
+  readonly hasHeaderRow: boolean;
+  readonly startRowIndex: number;
+  readonly columns: readonly string[];
+};
 
 export type SheetMetrics = {
   readonly name: string;
@@ -41,6 +52,24 @@ export function hasZipSignature(bytes: Uint8Array): boolean {
 export function requiresZipContainer(fileName: string): boolean {
   const lower = fileName.toLowerCase();
   return ZIP_BASED_EXTENSIONS.some((ext) => lower.endsWith(ext));
+}
+
+export function isDelimitedTextFile(fileName: string | undefined): boolean {
+  if (!fileName) return false;
+  const lower = fileName.toLowerCase();
+  return DELIMITED_TEXT_EXTENSIONS.some((ext) => lower.endsWith(ext));
+}
+
+function decodeDelimitedText(bytes: Uint8Array): string {
+  if (bytes.byteLength >= 2) {
+    if (bytes[0] === 0xff && bytes[1] === 0xfe) {
+      return new TextDecoder("utf-16le").decode(bytes);
+    }
+    if (bytes[0] === 0xfe && bytes[1] === 0xff) {
+      return new TextDecoder("utf-16be").decode(bytes);
+    }
+  }
+  return new TextDecoder("utf-8").decode(bytes);
 }
 
 export function columnLabel(index: number): string {
@@ -116,15 +145,18 @@ export function inspectDenseSheet(sheet: WorkSheet | undefined, name: string): S
 export function parseDenseWorkbook(
   bytes: Uint8Array,
   resourceMessage: string,
+  fileName?: string,
 ): { workbook: WorkBook; sheets: SheetMetrics[] } {
-  const workbook: WorkBook = read(bytes, {
-    type: "array",
+  const commonOptions = {
     dense: true,
     cellFormula: false,
     cellHTML: false,
     cellStyles: false,
     cellText: true,
-  });
+  } as const;
+  const workbook: WorkBook = isDelimitedTextFile(fileName)
+    ? read(decodeDelimitedText(bytes), { type: "string", ...commonOptions })
+    : read(bytes, { type: "array", ...commonOptions });
   if (workbook.SheetNames.length > MAX_WORKSHEETS) {
     throw new ExcelWorkbookError("resource-limit", resourceMessage);
   }
@@ -174,4 +206,83 @@ export function readDensePage(
     rows.push(readDenseRow(data, r, metrics.columnCount, locale));
   }
   return { rowOffset, rows };
+}
+
+/**
+ * Derives SQL table columns for a worksheet. Treats row 0 as a header row only when
+ * the sheet has at least 2 rows and every populated cell in row 0 is a string;
+ * otherwise falls back to Excel column letters (A, B, ...).
+ */
+export function deriveSheetTableSchema(sheet: WorkSheet | undefined, metrics: SheetMetrics): SheetTableSchema {
+  if (metrics.rowCount === 0 || metrics.columnCount === 0) {
+    return {
+      name: metrics.name,
+      rowCount: metrics.rowCount,
+      dataRowCount: 0,
+      columnCount: 0,
+      hasHeaderRow: false,
+      startRowIndex: 0,
+      columns: [],
+    };
+  }
+
+  const data = getDenseData(sheet);
+  const firstRow = data?.[0];
+  let hasHeaderRow = false;
+  if (metrics.rowCount >= 2 && firstRow) {
+    let populatedInFirstRow = 0;
+    let allStrings = true;
+    for (let c = 0; c < metrics.columnCount; c += 1) {
+      const cell = firstRow[c];
+      if (!isPopulatedCell(cell)) continue;
+      populatedInFirstRow += 1;
+      if (cell.t !== "s") {
+        allStrings = false;
+        break;
+      }
+    }
+    hasHeaderRow = populatedInFirstRow > 0 && allStrings;
+  }
+
+  const columns: string[] = [];
+  const seen = new Set<string>();
+  for (let c = 0; c < metrics.columnCount; c += 1) {
+    const fallback = columnLabel(c + 1);
+    const raw = hasHeaderRow ? formatDenseCell(firstRow?.[c]).trim().replace(/\s+/g, " ") : "";
+    const base = raw || fallback;
+    let candidate = base;
+    let suffix = 2;
+    while (seen.has(candidate.toLowerCase())) {
+      candidate = `${base}_${suffix}`;
+      suffix += 1;
+    }
+    seen.add(candidate.toLowerCase());
+    columns.push(candidate);
+  }
+
+  return {
+    name: metrics.name,
+    rowCount: metrics.rowCount,
+    dataRowCount: hasHeaderRow ? metrics.rowCount - 1 : metrics.rowCount,
+    columnCount: metrics.columnCount,
+    hasHeaderRow,
+    startRowIndex: hasHeaderRow ? 1 : 0,
+    columns,
+  };
+}
+
+export type SqliteCellValue = string | number | null;
+
+export function toSqliteCellValue(cell: CellObject | undefined): SqliteCellValue {
+  if (!isPopulatedCell(cell)) return null;
+  if (cell.t === "n" && typeof cell.v === "number" && Number.isFinite(cell.v)) {
+    return cell.v;
+  }
+  if (cell.t === "b") {
+    return cell.v ? 1 : 0;
+  }
+  if (cell.t === "d" && cell.v instanceof Date) {
+    return cell.v.toISOString();
+  }
+  return formatDenseCell(cell);
 }

@@ -124,14 +124,14 @@ const MCP_TOOLS = [
     name: "query_file",
     annotations: READ_ONLY_ANNOTATIONS,
     description:
-      "Run a read-only SQL query against a supported database file (including databases embedded inside an archive or email attachment via `entry`/`entries`).",
+      "Run a read-only SQL query against a supported database or spreadsheet file (SQLite, DuckDB/Parquet/Arrow, Excel/CSV/TSV, including files embedded inside an archive or email attachment via `entry`/`entries`).",
     inputSchema: {
       type: "object",
       properties: {
-        path: { type: "string", description: "Path to the local database file." },
+        path: { type: "string", description: "Path to the local database or spreadsheet file." },
         ...ENTRY_PROPERTIES,
         sql: { type: "string", description: "Read-only SQL SELECT/WITH/PRAGMA query." },
-        target: { type: "string", description: "Optional target database/schema id." },
+        target: { type: "string", description: "Optional target database/schema or worksheet id (e.g. \"sheet:Sales\")." },
         cursor: { type: "string", description: "Opaque nextCursor from a previous query_file call." },
         maxBytes: { type: "number", description: "Max UTF-8 bytes to return (default 49152, max 262144)." },
       },

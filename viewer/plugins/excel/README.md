@@ -7,7 +7,7 @@
 - **插件 ID**：`excel-workbook`
 - **支持格式**：`.xlsx`、`.xlsm`、`.xlsb`、`.xls`、`.ods`、`.csv`、`.tsv` 及多种遗留格式（见 [src/manifest.ts](src/manifest.ts) 完整列表）
 - **支持等级**：已声明格式均为 3（主要内容）；展示单元格值，不覆盖完整样式、图表与公式语义。
-- **能力**：多工作表切换、分页浏览（每页 100 行）、列标 A/B/C… 显示
+- **能力**：多工作表切换、分页浏览（每页 100 行）、列标 A/B/C… 显示；Agent `./extract` 支持工作表 schema 检视、分页/关键字筛选读取，以及基于内存 `node:sqlite` 的只读 SQL 筛选、列投影、聚合与跨表连接查询
 - **示例文件**：`examples/demo.xlsx`
 
 ## 实现原理
@@ -30,6 +30,11 @@
 4. **UI**（`@anyfile/viewer-ui` 的 `createPagedTableViewer`）
    - 工作表下拉选择 + 上一页/下一页
    - 单元格值格式化为字符串（日期走 `toLocaleString`）
+
+5. **Agent `./extract`（`src/extract.ts`）**
+   - `.csv`/`.tsv` 按 UTF-8 / UTF-16 BOM 解码后交给 SheetJS 解析，避免非 ASCII 乱码
+   - `inspect` 返回每个工作表的 `sheets` 元数据（行数、数据行数、列数、`hasHeaderRow`、去重后的 SQL 列名）
+   - `query` 将目标工作表（指定 `--target` 时仅加载该表，省略时加载全部非空表）写入内存 `node:sqlite`，开启 `PRAGMA query_only = ON` 并通过 `@anyfile/viewer-protocol` 的只读 SQL 校验，支持 `SELECT`/`WITH`/`EXPLAIN`/`VALUES`/只读 `PRAGMA` 与 `row:` 游标分页
 
 ## 依赖
 
