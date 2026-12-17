@@ -7,12 +7,12 @@ Browse the searchable online directory at [`/en/formats`](https://www.anyfile.to
 
 | Metric | Count |
 | --- | ---: |
-| Registered viewer plugins | 75 |
-| Unique declared extensions | 472 |
-| Agent structured extraction (`inspect` / `read`) | 55 |
+| Registered viewer plugins | 76 |
+| Unique declared extensions | 476 |
+| Agent structured extraction (`inspect` / `read`) | 56 |
 | Agent read-only SQL (`query`) | 3 |
 | Agent fast Node PNG render (`renderImage`) | 9 |
-| Agent headless Chromium render (`render`) | 65 |
+| Agent headless Chromium render (`render`) | 66 |
 
 ## Plugin Capability Matrix
 
@@ -78,6 +78,7 @@ Browse the searchable online directory at [`/en/formats`](https://www.anyfile.to
 | `outlook-pst` | [`pst`](../viewer/plugins/pst/README.md) | `.ost`, `.pst` | Yes | Yes | — | Chromium PNG | Yes | none |
 | `pdfjs-pdf` | [`pdf`](../viewer/plugins/pdf/README.md) | `.ai`, `.pdf` | Yes | Yes | — | Chromium PNG | Yes | none |
 | `photoshop-document` | [`photoshop`](../viewer/plugins/photoshop/README.md) | `.psb`, `.psd` | Yes | Yes | — | Node PNG | — | none |
+| `pickle-inspector` | [`pickle-inspector`](../viewer/plugins/pickle-inspector/README.md) | `.pickle`, `.pkl`, `.pt`, `.pth` | Yes | Yes | — | Chromium PNG | — | none |
 | `pixelmator-pxd` | [`pixelmator-pxd`](../viewer/plugins/pixelmator-pxd/README.md) | `.pxd` | Yes | — | — | Chromium PNG | — | none |
 | `point-cloud` | [`point-cloud`](../viewer/plugins/point-cloud/README.md) | `.las`, `.laz`, `.pcd`, `.xyz` | Yes | — | — | Chromium PNG | — | none |
 | `postscript-document` | [`postscript`](../viewer/plugins/postscript/README.md) | `.ai`, `.eps`, `.epsf`, `.epsi`, `.ps` | Yes | Yes | — | Chromium PNG | — | none |

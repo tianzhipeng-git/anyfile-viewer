@@ -29,10 +29,11 @@
 | Safetensors / GGUF 模型权重 (`.safetensors` `.gguf`) | `ml-weights` | 3 | implemented | 仅读文件头展示架构、参数量、量化类型、元数据与张量表（GGUF v2–v3 上限 200 MiB，safetensors 头部上限 100 MiB），不加载张量本体 |
 | Apple 属性列表 (`.plist`) | `apple-plist` | 3 | verified | 自研二进制 `bplist00`（trailer+对象表）与 XML 分词器解码为可展开树；字典/数组/字符串/整数/实数/布尔/日期/data/UID；深度 2048、对象 50 万、文件 64 MiB 上限，只读不写回 |
 | Outlook 邮箱归档（`.pst` `.ost`） | `outlook-pst` | 3 | verified | 自研 MS-PST NDB/LTP/消息层，`Blob.slice` 随机读取索引页与数据块；ANSI/Unicode/2013+ 4K 压缩 OST；文件夹树、内容表分页、正文（HTML 沙箱 + 远程引用拦截 / LZFu RTF / 纯文本）、收件人、邮件头与附件保存；不支持 cyclic 加密，日历/联系人仅通用字段，ANSI 待真实样例验证 |
+| Python pickle / PyTorch 检查点（`.pkl` `.pickle` `.pt` `.pth`） | `pickle-inspector` | 2 | verified | 只读 pickle 协议 0–5 操作码流与 `GLOBAL`/`STACK_GLOBAL` 全局引用并标记可疑名；PyTorch ZIP 检查点读 `data.pkl` 与归档条目、统计张量重建调用；不执行、不重建对象；256 MiB / 20,000 操作码上限 |
 
 ## 3. 未实现候选族
 
 - **托管运行时产物**：JVM `.class`（`dev-jvm-viewer`）、.NET CLI `.dll`/`.exe`（`dev-dotnet-viewer`，与原生 PE 共存探测）。
-- **安全序列化检查**：Python Pickle `.pkl`/`.pickle`、Java 序列化 `.ser`（只解析 opcode/token 与危险引用，绝不构造对象）。
+- **安全序列化检查**：Java 序列化 `.ser`（只解析 opcode/token 与危险引用，绝不构造对象）。
 - **性能与内存诊断**：Chrome/Node `.cpuprofile` / `.heapsnapshot`、Go `.pprof`、JVM `.jfr` / `.hprof`。
 - **其他工具链产物**：CPython `.pyc`、PHP `.phar`、PostgreSQL custom dump、LLVM `.bc`、MSF/Portable `.pdb`。

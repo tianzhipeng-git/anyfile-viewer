@@ -238,6 +238,7 @@ export const PWA_FILE_HANDLER_GROUPS: readonly PwaFileHandlerGroup[] = [
       "application/x-matlab-data": [".mat"],
       "application/x-safetensors": [".safetensors"],
       "application/x-gguf": [".gguf"],
+      "application/x-python-pickle": [".pkl", ".pickle", ".pt", ".pth"],
       "application/x-plist": [".plist"],
       "application/x-har+json": [".har"],
       "text/calendar": [".ics"],

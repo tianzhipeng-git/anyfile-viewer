@@ -12,6 +12,7 @@ import { duckdbManifest } from "@anyfile/duckdb-viewer/manifest";
 import { harManifest } from "@anyfile/har-viewer/manifest";
 import { largeLogManifest } from "@anyfile/large-log-viewer/manifest";
 import { mlWeightsManifest } from "@anyfile/ml-weights-viewer/manifest";
+import { pickleInspectorManifest } from "@anyfile/pickle-inspector-viewer/manifest";
 import { plistManifest } from "@anyfile/plist-viewer/manifest";
 import { scientificDataManifest } from "@anyfile/scientific-data-viewer/manifest";
 import { sqliteManifest } from "@anyfile/sqlite-viewer/manifest";
@@ -31,6 +32,10 @@ export const developerRegistryEntries: readonly ViewerRegistryEntry[] = [
   {
     manifest: mlWeightsManifest,
     async probe(context) { return (await import("@anyfile/ml-weights-viewer/probe")).probeMlWeights(context); },
+  },
+  {
+    manifest: pickleInspectorManifest,
+    async probe(context) { return (await import("@anyfile/pickle-inspector-viewer/probe")).probePickleInspector(context); },
   },
   {
     manifest: plistManifest,

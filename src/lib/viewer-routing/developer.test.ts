@@ -120,6 +120,22 @@ describe("developer, data and archive routing", () => {
     expect(notebook.map(({ registration, supportLevel }) => [registration.manifest.id, supportLevel]))
       .toEqual([["jupyter-notebook", 3], ["hex-viewer", 1]]);
 
+    const pickleBytes = readFileSync(join(process.cwd(), "viewer/plugins/pickle-inspector/examples/greeting.pkl"));
+    const pickle = await resolveViewerRegistrations(
+      new File([pickleBytes], "greeting.pkl"), viewerRegistrations,
+      { signal: new AbortController().signal },
+    );
+    expect(pickle.map(({ registration, supportLevel }) => [registration.manifest.id, supportLevel]))
+      .toEqual([["pickle-inspector", 2], ["hex-viewer", 1]]);
+
+    const torchBytes = readFileSync(join(process.cwd(), "viewer/plugins/pickle-inspector/examples/tensors.pt"));
+    const torch = await resolveViewerRegistrations(
+      new File([torchBytes], "tensors.pt"), viewerRegistrations,
+      { signal: new AbortController().signal },
+    );
+    expect(torch.map(({ registration, supportLevel }) => [registration.manifest.id, supportLevel]))
+      .toEqual([["pickle-inspector", 2], ["hex-viewer", 1]]);
+
     const logBytes = readFileSync(join(process.cwd(), "viewer/plugins/large-log/examples/app-server.log"));
     const log = await resolveViewerRegistrations(
       new File([logBytes], "app-server.log"), viewerRegistrations,
@@ -169,6 +185,10 @@ describe("developer, data and archive routing", () => {
       .toEqual(["dev-source-map-viewer", "hex-viewer"]);
     expect(findViewerRegistrations("analysis.ipynb", viewerRegistrations).map(({ manifest }) => manifest.id))
       .toEqual(["jupyter-notebook", "hex-viewer"]);
+    for (const extension of ["pkl", "pickle", "pt", "pth"]) {
+      expect(findViewerRegistrations(`model.${extension}`, viewerRegistrations).map(({ manifest }) => manifest.id))
+        .toEqual(["pickle-inspector", "hex-viewer"]);
+    }
     expect(findViewerRegistrations("program.elf", viewerRegistrations).map(({ manifest }) => manifest.id))
       .toEqual(["dev-native-binary-viewer", "hex-viewer"]);
     expect(findViewerRegistrations("addon.node", viewerRegistrations).map(({ manifest }) => manifest.id))
