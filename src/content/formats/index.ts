@@ -60,6 +60,7 @@ import { epubFormat } from "./epub";
 import { epsFormat } from "./eps";
 import { xpsFormat } from "./xps";
 import { ofdFormat } from "./ofd";
+import { ofxFormat } from "./ofx";
 import { etFormat } from "./et";
 import { flacFormat } from "./flac";
 import { flvFormat } from "./flv";
@@ -229,6 +230,7 @@ export const formatContents: readonly FormatContent[] = [
   epsFormat,
   xpsFormat,
   ofdFormat,
+  ofxFormat,
   etFormat,
   figFormat,
   flacFormat,

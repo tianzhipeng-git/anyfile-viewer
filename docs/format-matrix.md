@@ -7,12 +7,12 @@ Browse the searchable online directory at [`/en/formats`](https://www.anyfile.to
 
 | Metric | Count |
 | --- | ---: |
-| Registered viewer plugins | 74 |
-| Unique declared extensions | 469 |
-| Agent structured extraction (`inspect` / `read`) | 54 |
+| Registered viewer plugins | 75 |
+| Unique declared extensions | 472 |
+| Agent structured extraction (`inspect` / `read`) | 55 |
 | Agent read-only SQL (`query`) | 3 |
 | Agent fast Node PNG render (`renderImage`) | 9 |
-| Agent headless Chromium render (`render`) | 64 |
+| Agent headless Chromium render (`render`) | 65 |
 
 ## Plugin Capability Matrix
 
@@ -73,6 +73,7 @@ Browse the searchable online directory at [`/en/formats`](https://www.anyfile.to
 | `non-native-audio` | [`non-native-audio`](../viewer/plugins/non-native-audio/README.md) | `.mka`, `.wav`, `.wave` | Yes | — | — | Chromium PNG | — | none |
 | `non-native-video` | [`non-native-video`](../viewer/plugins/non-native-video/README.md) | `.m2t`, `.m2ts`, `.mk3d`, `.mkv`, `.mov`, `.mts`, `.ogg`, `.ogv`, `.qt`, `.ts` | Yes | — | — | Chromium PNG | — | none |
 | `ofd-reader` | [`ofd`](../viewer/plugins/ofd/README.md) | `.ofd` | Yes | Yes | — | Chromium PNG | — | none |
+| `ofx-statement` | [`ofx-statement`](../viewer/plugins/ofx-statement/README.md) | `.ofx`, `.qbo`, `.qfx` | Yes | Yes | — | Chromium PNG | — | none |
 | `ora-krita` | [`ora-krita`](../viewer/plugins/ora-krita/README.md) | `.kra`, `.ora` | Yes | — | — | Chromium PNG | — | none |
 | `outlook-pst` | [`pst`](../viewer/plugins/pst/README.md) | `.ost`, `.pst` | Yes | Yes | — | Chromium PNG | Yes | none |
 | `pdfjs-pdf` | [`pdf`](../viewer/plugins/pdf/README.md) | `.ai`, `.pdf` | Yes | Yes | — | Chromium PNG | Yes | none |

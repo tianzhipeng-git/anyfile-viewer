@@ -86,6 +86,7 @@ export const PWA_FILE_HANDLER_GROUPS: readonly PwaFileHandlerGroup[] = [
       "application/x-sas-data": [".sas7bdat", ".xpt"],
       "application/x-dbf": [".dbf"],
       "application/x-numpy": [".npy", ".npz"],
+      "application/x-ofx": [".ofx", ".qfx", ".qbo"],
     },
   },
   {
