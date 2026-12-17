@@ -23,6 +23,7 @@ anyfile inspect ./a.png ./b.pdf ./c.dwg            # batch-probe several files i
 anyfile read ./archive.pst --target <target-id>    # structured Markdown / JSON, paginated
 anyfile search ./report.pdf --query "invoice"      # cross-target keyword search with snippets
 anyfile query ./data.duckdb --sql "SELECT * FROM items LIMIT 20"
+anyfile query ./sales.xlsx --sql 'SELECT "Region", SUM("Amount") FROM "Sales" GROUP BY "Region"'
 anyfile render ./drawing.dwg --out preview.png     # bounded PNG preview
 anyfile render ./report.pdf --target page:1 --target page:2 --out-dir ./pages  # batch-render targets in one browser session
 anyfile formats --json                             # supported plugins and their extensions

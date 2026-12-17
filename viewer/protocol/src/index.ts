@@ -41,6 +41,10 @@ export {
   type MarkdownTablePageOptions,
   type PagedTextDocument,
 } from "./agent-format";
+export {
+  assertReadOnlySqliteSql,
+  quoteSqliteIdent,
+} from "./agent-sql";
 
 export type {
   AgentCapability,

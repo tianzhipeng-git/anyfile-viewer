@@ -617,4 +617,33 @@ describe("@anyfile/agent CLI & MCP end-to-end", { timeout: 60_000 }, () => {
     expect(typeof report.vendorCacheRoot).toBe("string");
     expect(report.pluginCount).toBeGreaterThan(0);
   }, 30_000);
+
+  it("inspects and runs read-only SQL queries on CSV spreadsheets via CLI", async () => {
+    const csvPath = join(tempDir, "orders.csv");
+    await writeFile(
+      csvPath,
+      "id,region,amount\n1,APAC,120\n2,EMEA,45\n3,APAC,280\n",
+      "utf8",
+    );
+
+    const inspected = await runCli(["inspect", csvPath]);
+    expect(inspected.exitCode).toBe(0);
+    const inspectJson = JSON.parse(inspected.stdout);
+    expect(inspectJson.pluginId).toBe("excel-workbook");
+    expect(inspectJson.capabilities).toContain("query");
+    expect(inspectJson.metadata.sheets[0].columns).toEqual(["id", "region", "amount"]);
+
+    const queried = await runCli([
+      "query",
+      csvPath,
+      "--sql",
+      'SELECT "region", SUM("amount") AS total FROM "Sheet1" WHERE "amount" >= 100 GROUP BY "region"',
+      "--json",
+    ]);
+    expect(queried.exitCode).toBe(0);
+    const queryJson = JSON.parse(queried.stdout);
+    expect(queryJson.pluginId).toBe("excel-workbook");
+    expect(queryJson.content).toContain("| APAC | 400 |");
+    expect(queryJson.content).not.toContain("EMEA");
+  }, 30_000);
 });

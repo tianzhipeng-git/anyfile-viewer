@@ -44,7 +44,7 @@ workerScope.onmessage = async (event: MessageEvent<ExcelWorkerRequest>) => {
         }
       }
       const bytes = await readBlob(request.file.slice(0, request.file.size), controller.signal);
-      const parsed = parseDenseWorkbook(bytes, "Workbook exceeds the cell or worksheet limit.");
+      const parsed = parseDenseWorkbook(bytes, "Workbook exceeds the cell or worksheet limit.", request.fileName);
       workbook = parsed.workbook;
       sheetMetrics = parsed.sheets;
       workerScope.postMessage({ type: "opened", id: request.id, sheets: sheetMetrics } satisfies ExcelWorkerResponse);

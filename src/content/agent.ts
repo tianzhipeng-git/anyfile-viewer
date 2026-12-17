@@ -74,7 +74,7 @@ const english: AgentPageContent = {
       mcp: "query_file",
       cli: "anyfile query <path> --sql <sql> [--max-bytes n]",
       summary:
-        "Run read-only SQL queries on supported database files such as SQLite and DuckDB.",
+        "Run read-only SQL queries (filtering, column projection, aggregation, joins) on supported database and spreadsheet files such as SQLite, DuckDB, Parquet, Excel, CSV, and TSV.",
     },
     {
       mcp: "render_file",
@@ -168,7 +168,7 @@ const chinese: AgentPageContent = {
     {
       mcp: "query_file",
       cli: "anyfile query <path> --sql <sql> [--max-bytes n]",
-      summary: "对支持 SQL 引擎的数据库文件（如 SQLite、DuckDB）执行只读 SQL 查询。",
+      summary: "对支持 SQL 查询的数据库与表格文件（如 SQLite、DuckDB、Parquet、Excel、CSV、TSV）执行只读筛选、列投影、聚合与连接查询。",
     },
     {
       mcp: "render_file",
