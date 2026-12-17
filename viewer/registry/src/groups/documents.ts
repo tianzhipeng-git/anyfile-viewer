@@ -1,4 +1,5 @@
 import { calendarContactsManifest } from "@anyfile/calendar-contacts-viewer/manifest";
+import { ofxStatementManifest } from "@anyfile/ofx-statement-viewer/manifest";
 import { excelManifest } from "@anyfile/excel-viewer/manifest";
 import { iworkManifest } from "@anyfile/iwork-viewer/manifest";
 import { legacyOfficeManifest } from "@anyfile/legacy-office-viewer/manifest";
@@ -63,6 +64,10 @@ export const documentRegistryEntries: readonly ViewerRegistryEntry[] = [
   {
     manifest: calendarContactsManifest,
     async probe(context) { return (await import("@anyfile/calendar-contacts-viewer/probe")).inspectCalendarContacts(context); },
+  },
+  {
+    manifest: ofxStatementManifest,
+    async probe(context) { return (await import("@anyfile/ofx-statement-viewer/probe")).probeOfxStatement(context); },
   },
   {
     manifest: pstManifest,

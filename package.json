@@ -136,6 +136,7 @@
     "@anyfile/calendar-contacts-viewer": "workspace:*",
     "@anyfile/xps-viewer": "workspace:*",
     "@anyfile/ofd-viewer": "workspace:*",
+    "@anyfile/ofx-statement-viewer": "workspace:*",
     "@anyfile/plist-viewer": "workspace:*",
     "@anyfile/pst-viewer": "workspace:*",
     "@anyfile/scientific-data-viewer": "workspace:*",

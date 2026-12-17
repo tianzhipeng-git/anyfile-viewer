@@ -50,6 +50,7 @@ const browserViewerLoaders: Readonly<Record<string, () => Promise<FileViewerPlug
   "iwork": async () => (await import("@anyfile/iwork-viewer")).iworkViewer,
   "legacy-office": async () => (await import("@anyfile/legacy-office-viewer")).legacyOfficeViewer,
   "calendar-contacts": async () => (await import("@anyfile/calendar-contacts-viewer")).calendarContactsViewer,
+  "ofx-statement": async () => (await import("@anyfile/ofx-statement-viewer")).ofxStatementViewer,
   "outlook-pst": async () => (await import("@anyfile/pst-viewer")).pstViewer,
   "mind-map": async () => (await import("@anyfile/mind-map-viewer")).mindMapViewer,
   "http-archive": async () => (await import("@anyfile/har-viewer")).harViewer,
