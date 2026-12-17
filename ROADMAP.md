@@ -36,7 +36,7 @@
 - [ ] 中 | `archive-metadata-viewer` 补齐 `.7z` 归档目录查看与 `--entry` 子项读取 | macOS 与浏览器原生打不开 `.7z`，搜索需求高；同步在 `viewer/plugins/archive/src/extract.ts` 接入 `openEntry` 完善 Agent 读取能力
 - [x] 低 | 新增 Jupyter Notebook 查看器与 `./extract`（`.ipynb`） | `open ipynb file online without jupyter` 搜索需求高；已新增 `jupyter-notebook` 插件（128 KiB 头尾 probe、按单元格展示 Markdown/代码/输出），`./extract` 提供 `cells` 表与 `cell:<n>` 目标并将内嵌图片换成字节占位，附带 `demo.ipynb` 样例与路由/合规测试
 - [x] 低 | 新增金融对账单查看器与 `./extract`（`.ofx` / `.qfx` / `.qbo`） | 银行导出与 QuickBooks/Quicken 标准财务格式，高度隐私敏感绝不愿上传且无付费软件难以查看，支持本地交易汇总与 Agent 读取；已新增 `ofx-statement` 插件：解析 OFX 1.x SGML 与 2.x XML 的 STMTRS/CCSTMTRS/INVSTMTRS 账户摘要、余额与交易表及状态告警，`./extract` 提供 `statements`/`transactions` 表与 `statement:<n>` 详情目标，128 MiB 上限
-- [ ] 低 | 新增 PyTorch / Pickle 静态安全检视支持（`.pkl` / `.pickle` / `.pt` / `.pth`，扩展 `ml-weights` 或独立插件） | `docs/domains/developer.md` 候选；零反序列化执行即可静态检查张量结构与可疑全局引用，满足 ML 开发者与 Agent 安全审计需求
+- [x] 低 | 新增 PyTorch / Pickle 静态安全检视支持（`.pkl` / `.pickle` / `.pt` / `.pth`，扩展 `ml-weights` 或独立插件） | `docs/domains/developer.md` 候选；零反序列化执行即可静态检查张量结构与可疑全局引用，满足 ML 开发者与 Agent 安全审计需求；已新增 `pickle-inspector` 插件：扫描 pickle 协议 0–5 操作码流与 `GLOBAL`/`STACK_GLOBAL` 全局引用并标记常见代码执行入口，读取 PyTorch ZIP 检查点的 `data.pkl` 与归档条目；`./extract` 提供 `globals`/`opcodes`/`entries` 表，256 MiB 与 20,000 操作码上限
 - [ ] 中 | 新增 OpenDocument 文稿与演示查看器及 `./extract`（`.odt` / `.odp`） | 当前仅在 `archive-metadata-viewer` 显示 ZIP 容器目录（`word`/`powerpoint` README 均列为不支持）；LibreOffice 与政务办公高频格式，免装桌面套件本地查看与 Agent 读取刚需强
 - [ ] 中 | 新增商业智能报表查看器与 `./extract`（`.pbix` / `.pbit` / `.twb` / `.twbx`） | Power BI（macOS 无原生客户端）与 Tableau 属重型桌面软件且含企业机密指标严禁上传，支持本地检视数据模型、计算字段与页面结构
 - [ ] 中 | 新增 Windows 元文件矢量查看器（`.wmf` / `.emf`） | `docs/domains/images.md` 候选；遗留 Office 与 CAD 导出高频矢量格式，macOS/Linux 与浏览器原生无法打开（`open emf on mac` 搜索痛点强）

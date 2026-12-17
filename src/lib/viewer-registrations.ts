@@ -57,6 +57,7 @@ const browserViewerLoaders: Readonly<Record<string, () => Promise<FileViewerPlug
   "mbox-archive": async () => (await import("@anyfile/mbox-viewer")).mboxViewer,
   "bittorrent-metadata": async () => (await import("@anyfile/bittorrent-viewer")).bittorrentViewer,
   "ml-weights": async () => (await import("@anyfile/ml-weights-viewer")).mlWeightsViewer,
+  "pickle-inspector": async () => (await import("@anyfile/pickle-inspector-viewer")).pickleInspectorViewer,
   "apple-plist": async () => (await import("@anyfile/plist-viewer")).plistViewer,
   "x509-certificate": async () => (await import("@anyfile/x509-certificate-viewer")).certificateViewer,
   "large-log-stream": async () => (await import("@anyfile/large-log-viewer")).largeLogViewer,

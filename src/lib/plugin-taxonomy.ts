@@ -96,6 +96,7 @@ export const PLUGIN_FILE_KINDS: readonly PluginFileKind[] = [
   { id: "x509-certificate", kind: "developer" },
   { id: "bittorrent-metadata", kind: "developer" },
   { id: "ml-weights", kind: "developer" },
+  { id: "pickle-inspector", kind: "developer" },
   { id: "apple-plist", kind: "developer" },
 
   { id: "sqlite-database", kind: "database" },

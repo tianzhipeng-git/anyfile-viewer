@@ -61,6 +61,7 @@ import { epsFormat } from "./eps";
 import { xpsFormat } from "./xps";
 import { ofdFormat } from "./ofd";
 import { ofxFormat } from "./ofx";
+import { pickleFormat } from "./pickle";
 import { etFormat } from "./et";
 import { flacFormat } from "./flac";
 import { flvFormat } from "./flv";
@@ -231,6 +232,7 @@ export const formatContents: readonly FormatContent[] = [
   xpsFormat,
   ofdFormat,
   ofxFormat,
+  pickleFormat,
   etFormat,
   figFormat,
   flacFormat,
