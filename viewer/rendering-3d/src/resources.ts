@@ -26,12 +26,12 @@ export function inspectObject(root: Object3D) {
   root.traverse((object) => {
     const geometry = (object as Object3D & { geometry?: BufferGeometry }).geometry;
     if (!geometry) return;
+    const position = geometry.getAttribute("position");
+    if (!position || !position.count) return;
     draws += Math.max(1, geometry.groups.length);
-    if (object instanceof Mesh) triangles += (geometry.index?.count ?? geometry.getAttribute("position")?.count ?? 0) / 3;
+    if (object instanceof Mesh) triangles += (geometry.index?.count ?? position.count) / 3;
     if (geometries.has(geometry)) return;
     geometries.add(geometry);
-    const position = geometry.getAttribute("position");
-    if (!position || !position.count) throw new Error("Empty geometry");
     vertices += position.count;
     for (let i = 0; i < position.count; i++) {
       if (![position.getX(i), position.getY(i), position.getZ(i)].every(Number.isFinite)) throw new Error("Non-finite vertex");

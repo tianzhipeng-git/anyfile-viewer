@@ -3,8 +3,9 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { strToU8, zipSync } from "fflate";
 import { describe, expect, it } from "vitest";
-import { DEFAULT_READ_MAX_BYTES, type VendorAssets } from "@anyfile/viewer-protocol";
+import { AgentError, DEFAULT_READ_MAX_BYTES, type VendorAssets } from "@anyfile/viewer-protocol";
 import { assertExtractorCompliance, createBufferBinarySource } from "@anyfile/viewer-test";
+import { utils, write } from "xlsx";
 import extractor from "./extract";
 
 const EXAMPLES = resolve(import.meta.dirname, "../examples");
@@ -27,6 +28,8 @@ describe("excel ./extract compliance", () => {
         name: "demo.xlsx",
         filePath: resolve(EXAMPLES, "demo.xlsx"),
         invalidBytes: new TextEncoder().encode("not a zip workbook"),
+        sampleQuery: 'SELECT "A", "B" FROM "Sheet2" WHERE "B" >= 2 ORDER BY "B"',
+        writeQuery: 'DELETE FROM "Sheet2"',
         filter: "a",
         smallMaxBytes: 180,
       },
@@ -74,5 +77,145 @@ describe("excel ./extract compliance", () => {
     const readResult = await extractor.read(context, { target: "sheet:1", maxBytes: DEFAULT_READ_MAX_BYTES });
     expect(readResult.content).toContain("Alpha");
     expect(readResult.content).toContain("99");
+  });
+
+  it("supports read-only SQL filtering, column projection, aggregation, and UTF-8 on CSV and TSV", async () => {
+    const csvText = [
+      'id,name,region,amount,amount,""',
+      '1,"Alice, A.",北京,120.5,10,x',
+      "2,Bob,EU,89.25,20,y",
+      "3,Carol,北京,250,30,z",
+    ].join("\n");
+    const csvBytes = new TextEncoder().encode(csvText);
+    const csvCtx = {
+      source: createBufferBinarySource(csvBytes, "sales.csv"),
+      file: new File([csvBytes], "sales.csv"),
+      vendor: NOOP_VENDOR,
+      signal: new AbortController().signal,
+    };
+
+    const inspected = await extractor.inspect(csvCtx);
+    expect(inspected.metadata.sheets).toEqual([
+      {
+        name: "Sheet1",
+        rows: 4,
+        dataRows: 3,
+        columnCount: 6,
+        hasHeaderRow: true,
+        columns: ["id", "name", "region", "amount", "amount_2", "F"],
+      },
+    ]);
+
+    const projected = await extractor.query!(csvCtx, {
+      sql: 'SELECT "name", "amount" FROM "Sheet1" WHERE "region" = \'北京\' AND "amount" > 100 ORDER BY "amount" DESC',
+      maxBytes: DEFAULT_READ_MAX_BYTES,
+    });
+    expect(projected.content).toContain("| name | amount |");
+    expect(projected.content).toContain("| Carol | 250 |");
+    expect(projected.content).toContain("| Alice, A. | 120.5 |");
+    expect(projected.content).not.toContain("Bob");
+
+    const aggregated = await extractor.query!(csvCtx, {
+      sql: 'SELECT "region", COUNT(*) AS cnt, SUM("amount") AS total FROM "Sheet1" GROUP BY "region" ORDER BY total DESC',
+      maxBytes: DEFAULT_READ_MAX_BYTES,
+    });
+    expect(aggregated.content).toContain("| 北京 | 2 | 370.5 |");
+    expect(aggregated.content).toContain("| EU | 1 | 89.25 |");
+
+    const tsvBytes = new TextEncoder().encode("item\tqty\tprice\nWidget\t3\t12.5\nGadget\t1\t99\n");
+    const tsvCtx = {
+      source: createBufferBinarySource(tsvBytes, "orders.tsv"),
+      file: new File([tsvBytes], "orders.tsv"),
+      vendor: NOOP_VENDOR,
+      signal: new AbortController().signal,
+    };
+    const tsvResult = await extractor.query!(tsvCtx, {
+      sql: 'SELECT "item", ("qty" * "price") AS line_total FROM "Sheet1" WHERE "qty" > 1',
+      maxBytes: DEFAULT_READ_MAX_BYTES,
+    });
+    expect(tsvResult.content).toContain("| Widget | 37.5 |");
+    expect(tsvResult.content).not.toContain("Gadget");
+  });
+
+  it("supports multi-sheet JOINs, target scoping, pagination, and read-only SQL guard on XLSX", async () => {
+    const wb = utils.book_new();
+    utils.book_append_sheet(
+      wb,
+      utils.aoa_to_sheet([
+        ["Region", "Product", "Amount"],
+        ["US", "Alpha", 100],
+        ["EU", "Beta", 200],
+        ["US", "Gamma", 300],
+      ]),
+      "Sales",
+    );
+    utils.book_append_sheet(
+      wb,
+      utils.aoa_to_sheet([
+        ["Region", "Target"],
+        ["US", 350],
+        ["EU", 150],
+      ]),
+      "Targets",
+    );
+    const bytes = new Uint8Array(write(wb, { type: "array", bookType: "xlsx" }) as ArrayBuffer);
+    const ctx = {
+      source: createBufferBinarySource(bytes, "multi.xlsx"),
+      file: new File([bytes], "multi.xlsx"),
+      vendor: NOOP_VENDOR,
+      signal: new AbortController().signal,
+    };
+
+    const joined = await extractor.query!(ctx, {
+      sql: 'SELECT s."Region", SUM(s."Amount") AS actual, t."Target" FROM "Sales" s JOIN "Targets" t ON s."Region" = t."Region" GROUP BY s."Region", t."Target" ORDER BY s."Region"',
+      maxBytes: DEFAULT_READ_MAX_BYTES,
+    });
+    expect(joined.content).toContain("| EU | 200 | 150 |");
+    expect(joined.content).toContain("| US | 400 | 350 |");
+
+    // Target scoping loads only the selected worksheet.
+    const scoped = await extractor.query!(ctx, {
+      target: "sheet:Sales",
+      sql: 'SELECT "Product" FROM "Sales" ORDER BY "Amount" DESC',
+      maxBytes: DEFAULT_READ_MAX_BYTES,
+    });
+    expect(scoped.content).toContain("Gamma");
+    await expect(
+      extractor.query!(ctx, {
+        target: "sheet:Sales",
+        sql: 'SELECT * FROM "Targets"',
+        maxBytes: DEFAULT_READ_MAX_BYTES,
+      }),
+    ).rejects.toMatchObject({ code: "invalid-argument" } satisfies Partial<AgentError>);
+
+    // Unknown target fails with target-not-found.
+    await expect(
+      extractor.query!(ctx, {
+        target: "sheet:Missing",
+        sql: "SELECT 1",
+        maxBytes: DEFAULT_READ_MAX_BYTES,
+      }),
+    ).rejects.toMatchObject({ code: "target-not-found" } satisfies Partial<AgentError>);
+
+    // Cursor pagination walks all query rows without repeats.
+    const page1 = await extractor.query!(ctx, {
+      sql: 'SELECT "Product", "Amount" FROM "Sales" ORDER BY "Amount"',
+      maxBytes: 75,
+    });
+    expect(page1.truncated).toBe(true);
+    expect(page1.nextCursor).toBeDefined();
+    const page2 = await extractor.query!(ctx, {
+      sql: 'SELECT "Product", "Amount" FROM "Sales" ORDER BY "Amount"',
+      cursor: page1.nextCursor,
+      maxBytes: DEFAULT_READ_MAX_BYTES,
+    });
+    expect(page2.content).toContain("Gamma");
+
+    // Write / multi-statement SQL is rejected.
+    for (const blocked of ['DROP TABLE "Sales"', 'SELECT 1; DELETE FROM "Sales"', "PRAGMA user_version = 1"]) {
+      await expect(
+        extractor.query!(ctx, { sql: blocked, maxBytes: DEFAULT_READ_MAX_BYTES }),
+      ).rejects.toMatchObject({ code: "unsupported-capability" } satisfies Partial<AgentError>);
+    }
   });
 });

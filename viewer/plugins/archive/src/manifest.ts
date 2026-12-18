@@ -10,7 +10,7 @@ export const archiveMetadataManifest = {
       extensions: [
         ".zip", ".zip64", ".jar", ".war", ".ear", ".apk", ".aab", ".ipa",
         ".epub", ".odt", ".ods", ".odp", ".odg", ".odf", ".docx", ".xlsx",
-        ".pptx", ".nupkg", ".snupkg", ".vsix", ".whl", ".xpi", ".cbz", ".kmz",
+        ".pptx", ".ppsx", ".nupkg", ".snupkg", ".vsix", ".whl", ".xpi", ".cbz", ".kmz",
         ".usdz", ".egg", ".pyz", ".pyzw",
       ],
       mimeTypes: ["application/zip"],

@@ -4,16 +4,20 @@ import {
   isViewerAbortError,
   paginateLines,
   type ExtractContext,
+  type ExtractedEntryFile,
   type InspectPayload,
   type ReadParams,
   type ReadResult,
   type StructuredExtractor,
+  type TargetEntry,
 } from "@anyfile/viewer-protocol";
 
 import { IsoParseError, type IsoEntry, type IsoImage } from "./iso9660";
 import { loadIso, sourceReader } from "./load";
 
 const PLUGIN_ID = "iso-image";
+const ENTRY_PREFIX = "entry:";
+const MAX_ENTRY_TARGETS = 50;
 
 async function load(context: ExtractContext): Promise<IsoImage> {
   if (context.signal.aborted) throw abortError();
@@ -48,12 +52,33 @@ function treeLines(image: IsoImage): string[] {
   });
 }
 
+function entryTargets(entries: readonly IsoEntry[]): { targets: TargetEntry[]; truncated: boolean } {
+  const targets: TargetEntry[] = [];
+  const seen = new Set<string>();
+  let truncated = false;
+  for (const entry of entries) {
+    if (entry.type !== "file" || seen.has(entry.path)) continue;
+    seen.add(entry.path);
+    if (targets.length >= MAX_ENTRY_TARGETS) {
+      truncated = true;
+      break;
+    }
+    targets.push({ id: `${ENTRY_PREFIX}${entry.path}`, title: entry.path, kind: "entry", size: entry.size });
+  }
+  return { targets, truncated };
+}
+
 const isoExtractor: StructuredExtractor = {
   async inspect(context: ExtractContext): Promise<InspectPayload> {
     const image = await load(context);
     const { volume, entries } = image;
     const fileCount = entries.filter((entry) => entry.type === "file").length;
     const dirCount = entries.filter((entry) => entry.type === "directory").length;
+    const entryList = entryTargets(entries);
+    const targets: TargetEntry[] = [
+      { id: "tree", title: "Directory contents", kind: "tree", size: entries.length },
+      ...entryList.targets,
+    ];
     return {
       metadata: {
         ...(volume.volumeLabel ? { volumeLabel: volume.volumeLabel } : {}),
@@ -68,9 +93,8 @@ const isoExtractor: StructuredExtractor = {
         directoryCount: dirCount,
         ...(volume.creationDate ? { creationDate: isoDate(volume.creationDate) } : {}),
       },
-      targets: [
-        { id: "tree", title: "Directory contents", kind: "tree", size: entries.length },
-      ],
+      targets,
+      ...(entryList.truncated ? { targetsTruncated: true } : {}),
     };
   },
 
@@ -91,6 +115,37 @@ const isoExtractor: StructuredExtractor = {
       ...(page.nextCursor ? { nextCursor: page.nextCursor } : {}),
       ...(needle ? { filterApplied: true } : {}),
     };
+  },
+
+  async openEntry(
+    context: ExtractContext,
+    params: { readonly entry: string; readonly maxBytes: number },
+  ): Promise<ExtractedEntryFile> {
+    const image = await load(context);
+    const path = params.entry.startsWith(ENTRY_PREFIX) ? params.entry.slice(ENTRY_PREFIX.length) : params.entry;
+    const records = image.entries.filter((entry) => entry.path === path && entry.type === "file");
+    if (records.length === 0) {
+      throw new AgentError("target-not-found", `ISO file not found: "${path}".`, { pluginId: PLUGIN_ID });
+    }
+    const totalSize = records.reduce((sum, record) => sum + record.size, 0);
+    if (totalSize > params.maxBytes) {
+      throw new AgentError(
+        "resource-limit",
+        `ISO file "${path}" exceeds the ${params.maxBytes} byte extraction limit.`,
+        { pluginId: PLUGIN_ID },
+      );
+    }
+    const reader = sourceReader(context.source, context.signal);
+    const bytes = new Uint8Array(totalSize);
+    let offset = 0;
+    for (const record of records) {
+      const chunk = await reader(record.extentLba * image.volume.blockSize, record.size);
+      bytes.set(chunk.subarray(0, Math.min(chunk.length, totalSize - offset)), offset);
+      offset += Math.min(chunk.length, totalSize - offset);
+      if (offset < totalSize && chunk.length < record.size) break;
+    }
+    const name = path.split("/").filter(Boolean).pop() ?? path;
+    return { name, bytes: bytes.subarray(0, offset) };
   },
 };
 

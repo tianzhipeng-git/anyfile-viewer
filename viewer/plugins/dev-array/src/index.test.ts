@@ -3,7 +3,7 @@ import { join } from "node:path";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { validateManifest } from "@anyfile/viewer-protocol";
-import { createTrackedFile, createViewerTestContext, truncated, type ViewerTestContext } from "@anyfile/viewer-test";
+import { createTrackedFile, createViewerTestContext, expectPreviewReported, truncated, type ViewerTestContext } from "@anyfile/viewer-test";
 
 import { devArrayViewer } from "./index";
 import { decodeScalar, parseDType } from "./dtype";
@@ -42,6 +42,7 @@ describe("dev array viewer", () => {
     expect(test.container.textContent).toContain("(5, 41)");
     expect(test.container.querySelectorAll("tbody tr")).toHaveLength(100);
     expect(test.container.textContent).toContain("1–100 / 205");
+    expectPreviewReported(test, ["structure"]);
     expect(wholeRead).not.toHaveBeenCalled();
     expect(Math.max(...tracked.reads.map((read) => read.end - read.start))).toBeLessThanOrEqual(400);
 

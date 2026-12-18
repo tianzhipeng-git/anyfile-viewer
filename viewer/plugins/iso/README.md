@@ -12,12 +12,14 @@ uploading it. Reads the volume descriptors and directory records sector by secto
 - Prefers Joliet (supplementary volume descriptor) names when present, so file and folder
   names keep their original case; falls back to the primary descriptor otherwise.
 - Agent `./extract`: `inspect` reports volume metadata and file/directory counts; `read`
-  returns a paginated, filterable Markdown directory listing.
+  returns a paginated, filterable Markdown directory listing; `openEntry` reads one file's
+  bytes by `entry:<path>` (or a bare `<path>`, within `maxBytes`).
 
 ## Limits
 
 - ISO 9660 only. UDF, multi-session, and encrypted images are not expanded.
-- Structure and metadata only: file contents are not extracted or rendered.
+- The listing and metadata cover the whole image; file contents are only read on demand via
+  `openEntry`, not extracted or rendered up front.
 - Directories are walked within a 64 MiB / 100,000-entry budget over a maximum depth of 64.
 
 ## Implementation

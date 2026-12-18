@@ -1,14 +1,18 @@
+import { DatabaseSync, type StatementSync } from "node:sqlite";
 import type { WorkBook } from "xlsx";
 import {
   AgentError,
   HARD_READ_MAX_BYTES,
   abortError,
+  assertReadOnlySqliteSql,
   isViewerAbortError,
   parsePositionCursor,
+  quoteSqliteIdent,
   renderMarkdownTablePage,
   truncateUtf8,
   type ExtractContext,
   type InspectPayload,
+  type QueryParams,
   type ReadParams,
   type ReadResult,
   type StructuredExtractor,
@@ -20,15 +24,19 @@ import {
   MAX_FILE_BYTES,
   MAX_PARSED_CELLS,
   columnLabel,
+  deriveSheetTableSchema,
   getDenseData,
   hasZipSignature,
   parseDenseWorkbook,
   readDenseRow,
   requiresZipContainer,
+  toSqliteCellValue,
   type SheetMetrics,
+  type SqliteCellValue,
 } from "./workbook";
 
 const PLUGIN_ID = "excel-workbook";
+const ABORT_CHECK_ROW_STRIDE = 2048;
 
 function mapError(error: unknown): never {
   if (error instanceof AgentError) throw error;
@@ -63,6 +71,7 @@ async function loadWorkbook(
     const { workbook, sheets } = parseDenseWorkbook(
       bytes,
       `Workbook exceeds the ${MAX_PARSED_CELLS} populated cell or worksheet limit.`,
+      context.file.name,
     );
     const byName = new Map(sheets.map((s) => [s.name, s]));
     return { workbook, sheets, byName };
@@ -91,6 +100,51 @@ function resolveSheetName(workbook: WorkBook, target: string | undefined): strin
   throw new AgentError("target-not-found", `Worksheet not found: "${target}".`, { pluginId: PLUGIN_ID });
 }
 
+function materializeSheetsToSqlite(
+  db: DatabaseSync,
+  workbook: WorkBook,
+  targetSheets: readonly SheetMetrics[],
+  signal: AbortSignal,
+): void {
+  db.exec("BEGIN");
+  try {
+    for (const metrics of targetSheets) {
+      if (signal.aborted) throw abortError();
+      const sheet = workbook.Sheets[metrics.name];
+      const schema = deriveSheetTableSchema(sheet, metrics);
+      if (schema.columns.length === 0) continue;
+
+      const tableIdent = quoteSqliteIdent(metrics.name);
+      const colDefs = schema.columns.map(quoteSqliteIdent).join(", ");
+      db.exec(`CREATE TABLE ${tableIdent} (${colDefs})`);
+
+      const placeholders = schema.columns.map(() => "?").join(", ");
+      const insert = db.prepare(`INSERT INTO ${tableIdent} VALUES (${placeholders})`);
+      const data = getDenseData(sheet);
+      const values = new Array<SqliteCellValue>(schema.columns.length);
+
+      for (let r = schema.startRowIndex; r < metrics.rowCount; r += 1) {
+        if ((r & (ABORT_CHECK_ROW_STRIDE - 1)) === 0 && signal.aborted) {
+          throw abortError();
+        }
+        const row = data?.[r];
+        for (let c = 0; c < schema.columns.length; c += 1) {
+          values[c] = toSqliteCellValue(row?.[c]);
+        }
+        insert.run(...values);
+      }
+    }
+    db.exec("COMMIT");
+  } catch (error) {
+    try {
+      db.exec("ROLLBACK");
+    } catch {
+      // Ignore rollback errors during cleanup.
+    }
+    throw error;
+  }
+}
+
 const excelExtractor: StructuredExtractor = {
   async inspect(context: ExtractContext): Promise<InspectPayload> {
     const { workbook, sheets } = await loadWorkbook(context);
@@ -100,12 +154,24 @@ const excelExtractor: StructuredExtractor = {
       kind: "sheet",
       size: sheet.rowCount,
     }));
+    const sheetSchemas = sheets.map((sheet) => {
+      const schema = deriveSheetTableSchema(workbook.Sheets[sheet.name], sheet);
+      return {
+        name: schema.name,
+        rows: schema.rowCount,
+        dataRows: schema.dataRowCount,
+        columnCount: schema.columnCount,
+        hasHeaderRow: schema.hasHeaderRow,
+        columns: [...schema.columns],
+      };
+    });
 
     return {
       metadata: {
         sizeBytes: context.source.size,
         sheetCount: workbook.SheetNames.length,
         sheetNames: workbook.SheetNames,
+        sheets: sheetSchemas,
       },
       targets,
     };
@@ -177,6 +243,74 @@ const excelExtractor: StructuredExtractor = {
       ...result,
       ...(filterApplied !== undefined ? { filterApplied } : {}),
     };
+  },
+
+  async query(context: ExtractContext, params: QueryParams): Promise<ReadResult> {
+    if (context.signal.aborted) throw abortError();
+    const sql = assertReadOnlySqliteSql(params.sql, PLUGIN_ID);
+    const start = parsePositionCursor(params.cursor, "row:", PLUGIN_ID);
+    const maxBytes = Math.min(params.maxBytes, HARD_READ_MAX_BYTES);
+
+    const { workbook, sheets, byName } = await loadWorkbook(context);
+    let targetSheets: readonly SheetMetrics[];
+    if (params.target !== undefined) {
+      const sheetName = resolveSheetName(workbook, params.target);
+      const metrics = sheetName ? byName.get(sheetName) : undefined;
+      targetSheets = metrics ? [metrics] : [];
+    } else {
+      targetSheets = sheets;
+    }
+
+    const db = new DatabaseSync(":memory:", { allowExtension: false, readBigInts: true });
+    try {
+      materializeSheetsToSqlite(db, workbook, targetSheets, context.signal);
+      db.exec("PRAGMA query_only = ON");
+
+      let statement: StatementSync;
+      try {
+        statement = db.prepare(sql);
+      } catch (error) {
+        const message = error instanceof Error ? error.message : "Invalid SQL query.";
+        const code = /readonly|attempt to write|not authorized/i.test(message)
+          ? "unsupported-capability"
+          : "invalid-argument";
+        throw new AgentError(code, message, { pluginId: PLUGIN_ID, cause: error });
+      }
+
+      statement.setReturnArrays(true);
+      const columns = statement.columns().map((column) => column.name);
+      if (columns.length === 0) {
+        return { content: "(statement returned no columns)", contentType: "markdown", truncated: false };
+      }
+
+      function* rows() {
+        let index = 0;
+        try {
+          for (const cells of statement.iterate() as Iterable<unknown[]>) {
+            if (context.signal.aborted) throw abortError();
+            if (index++ < start) continue;
+            yield cells;
+          }
+        } catch (error) {
+          if (isViewerAbortError(error)) throw error;
+          const message = error instanceof Error ? error.message : "SQL query execution failed.";
+          const code = /readonly|attempt to write|not authorized/i.test(message)
+            ? "unsupported-capability"
+            : "invalid-file";
+          throw new AgentError(code, message, { pluginId: PLUGIN_ID, cause: error });
+        }
+      }
+
+      return renderMarkdownTablePage({
+        columns,
+        rows: rows(),
+        start,
+        maxBytes,
+        cursorPrefix: "row:",
+      });
+    } finally {
+      db.close();
+    }
   },
 };
 

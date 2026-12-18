@@ -35,6 +35,7 @@ git worktree add --detach /tmp/anyfile-worktree-weekly-demand origin/dev
      - 大文件场景下异常高的耗时（`duration_ms`，含 `viewer_initialized`）或加载放弃率（`cancelled`，尤其是 `reason_code = pagehide`）。
      - 其他事件可能体现出的需求。
    - 备注写明对应指标数据作为证据。
+   - **对照 `origin/dev` 校验是否已修复**：所有来自 Feedback 与 GA4 的故障、失败或回退信号，入池前必须核查 `origin/dev` 源码及近 7 天内提交（含 `origin/main..origin/dev` 未发布提交与近期 `dev -> main` 合并）；若 `origin/dev` 已修复（仅因未上线或刚上线导致 7 天窗口仍有修复前日志），不写入 `ROADMAP.md`，待下周数据复观；若仅部分修复，须将条目严格收窄至未修复范围。
 4. **文档与仓库记录的能力缺口**
    - 检查 `docs/domains/*.md` 中的支持矩阵与未实施项、插件 `README.md` 已知限制，以及 `scripts/check-repo.mjs` 中待收敛的 allowlist（如缺样例、未发布站点页）。
 5. **Agent 宿主（`@anyfile/agent`）能力补齐**
@@ -49,7 +50,7 @@ git worktree add --detach /tmp/anyfile-worktree-weekly-demand origin/dev
 - **条目格式**：严格沿用 `- [ ] 难度 | 需求 | 备注`（`低`/`中`/`高` 定义见 `ROADMAP.md` 顶部）。
 - **明确对象，不写实现**：只描述要解决的问题与目标范围，不写具体实现细节；每条需求须点明具体插件 ID、格式扩展名或文件路径，禁止使用“8 个插件”等模糊数量表述。
 - **不碰已完成与受阻项**：只新增、调整或重排 `[ ]` 条目并清理 `## 待处理建议`；保留 `[x]` 与 `[!]` 条目交由每周 review 处理。
-- **去重与已支持校验**：追加格式类需求前，必须先检查代码库尚未支持（`grep -rn '"\.<ext>"' viewer/plugins/*/src/`）且需求池无重复；备注必须写明需求证据（Feedback/GA4 数据、搜索量、论坛痛点、依赖大型桌面软件等）。
+- **去重、已支持与已修复校验**：追加格式类需求前，必须先检查代码库尚未支持（`grep -rn '"\.<ext>"' viewer/plugins/*/src/`）且需求池无重复；追加来自 Feedback/GA4 的故障、失败或回退类需求前，必须对照 `origin/dev` 源码及近 7 天提交（含 `origin/main..origin/dev` 与近期 `dev -> main` 合并）核实尚未修复——已修复项不入池（待下周复观），部分修复项仅保留未修复范围；备注必须写明需求证据（Feedback/GA4 数据、搜索量、论坛痛点、依赖大型桌面软件等）。
 - **排序原则**：越靠上优先级越高。总体按「线上真实故障与高频用户痛点 > 高投入产出比补齐 > 新格式拓展」排序；新格式遵循「格式多优先于支持深」，优先有明确证据且需依赖大型桌面软件或隐私敏感的格式。
 - **池规模与分布**：更新后 `[ ]` 待办保持 **20 条以上**，且 `低`/`中`/`高` 难度分布均匀。
 
@@ -64,7 +65,7 @@ git worktree add --detach /tmp/anyfile-worktree-weekly-demand origin/dev
 
 ## 5. 校验、提交与清理
 
-1. 在 `/tmp/anyfile-worktree-weekly-demand` 中用 `git diff ROADMAP.md` 核对：格式统一、无重复条目、无实现细节堆砌、待办数量 ≥ 20 且难度均衡。
+1. 在 `/tmp/anyfile-worktree-weekly-demand` 中用 `git diff ROADMAP.md` 核对：格式统一、无重复条目、无实现细节堆砌、Feedback/GA4 故障类条目已核实于 `origin/dev` 尚未修复、待办数量 ≥ 20 且难度均衡。
 2. 确认仅改动 `ROADMAP.md` 后直接提交并推送到 `origin/dev`（提交说明简述各来源新增/清理/重排摘要）：
    ```bash
    cd /tmp/anyfile-worktree-weekly-demand

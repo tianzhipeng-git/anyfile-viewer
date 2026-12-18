@@ -74,6 +74,7 @@ export const designSourceViewer: FileViewerPlugin = {
     reportPreview?.({ outcome: "success", kind: "static" });
 
     return {
+      captureImage: instance.captureImage,
       dispose() {
         instance.dispose();
       },

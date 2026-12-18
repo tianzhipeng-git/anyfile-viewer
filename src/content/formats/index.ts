@@ -19,6 +19,7 @@ import { meshFormats } from "./mesh-3d";
 import type { FormatContent } from "../types";
 
 import { goPro360Format } from "./360";
+import { goPro36pFormat } from "./36p";
 import { lotus123Format } from "./123";
 import { threeGpFormat } from "./3gp";
 import { aacFormat } from "./aac";
@@ -52,12 +53,15 @@ import { docFormat } from "./doc";
 import { dxfFormat } from "./dxf";
 import { docxFormat } from "./docx";
 import { duckdbFormat } from "./duckdb";
+import { ipynbFormat } from "./ipynb";
 import { earFormat } from "./ear";
 import { eggFormat } from "./egg";
 import { epubFormat } from "./epub";
 import { epsFormat } from "./eps";
 import { xpsFormat } from "./xps";
 import { ofdFormat } from "./ofd";
+import { ofxFormat } from "./ofx";
+import { pickleFormat } from "./pickle";
 import { etFormat } from "./et";
 import { flacFormat } from "./flac";
 import { flvFormat } from "./flv";
@@ -187,6 +191,7 @@ export const formatContents: readonly FormatContent[] = [
   ...sceneExchangeFormats, ifcFormat, dwgFormat, ...cadExchangeFormats, ...meshFormats,
   ...pointFormats,
   goPro360Format,
+  goPro36pFormat,
   lotus123Format,
   threeGpFormat,
   aacFormat,
@@ -218,6 +223,7 @@ export const formatContents: readonly FormatContent[] = [
   dxfFormat,
   docxFormat,
   duckdbFormat,
+  ipynbFormat,
   earFormat,
   eggFormat,
   epubFormat, chmFormat, djvuFormat, ...mobiFormats, ...comicArchiveFormats,
@@ -225,6 +231,8 @@ export const formatContents: readonly FormatContent[] = [
   epsFormat,
   xpsFormat,
   ofdFormat,
+  ofxFormat,
+  pickleFormat,
   etFormat,
   figFormat,
   flacFormat,

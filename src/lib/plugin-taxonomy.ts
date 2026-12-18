@@ -39,7 +39,7 @@ export const PLUGIN_FILE_KINDS: readonly PluginFileKind[] = [
   { id: "excel-workbook", kind: "spreadsheet" },
 
   { id: "dji-osmo", kind: "image", only: [".jpg", ".jpeg"] },
-  { id: "gopro-max", kind: "image", only: [".jpg", ".jpeg"] },
+  { id: "gopro-max", kind: "image", only: [".jpg", ".jpeg", ".36p"] },
   { id: "insta360", kind: "image", only: [".insp", ".dng"] },
   { id: "browser-image", kind: "image" },
   { id: "modern-raster", kind: "image" },
@@ -76,6 +76,7 @@ export const PLUGIN_FILE_KINDS: readonly PluginFileKind[] = [
   { id: "djvu-reader", kind: "document" },
   { id: "comic-book-reader", kind: "document" },
   { id: "calendar-contacts", kind: "document" },
+  { id: "ofx-statement", kind: "document" },
   { id: "outlook-pst", kind: "document" },
   { id: "mbox-archive", kind: "document" },
   { id: "legacy-office", kind: "document", exclude: [".ppt"] },
@@ -90,10 +91,12 @@ export const PLUGIN_FILE_KINDS: readonly PluginFileKind[] = [
 
   { id: "dev-array-viewer", kind: "developer" },
   { id: "dev-source-map-viewer", kind: "developer" },
+  { id: "jupyter-notebook", kind: "developer" },
   { id: "dev-wasm-viewer", kind: "developer" },
   { id: "x509-certificate", kind: "developer" },
   { id: "bittorrent-metadata", kind: "developer" },
   { id: "ml-weights", kind: "developer" },
+  { id: "pickle-inspector", kind: "developer" },
   { id: "apple-plist", kind: "developer" },
 
   { id: "sqlite-database", kind: "database" },

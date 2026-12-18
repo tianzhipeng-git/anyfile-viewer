@@ -57,7 +57,8 @@ export async function buildGltfDocument(
     for (const [id, { texture, uses }] of textures) {
       try {
         context.signal.throwIfAborted();
-        const image = parsed.images.find((entry) => entry.id === id);
+        const imageId = typeof texture.userData?.__afImageId === "string" ? texture.userData.__afImageId : id;
+        const image = parsed.images.find((entry) => entry.id === imageId);
         if (!image || image.invalid) throw new Error("Missing image");
         const blob = image.blob ?? await (await fetch(await resources.prepare(image.uri!, true), { signal: context.signal })).blob();
         pixels += await imagePixels(blob);

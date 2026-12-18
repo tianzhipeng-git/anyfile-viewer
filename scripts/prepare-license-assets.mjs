@@ -17,6 +17,10 @@ const dicomLicenseTarget = join(root, "public/vendor/licenses/dicom-parser/1.8.2
 await mkdir(dicomLicenseTarget, { recursive: true });
 await cp(join(root, "licenses/dicom-parser/1.8.21/LICENSE"), join(dicomLicenseTarget, "LICENSE"));
 
+const jpegJsLicenseTarget = join(root, "public/vendor/licenses/jpeg-js/0.4.4");
+await mkdir(jpegJsLicenseTarget, { recursive: true });
+await cp(join(root, "licenses/jpeg-js/0.4.4/LICENSE"), join(jpegJsLicenseTarget, "LICENSE"));
+
 const skpLicenseTarget = join(root, "public/vendor/licenses/openskp/1.7.0");
 await mkdir(skpLicenseTarget, { recursive: true });
 await cp(join(root, "licenses/openskp/1.7.0/LICENSE"), join(skpLicenseTarget, "LICENSE"));

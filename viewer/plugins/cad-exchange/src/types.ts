@@ -1,3 +1,4 @@
+export const INPUT_LIMIT = 128 * 1024 * 1024;
 export interface CadNode { name: string; meshes: number[]; children: CadNode[] }
 export interface KernelMesh {
   name: string;

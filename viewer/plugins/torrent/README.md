@@ -35,11 +35,14 @@
 - 仅展示元数据，不下载内容、不连接 Tracker 或节点。
 - 文件上限 16 MiB，嵌套深度上限 512 层；超出以 `resource-limit`/`invalid-file` 报错。
 - 文件表最多渲染前 5000 行，可按路径筛选与按大小排序。
-- 插件没有内容 probe，仅凭 `.torrent` 扩展名进入候选；无效文件在打开阶段报错。
+
+## 内容探测
+
+[src/probe.ts](src/probe.ts) 只读文件头 64 KiB，按 bencode 结构扫描顶层字典键，含 `info` 键时返回等级 3，否则返回 0（不把字符串值里的 `info` 当作顶层键）。
 
 ## 开发与验证
 
-- [格式声明](src/manifest.ts)、[打开入口](src/index.ts)；此插件没有独立内容探测，候选等级默认为 1。
+- [格式声明](src/manifest.ts)、[打开入口](src/index.ts)、[内容探测](src/probe.ts)。
 - [样例目录](examples/)：`sintel.torrent`（Blender 开放电影 Sintel 官方种子，含 11 个文件、多级 tracker 与 Web 种子）。
 
 ```bash

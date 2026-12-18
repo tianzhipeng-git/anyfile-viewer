@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createViewerTestContext, type ViewerTestContext } from "@anyfile/viewer-test";
+import { createViewerTestContext, expectPreviewReported, type ViewerTestContext } from "@anyfile/viewer-test";
 import { browserAudioViewer } from "./index";
 
 const contexts: ViewerTestContext[] = [];
@@ -36,6 +36,7 @@ describe("browser audio viewer lifecycle", () => {
     expect(visualizer.getAttribute("aria-label")).toBe("音频可视化效果，激活可在频谱与波形之间切换");
     expect(visualizer.getAttribute("aria-hidden")).toBeNull();
     expect(context.progress.at(-1)?.stage).toBe("ready");
+    expectPreviewReported(context, ["static"]);
     expect(context.outside.dataset.viewerTestOutside).toBe("untouched");
     await controller.dispose(); await controller.dispose();
     expect(context.container.childElementCount).toBe(0);

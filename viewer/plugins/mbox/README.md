@@ -30,12 +30,13 @@
 [src/extract.ts](src/extract.ts) 在 Node worker 内复用 `parse.ts` 的 `indexMbox()` / `readMessage()`，经 `context.file` 惰性 `slice()` 读取：
 
 - `inspect`：邮件总数、最早/最晚日期、发件人 Top 20 与附件统计（邮件数 ≤ 2,000 时统计），并列出最多 50 个 `message:<n>` 目标（`targetsTruncated` 标记是否截断）。
-- `read` 目标：`messages`（序号、日期、发件人、主题、附件数的 Markdown 表格，`row:` 游标）；`message:<n>`（主题、收发件人、日期、Message-ID、附件清单与正文，正文最多 16 KiB，`line:` 游标）。`messages` 支持 `filter`。不支持 `query`/`render`。
+- `read` 目标：`messages`（序号、日期、发件人、主题、附件数的 Markdown 表格，`row:` 游标）；`message:<n>`（主题、收发件人、日期、Message-ID、附件清单与正文，正文最多 16 KiB，`line:` 游标）。`messages` 支持 `filter`。不支持 `query`/`render`。附件清单会标出 `attachment:<n>:<i>` 的 entry 标识。
+- `openEntry`：`attachment:<n>:<i>` 读取第 `n` 封邮件的第 `i` 个附件解码后的原始字节（`maxBytes` 上限，超出报 `resource-limit`），可直接交给 Agent 递归 `inspect`/`read` 或 `render`。
 
 ## 已知限制
 
 - 归档索引上限 512 MiB；超大归档只索引不统计整档信息。
-- 附件只列出文件名、类型与解码大小，不下载或渲染内容。
+- 单个附件按所在邮件读入（邮件读入上限 4 MiB），超出部分被截断。
 - 加密、DRM 或受密码保护的邮件不解密。
 - 单封邮件读入上限 4 MiB、正文展示预算 1 MiB（Web）/ 16 KiB（Agent），超出将截断并标注。
 - 严格按 mbox/mboxo 约定识别分隔行；不符合 RFC 5322 的异常邮件可能出现乱码。

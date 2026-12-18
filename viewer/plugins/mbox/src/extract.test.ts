@@ -52,6 +52,28 @@ describe("mbox ./extract", () => {
     expect(reply.content).not.toContain("<html>");
   });
 
+  it("shows attachment entry ids and extracts attachment bytes via openEntry", async () => {
+    const detail = await extractor.read(context(), { target: "message:2", maxBytes: HARD_READ_MAX_BYTES });
+    expect(detail.content).toContain("- `attachment:2:0` — checklist.txt");
+
+    const opened = await extractor.openEntry!(context(), { entry: "attachment:2:0", maxBytes: 1024 * 1024 });
+    expect(opened.name).toBe("checklist.txt");
+    expect(opened.mimeType).toBe("text/plain");
+    expect(new TextDecoder().decode(opened.bytes)).toBe(
+      "Checklist for the quarter:\n1. Finish design\n2. Review code\n3. Ship release\n",
+    );
+
+    await expect(
+      extractor.openEntry!(context(), { entry: "attachment:2:0", maxBytes: 4 }),
+    ).rejects.toMatchObject({ code: "resource-limit" });
+    await expect(
+      extractor.openEntry!(context(), { entry: "attachment:2:1", maxBytes: 1024 }),
+    ).rejects.toMatchObject({ code: "target-not-found" });
+    await expect(
+      extractor.openEntry!(context(), { entry: "bogus", maxBytes: 1024 }),
+    ).rejects.toMatchObject({ code: "target-not-found" });
+  });
+
   it("rejects archives larger than 512 MiB before reading", async () => {
     const oversizedContext: ExtractContext = {
       source: {

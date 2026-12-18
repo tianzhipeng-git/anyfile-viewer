@@ -51,7 +51,7 @@ async function openDirectSession(
 
   let parsed: { workbook: WorkBook; sheets: SheetMetrics[] };
   try {
-    parsed = parseDenseWorkbook(bytes, messages.tooLarge);
+    parsed = parseDenseWorkbook(bytes, messages.tooLarge, file.name);
   } catch (error) {
     if (error instanceof ExcelWorkbookError) {
       throw new ViewerError(error.code, error.code === "resource-limit" ? messages.tooLarge : messages.invalid, { cause: error });

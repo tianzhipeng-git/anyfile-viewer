@@ -13,6 +13,7 @@ import { parsePlyStreaming } from "./ply-parse";
 import { buildPlyDocument } from "./ply";
 import { parseGltfStreaming } from "./gltf-parse";
 import { buildGltfDocument } from "./gltf";
+import { imagePixelsFromBytes } from "./image-budget";
 import { streamDaeXml } from "./dae-stream";
 
 const examplesDir = resolve(dirname(fileURLToPath(import.meta.url)), "../examples");
@@ -223,6 +224,83 @@ describe("worker glTF/GLB parser", () => {
     } finally {
       disposeObject(doc.root);
     }
+  });
+
+  it("handles NUL-padded JSON, trailing bytes, unknown chunks, empty buffer URI, EXT_texture_webp and KHR_texture_transform", async () => {
+    const pos = new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]);
+    const uv = new Float32Array([0, 0, 1, 0, 0, 1]);
+    // Minimal 1x1 lossless WebP (VP8L) header + payload
+    const webp = new Uint8Array([
+      0x52, 0x49, 0x46, 0x46, 0x1a, 0x00, 0x00, 0x00, 0x57, 0x45, 0x42, 0x50,
+      0x56, 0x50, 0x38, 0x4c, 0x0e, 0x00, 0x00, 0x00, 0x2f, 0x00, 0x00, 0x00,
+      0x00, 0x07, 0x10, 0x11, 0x11, 0x88, 0x88, 0xfe, 0x07, 0x00,
+    ]);
+    expect(imagePixelsFromBytes(webp)).toBe(1);
+
+    const binLenRaw = pos.byteLength + uv.byteLength + webp.byteLength;
+    const binPad = (4 - (binLenRaw % 4)) % 4;
+    const bin = new Uint8Array(binLenRaw + binPad);
+    bin.set(new Uint8Array(pos.buffer), 0);
+    bin.set(new Uint8Array(uv.buffer), pos.byteLength);
+    bin.set(webp, pos.byteLength + uv.byteLength);
+
+    const gltf = {
+      asset: { version: "2.0.0" },
+      extensionsUsed: ["EXT_texture_webp", "KHR_texture_transform"],
+      scenes: [{ nodes: [0] }],
+      nodes: [{ mesh: 0 }],
+      meshes: [{ primitives: [{ attributes: { POSITION: 0, TEXCOORD_0: 1 }, material: 0 }] }],
+      materials: [{
+        pbrMetallicRoughness: {
+          baseColorTexture: {
+            index: 0,
+            extensions: { KHR_texture_transform: { offset: [0.1, 0.2], scale: [2, 2] } },
+          },
+        },
+      }],
+      textures: [{ extensions: { EXT_texture_webp: { source: 0 } } }],
+      images: [{ bufferView: 2, mimeType: "image/webp" }],
+      buffers: [{ uri: "", byteLength: binLenRaw }],
+      bufferViews: [
+        { buffer: 0, byteOffset: 0, byteLength: pos.byteLength },
+        { buffer: 0, byteOffset: pos.byteLength, byteLength: uv.byteLength },
+        { buffer: 0, byteOffset: pos.byteLength + uv.byteLength, byteLength: webp.byteLength },
+      ],
+      accessors: [
+        { bufferView: 0, componentType: 5126, count: 3, type: "VEC3", min: [0, 0, 0], max: [1, 1, 0] },
+        { bufferView: 1, componentType: 5126, count: 3, type: "VEC2" },
+      ],
+    };
+
+    // Build GLB with NUL-padded JSON, an unknown vendor chunk before BIN, and 4 trailing padding bytes
+    const jsonRaw = new TextEncoder().encode(JSON.stringify(gltf));
+    const jsonPad = (4 - (jsonRaw.length % 4)) % 4;
+    const jsonLen = jsonRaw.length + jsonPad;
+    const extraChunkLen = 4;
+    const declaredLength = 12 + 8 + jsonLen + 8 + extraChunkLen + 8 + bin.length;
+    const out = new Uint8Array(declaredLength + 4);
+    const dv = new DataView(out.buffer);
+    dv.setUint32(0, 0x46546c67, true);
+    dv.setUint32(4, 2, true);
+    dv.setUint32(8, declaredLength, true);
+    dv.setUint32(12, jsonLen, true);
+    dv.setUint32(16, 0x4e4f534a, true);
+    out.set(jsonRaw, 20); // NUL bytes remain for padding
+    const extraOff = 20 + jsonLen;
+    dv.setUint32(extraOff, extraChunkLen, true);
+    dv.setUint32(extraOff + 4, 0x54534554, true); // unknown "TEST" chunk
+    const binOff = extraOff + 8 + extraChunkLen;
+    dv.setUint32(binOff, bin.length, true);
+    dv.setUint32(binOff + 4, 0x004e4942, true);
+    out.set(bin, binOff + 8);
+
+    const { result } = await parseGltfStreaming(new Blob([out]), async () => {
+      throw new Error("Unexpected external buffer");
+    });
+    expect(result.missingImages).toBe(0);
+    expect(result.images).toHaveLength(1);
+    expect(result.images[0].blob?.type).toBe("image/webp");
+    expect(result.geometries).toHaveLength(1);
   });
 });
 

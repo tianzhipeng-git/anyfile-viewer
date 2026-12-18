@@ -49,6 +49,7 @@ This prints JSON: the detected format, `capabilities`, `renderEngines`, format `
 | Goal | Command | When |
 |---|---|---|
 | Text, tables, or JSON | `anyfile read <path> [--target <id>]` | `capabilities` contains `read` |
+| Search across all targets | `anyfile search <path> --query "<kw>"` | `capabilities` contains `read` |
 | Filter or aggregate data | `anyfile query <path> --sql "<SELECT ...>"` | `capabilities` contains `query` |
 | See what it looks like | `anyfile render <path> [--target <id>] --out preview.png` | `renderEngines` is non-empty (almost always) |
 
@@ -65,32 +66,47 @@ anyfile read ./mail.pst --target folder:8042 --filter invoice
 - For large output, add `--out chunk.md`. Content goes to the file, and stdout prints a JSON summary that includes `nextCursor`.
 - Add `--json` to `read`/`query` to get one JSON object (`content`, `pluginId`, `contentType`, `truncated`, `nextCursor`) on stdout, so nothing is split across stderr.
 
+### 3.5. Search across targets
+
+```bash
+anyfile search ./report.pdf --query "invoice"
+anyfile search ./workbook.xlsx --query "revenue" --json
+anyfile search ./mail.pst --query "urgent" --max-per-target 5 --max-matches 30
+```
+
+- Scans all readable targets (PDF pages/forms/annotations, Excel sheets, PST folders, database tables, etc.) in a single call and returns matching target ids with bounded snippets, so you can jump straight to relevant targets with `read` or `render`.
+- Pass `--target <id>` (repeatable) to restrict the search to specific targets, `--case-sensitive` for exact case, `--max-per-target` (default 10, max 100), `--max-matches` (default 50, max 500), `--max-bytes`, `--json`, or `--out <file>`.
+
 To list which plugins and extensions are supported before opening a file, run `anyfile formats --json`; run `anyfile doctor` when a command fails to see Node, browser, and vendor-cache status.
 
-### 4. Query (databases)
+### 4. Query (databases and spreadsheets)
 
 ```bash
 anyfile query ./data.sqlite --sql "SELECT role, count(*) FROM users GROUP BY role"
+anyfile query ./sales.xlsx --sql 'SELECT "Region", SUM("Amount") AS total FROM "Sales" WHERE "Amount" > 100 GROUP BY "Region"'
+anyfile query ./orders.csv --sql 'SELECT "name", "amount" FROM "Sheet1" ORDER BY "amount" DESC LIMIT 20'
 ```
 
-Only read-only SQL is allowed (`SELECT`, `WITH`, `EXPLAIN`, read-only `PRAGMA`). Take table and column names from `metadata` or the `schema` target, and add `LIMIT` to wide scans.
+Only read-only SQL is allowed (`SELECT`, `WITH`, `EXPLAIN`, read-only `PRAGMA`). Take table/sheet and column names from `metadata` (`tables` or `sheets`) or the `schema` target, pass `--target sheet:<name>` to scope a multi-sheet workbook to one sheet, and add `LIMIT` to wide scans.
 
 ### 5. Render
 
 ```bash
 anyfile render ./drawing.dwg --out /tmp/drawing.png
 anyfile render ./report.pdf --target page:3 --max-dim 1200 --out /tmp/page3.png
-anyfile render ./part.step --target iso --out /tmp/part.png
+anyfile render ./report.pdf --target page:1 --target page:2 --target page:3 --out-dir /tmp/pages
+anyfile render ./part.step --target top --target front --target iso --out-dir /tmp/views
 ```
 
-- Always pass `--out`; without it, raw PNG bytes go to stdout. Open the PNG with your image-viewing tool afterwards.
+- Always pass `--out` (single target) or `--out-dir` (one or more `--target` values); without `--out`, raw PNG bytes go to stdout. Open the PNG(s) with your image-viewing tool afterwards.
+- Repeat `--target` with `--out-dir <dir>` to batch-render multiple pages or views in a single browser launch and document load (up to 50 targets per call). Files are written as `01-<target>.png`, `02-<target>.png`, etc., and stdout prints a JSON summary (`pluginId`, `engine`, `outDir`, `results`) with per-target dimensions or inline `error`.
 - The longest side defaults to 1600 px (`--max-dim`, up to 4096).
 - Raster formats (PSD, EXR, HDR, HEIC, JXL, DICOM, camera RAW) render without a browser. Documents, CAD, Office, and 3D render through a local Chromium-based browser even when `capabilities` does not list `render`.
 - 3D models accept `--target top|front|right|iso`.
 
 ### 6. Nested files inside archives and email attachments
 
-Pass `--entry <id>` to `inspect`, `read`, `query`, or `render` to read embedded files directly without extracting to disk. Repeat `--entry` for multi-level containers (up to 4 levels deep).
+Pass `--entry <id>` to `inspect`, `read`, `search`, `query`, or `render` to read embedded files directly without extracting to disk. Repeat `--entry` for multi-level containers (up to 4 levels deep).
 
 ```bash
 anyfile inspect ./bundle.zip --entry docs/report.pdf

@@ -1,5 +1,10 @@
 import { InteractiveViewport } from "@anyfile/viewer-rendering";
-import { ViewerError } from "@anyfile/viewer-protocol";
+import {
+  captureSvgStringToPng,
+  parseIndexedCaptureTarget,
+  validateCaptureOptions,
+} from "@anyfile/viewer-rendering/capture";
+import { ViewerError, abortError, type CaptureImageOptions } from "@anyfile/viewer-protocol";
 import { pageSize } from "./page";
 import type { Copy } from "./messages";
 import type { VisioWorkerClient } from "./worker-client";
@@ -96,6 +101,25 @@ export class VisioView {
   private updateControls() {
     this.select.value = String(this.page); this.select.disabled = this.busy;
     this.previous.disabled = this.busy || this.page === 0; this.next.disabled = this.busy || this.page === this.pages - 1;
+  }
+  async captureImage(options: CaptureImageOptions): Promise<Blob> {
+    validateCaptureOptions(options, this.abort.signal, this.disposed, "Visio viewer");
+    const pageIndex = parseIndexedCaptureTarget(options.target, this.pages, ["page"], "Visio page");
+    const svg = await this.client.page(pageIndex);
+    if (options.signal?.aborted) throw abortError();
+    if (this.disposed || this.abort.signal.aborted) {
+      throw new ViewerError("open-failed", "Visio viewer has been disposed.");
+    }
+    const { width, height } = pageSize(svg, this.copy);
+    return await captureSvgStringToPng({
+      svg,
+      natW: width,
+      natH: height,
+      options,
+      openSignal: this.abort.signal,
+      disposed: () => this.disposed,
+      label: "Visio page",
+    });
   }
   dispose() {
     if (this.disposed) return;

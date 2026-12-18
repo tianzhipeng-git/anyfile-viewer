@@ -11,11 +11,41 @@ index 7a78f38c2d99d6ee67c707f3c9fb717abb1940bf..b20010bdc9fd5829f27101dc18653b64
  
  		}
  
-@@ -1005,6 +1005,7 @@ class FBXTreeParser {
+@@ -442,7 +442,8 @@ class FBXTreeParser {
+ 	// load a texture specified as a blob or data URI, or via an external URL using TextureLoader
+ 	loadTexture( textureNode, images ) {
+ 
+-		const extension = textureNode.FileName.split( '.' ).pop().toLowerCase();
++		const fileNameProp = textureNode.FileName || textureNode.RelativeFilename || '';
++		const extension = fileNameProp.split( '.' ).pop().toLowerCase();
+ 
+ 		let loader = this.manager.getHandler( `.${extension}` );
+ 		if ( loader === null ) loader = this.textureLoader;
+@@ -455,7 +456,7 @@ class FBXTreeParser {
+ 
+ 		}
+ 
+-		const children = connections.get( textureNode.id ).children;
++		const children = connections.get( textureNode.id )?.children;
+ 
+ 		let fileName;
+ 
+@@ -1005,6 +1006,7 @@ class FBXTreeParser {
  		// if all the models where already combined in a single group, just return that
  		if ( sceneGraph.children.length === 1 && sceneGraph.children[ 0 ].isGroup ) {
  
 +			sceneGraph.children[ 0 ].userData.unitScaleFactor = sceneGraph.userData.unitScaleFactor;
  			sceneGraph.children[ 0 ].animations = animations;
  			sceneGraph = sceneGraph.children[ 0 ];
+ 
+@@ -1182,8 +1184,8 @@ class FBXTreeParser {
+ 			}
+ 
+ 
+-			let width = window.innerWidth;
+-			let height = window.innerHeight;
++			let width = typeof window !== 'undefined' ? window.innerWidth : 1;
++			let height = typeof window !== 'undefined' ? window.innerHeight : 1;
+ 
+ 			if ( cameraAttribute.AspectWidth !== undefined && cameraAttribute.AspectHeight !== undefined ) {
  

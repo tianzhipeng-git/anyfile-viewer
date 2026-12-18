@@ -24,7 +24,7 @@ export const mindMapViewer: FileViewerPlugin = {
       view = createMindMapView(sheets, copy);
       context.container.append(view.root);
       context.reportPreview?.({ outcome: "success", kind: "structure" });
-      return { dispose };
+      return { dispose, captureImage: view.captureImage };
     } catch (error) {
       dispose();
       if (isViewerAbortError(error)) throw error;

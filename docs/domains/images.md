@@ -32,7 +32,7 @@
 | Pixelmator PXD | `.pxd` | `pixelmator-pxd` | 2 | implemented | 查看包内合成预览与元数据 |
 | DICOM | `.dcm` `.dicom` | `dicom` | 1 / 3 | implemented | Part 10 原生 8/16-bit 灰度、8-bit RGB、多帧与窗宽窗位；压缩传输语法/LUT 仅元数据 |
 | NIfTI / NRRD 体数据 | `.nii` `.nii.gz` `.nrrd` `.nhdr` | `medical-volume` | 4 | implemented | 纯 TS 解码 NIfTI-1/2（含 gzip）与 NRRD（raw/gzip/ascii）；三视图 MPR 同步切片、十字线、窗宽窗位、伪彩、4D 时相与物理坐标读数；256 MiB 输入 / 512 MiB 解压 / 1.28 亿体素 |
-| 全景照片 | DJI OQ001 `.jpg` / GoPro MAX `.jpg` / Insta360 `.insp` `.dng` | `dji-osmo` / `gopro-max` / `insta360` | 3–5 | verified / implemented | 按机型与元数据精确 probe，WebGL 球面查看 |
+| 全景照片 | DJI OQ001 `.jpg` / GoPro MAX `.jpg` / GoPro MAX2 `.36p` / Insta360 `.insp` `.dng` | `dji-osmo` / `gopro-max` / `insta360` | 3–5 | verified / implemented | 按机型与元数据精确 probe，WebGL 球面查看 |
 
 ## 3. HEIC / HEIF 安全与许可记录
 

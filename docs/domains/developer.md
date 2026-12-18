@@ -16,11 +16,12 @@
 | ZIP 及派生包（`.zip` `.jar` `.war` `.ear` `.whl` `.nupkg` `.snupkg` `.egg` `.pyz` `.pyzw`） | `archive-metadata-viewer` | 2 | verified | 有界中央目录清单；不执行包内脚本；路径穿越仅作文本标记 |
 | TAR / `.tar.gz` / `.tgz` / `.crate` / JMOD / RAR 4–5 | `archive-metadata-viewer` | 2 | verified | gzip+TAR 顺序解压至目录末尾（受输出与压缩比上限约束）；RAR 覆盖 SFX/加密头/CRC 校验 |
 | 单流压缩（`.gz` `.xz` `.zst` `.bz2` `.lz4` `.zlib` `.deflate` `.br`） | `archive-metadata-viewer` | 1 | verified | 容器/流头检查，裸流仅展示可诚实取得的字段 |
-| ISO 9660 光盘镜像（`.iso`） | `iso-image` | 4 | implemented | 按扇区 `slice`/`read` 读取卷描述符与目录记录（Joliet SVD 优先，保留原始大小写）；卷标、块布局与可筛选目录树；仅 ISO 9660，不展开 UDF/多会话/加密镜像，不解压文件内容 |
+| ISO 9660 光盘镜像（`.iso`） | `iso-image` | 4 | implemented | 按扇区 `slice`/`read` 读取卷描述符与目录记录（Joliet SVD 优先，保留原始大小写）；卷标、块布局与可筛选目录树；`./extract` 经 `openEntry` 按路径按需读取单个文件字节；仅 ISO 9660，不展开 UDF/多会话/加密镜像 |
 | BSON / CBOR / MessagePack（`.bson` `.cbor` `.msgpack` `.mpk`） | `self-describing-binary` | 4 | implemented | 纯 JS 解码器还原为可展开树（映射/数组/整数/浮点/字符串/二进制/时间戳/布尔/空值）；BSON 按长度前缀文档校验，CBOR/MessagePack 按扩展名与前导字节识别；深度 2048、值 50 万、文件 64 MiB 上限；只读不写回 |
 | NumPy NPY（非 object）/ NPZ | `dev-array-viewer` | 2–3 | verified | 分页数值/布尔/字符串/Unicode/复数/结构化数组；NPZ stored 走 range read、DEFLATE 流式解至选中页；object dtype 降级为等级 1 且不读 Pickle |
 | WebAssembly (`.wasm`) | `dev-wasm-viewer` | 2 | verified | 标准段、type/import/function/memory/export/start/custom 与 code 体大小统计；不实例化 |
 | Source Map (`.map`) | `dev-source-map-viewer` | 3 | verified | ECMA-426 普通与 indexed map、内嵌源码、ignore list 与位置查询；禁止加载外部 URL |
+| Jupyter Notebook (`.ipynb`) | `jupyter-notebook` | 3 | verified | 按单元格展示 Markdown/代码/输出（stream、execute_result、display_data、error）；图片仅显示字节占位；`./extract` 提供 `cells` 表与 `cell:<n>` 目标；不执行任何代码 |
 | ELF / PE-COFF / Mach-O & Fat / Unix Archive (`.elf` `.so` `.o` `.out` `.exe` `.dll` `.obj` `.dylib` `.bundle` `.node` `.a` `.lib` `.rlib`) | `dev-native-binary-viewer` | 1 | verified | 头部、节/段表、动态依赖、导入导出、Universal Fat 切片、UUID/Build-ID/CodeView PDB、符号摘要与 `.a`/`.rlib` 成员嗅探 |
 | SPSS / Stata / SAS 数据集（`.sav` `.zsav` `.por` `.dta` `.sas7bdat` `.xpt`） | `statistical-data` | 3–4 | verified | 自建 ReadStat WASM 于 Worker 按需读文件；变量/值标签/缺失值/日期格式化、行与列窗口分页；不读 `.sas7bcat` |
 | 科学多维数据容器（`.h5` `.hdf5` `.nc` `.nc4` `.mat`） | `scientific-data` | 3–4 | implemented | HDF5/NetCDF-4/MATLAB v7.3 经 `h5wasm` Worker + `WORKERFS` 按需读取，NetCDF Classic/64-bit/CDF-5 与 MATLAB Level 4/5 纯 TS 按需切片；分组树、属性元数据、N 维切片分页表与 2D 热力图预览 |
@@ -28,10 +29,11 @@
 | Safetensors / GGUF 模型权重 (`.safetensors` `.gguf`) | `ml-weights` | 3 | implemented | 仅读文件头展示架构、参数量、量化类型、元数据与张量表（GGUF v2–v3 上限 200 MiB，safetensors 头部上限 100 MiB），不加载张量本体 |
 | Apple 属性列表 (`.plist`) | `apple-plist` | 3 | verified | 自研二进制 `bplist00`（trailer+对象表）与 XML 分词器解码为可展开树；字典/数组/字符串/整数/实数/布尔/日期/data/UID；深度 2048、对象 50 万、文件 64 MiB 上限，只读不写回 |
 | Outlook 邮箱归档（`.pst` `.ost`） | `outlook-pst` | 3 | verified | 自研 MS-PST NDB/LTP/消息层，`Blob.slice` 随机读取索引页与数据块；ANSI/Unicode/2013+ 4K 压缩 OST；文件夹树、内容表分页、正文（HTML 沙箱 + 远程引用拦截 / LZFu RTF / 纯文本）、收件人、邮件头与附件保存；不支持 cyclic 加密，日历/联系人仅通用字段，ANSI 待真实样例验证 |
+| Python pickle / PyTorch 检查点（`.pkl` `.pickle` `.pt` `.pth`） | `pickle-inspector` | 2 | verified | 只读 pickle 协议 0–5 操作码流与 `GLOBAL`/`STACK_GLOBAL` 全局引用并标记可疑名；PyTorch ZIP 检查点读 `data.pkl` 与归档条目、统计张量重建调用；不执行、不重建对象；256 MiB / 20,000 操作码上限 |
 
 ## 3. 未实现候选族
 
 - **托管运行时产物**：JVM `.class`（`dev-jvm-viewer`）、.NET CLI `.dll`/`.exe`（`dev-dotnet-viewer`，与原生 PE 共存探测）。
-- **安全序列化检查**：Python Pickle `.pkl`/`.pickle`、Java 序列化 `.ser`（只解析 opcode/token 与危险引用，绝不构造对象）。
+- **安全序列化检查**：Java 序列化 `.ser`（只解析 opcode/token 与危险引用，绝不构造对象）。
 - **性能与内存诊断**：Chrome/Node `.cpuprofile` / `.heapsnapshot`、Go `.pprof`、JVM `.jfr` / `.hprof`。
 - **其他工具链产物**：CPython `.pyc`、PHP `.phar`、PostgreSQL custom dump、LLVM `.bc`、MSF/Portable `.pdb`。

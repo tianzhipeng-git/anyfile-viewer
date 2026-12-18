@@ -1,17 +1,22 @@
 import "./dom-matrix-polyfill";
 import {
   AgentError,
+  HARD_READ_MAX_BYTES,
   abortError,
   isViewerAbortError,
   markdownDocumentHeader,
+  paginateLines,
+  paginateText,
   readBlob,
   readPagedTextDocument,
+  type ExtractedEntryFile,
   type ExtractContext,
   type InspectPayload,
   type JsonValue,
   type ReadParams,
   type ReadResult,
   type StructuredExtractor,
+  type TargetEntry,
 } from "@anyfile/viewer-protocol";
 import {
   getDocument,
@@ -21,6 +26,7 @@ import {
   type PDFDocumentProxy,
 } from "pdfjs-dist/legacy/build/pdf.mjs";
 
+import { annotationsMarkdown, formFieldsMarkdown, readAnnotations, readAttachments, readFormFields } from "./pdf-extras";
 import { probePdf } from "./probe";
 
 const PLUGIN_ID = "pdfjs-pdf";
@@ -32,6 +38,9 @@ const TRAILER_SEARCH_BYTES = 64 * 1024;
 const DESTROY_TIMEOUT_MS = 1_000;
 const MAX_OUTLINE_TITLES = 200;
 const MAX_PAGE_SIZES = 20;
+const FORM_TARGET = "form";
+const ANNOTATIONS_TARGET = "annotations";
+const ATTACHMENT_PREFIX = "attachment:";
 const INFO_FIELDS = ["Title", "Author", "Subject", "Keywords", "Creator", "Producer", "CreationDate", "ModDate"] as const;
 
 /** pdf.js runs its "worker" on this thread (fake worker) when the worker module is preloaded globally. */
@@ -196,6 +205,15 @@ async function outlineTitles(doc: PDFDocumentProxy) {
   return titles;
 }
 
+/** Pages a markdown extras block (form fields / annotations) by byte offset, honouring `filter`. */
+function paginateExtras(text: string, params: ReadParams): ReadResult {
+  const maxBytes = Math.min(params.maxBytes, HARD_READ_MAX_BYTES);
+  const needle = params.filter?.trim().toLowerCase();
+  if (!needle) return paginateText(text, params.cursor, maxBytes, "markdown", PLUGIN_ID);
+  const lines = text.split("\n").filter((line) => line.toLowerCase().includes(needle));
+  return { contentType: "markdown", ...paginateLines(lines, params.cursor, maxBytes, PLUGIN_ID), filterApplied: true };
+}
+
 const pdfExtractor: StructuredExtractor = {
   inspect(context: ExtractContext): Promise<InspectPayload> {
     return withDocument(context, async (doc) => {
@@ -212,27 +230,55 @@ const pdfExtractor: StructuredExtractor = {
         page.cleanup();
       }
       const outline = await outlineTitles(doc);
+      const formFields = await readFormFields(doc);
+      const annotationScan = await readAnnotations(doc, context.signal, { maxPages: MAX_PAGE_SIZES });
+      const { annotations } = annotationScan;
+      const attachments = await readAttachments(doc);
       const metadata: Record<string, JsonValue> = {
         pageCount: doc.numPages,
         pdfVersion: typeof info.PDFFormatVersion === "string" ? info.PDFFormatVersion : null,
         encrypted: typeof info.EncryptFilterName === "string",
         documentInfo: infoFields(info),
         pageSizes: [...new Set(sizes)],
-        // Page sizes and text presence are sampled from the first pages only.
+        // Page sizes, text presence, and inspect-time annotations are sampled from the first pages only.
         sampledPages: sizes.length,
         sampledPagesWithText: pagesWithText.length,
         outline,
+        ...(formFields.length ? { formFieldCount: formFields.length, formFields } : {}),
+        ...(annotations.length ? { annotationCount: annotations.length, annotations } : {}),
+        ...(annotationScan.partial ? { annotationsScannedPages: annotationScan.scannedPages, annotationsPartial: true } : {}),
+        ...(attachments.length ? { attachmentCount: attachments.length, attachments } : {}),
         sizeBytes: context.source.size,
       };
-      return {
-        metadata,
-        targets: Array.from({ length: doc.numPages }, (_, index) => ({ id: `page:${index + 1}`, title: `Page ${index + 1}`, kind: "page" })),
-      };
+      const targets: TargetEntry[] = Array.from({ length: doc.numPages }, (_, index) => ({
+        id: `page:${index + 1}`,
+        title: `Page ${index + 1}`,
+        kind: "page",
+      }));
+      if (formFields.length) targets.push({ id: FORM_TARGET, title: `Form fields (${formFields.length})`, kind: "form" });
+      if (annotations.length) {
+        const countLabel = annotationScan.partial ? `${annotations.length}+` : `${annotations.length}`;
+        targets.push({ id: ANNOTATIONS_TARGET, title: `Annotations (${countLabel})`, kind: "annotations" });
+      }
+      for (const attachment of attachments) {
+        targets.push({ id: `${ATTACHMENT_PREFIX}${attachment.id}`, title: attachment.name, kind: "attachment" });
+      }
+      return { metadata, targets };
     });
   },
 
   read(context: ExtractContext, params: ReadParams): Promise<ReadResult> {
     return withDocument(context, async (doc) => {
+      if (params.target === FORM_TARGET) {
+        const fields = await readFormFields(doc);
+        if (!fields.length) throw new AgentError("target-not-found", `Target not found: "${params.target}".`, { pluginId: PLUGIN_ID });
+        return paginateExtras(formFieldsMarkdown(fields), params);
+      }
+      if (params.target === ANNOTATIONS_TARGET) {
+        const { annotations } = await readAnnotations(doc, context.signal);
+        if (!annotations.length) throw new AgentError("target-not-found", `Target not found: "${params.target}".`, { pluginId: PLUGIN_ID });
+        return paginateExtras(annotationsMarkdown(annotations), params);
+      }
       const info = await documentInfo(doc);
       const { Title, ...fields } = infoFields(info);
       return readPagedTextDocument({
@@ -240,6 +286,29 @@ const pdfExtractor: StructuredExtractor = {
         header: () => markdownDocumentHeader(Title ?? context.file.name, fields),
         page: (index) => pageMarkdown(doc, index, context.signal),
       }, params, PLUGIN_ID);
+    });
+  },
+
+  openEntry(context: ExtractContext, params: { readonly entry: string; readonly maxBytes: number }): Promise<ExtractedEntryFile> {
+    return withDocument(context, async (doc) => {
+      const id = params.entry.startsWith(ATTACHMENT_PREFIX) ? params.entry.slice(ATTACHMENT_PREFIX.length) : params.entry;
+      const attachments = await readAttachments(doc);
+      const attachment = attachments.find((item) => item.id === id || item.name === id);
+      if (!attachment) {
+        throw new AgentError("target-not-found", `PDF attachment not found: "${params.entry}".`, { pluginId: PLUGIN_ID });
+      }
+      const bytes = await doc.getAttachmentContent(attachment.id);
+      if (!bytes) {
+        throw new AgentError("invalid-file", `PDF attachment has no content: "${attachment.name}".`, { pluginId: PLUGIN_ID });
+      }
+      if (bytes.byteLength > params.maxBytes) {
+        throw new AgentError(
+          "resource-limit",
+          `PDF attachment "${attachment.name}" exceeds the ${params.maxBytes} byte extraction limit.`,
+          { pluginId: PLUGIN_ID },
+        );
+      }
+      return { name: attachment.name, bytes };
     });
   },
 };

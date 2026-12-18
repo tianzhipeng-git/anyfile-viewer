@@ -2,6 +2,7 @@ import { dirname } from "node:path";
 import {
   AgentError,
   DEFAULT_INSPECT_MAX_BYTES,
+  type AgentFileError,
   type ExtractedEntryFile,
   type InspectPayload,
   type InspectResult,
@@ -9,9 +10,10 @@ import {
   type ReadParams,
   type ReadResult,
 } from "@anyfile/viewer-protocol";
-import { normalizeMaxBytes, trimInspectPayload } from "./budget";
+import { normalizeMaxBytes, toAgentFileError, trimInspectPayload } from "./budget";
 import { ChromiumRenderer } from "./chromium-renderer";
 import { normalizeMaxDimension } from "./png";
+import { DEFAULT_SEARCH_TIMEOUT_MS, normalizeSearchParams, type SearchParams, type SearchResult } from "./search";
 import { isWithinAllowedRoots, listAllowedDirectory, resolveAllowedFile, type AllowedDirectoryEntry } from "./security";
 import type { RouteResult, WorkerRequest } from "./worker";
 import { DEFAULT_RENDER_TIMEOUT_MS, ExtractWorkerPool, type WorkerPoolOptions } from "./worker-pool";
@@ -39,6 +41,7 @@ export interface ListDirectoryOptions {
 
 export const DEFAULT_LIST_LIMIT = 200;
 export const MAX_LIST_LIMIT = 1000;
+export const MAX_RENDER_BATCH_TARGETS = 50;
 
 export function normalizeListLimit(limit: number | undefined): number {
   if (limit === undefined || !Number.isFinite(limit)) return DEFAULT_LIST_LIMIT;
@@ -63,6 +66,23 @@ export interface RenderResult {
   readonly pluginId: string;
   readonly engine: "node-pixel" | "chromium";
   readonly targetIgnored?: boolean;
+}
+
+export interface RenderBatchParams extends EntryOptions {
+  readonly targets: readonly string[];
+  readonly maxDimension?: number;
+}
+
+export interface RenderBatchItem {
+  readonly target: string;
+  readonly result?: RenderResult;
+  readonly error?: AgentFileError;
+}
+
+export interface RenderBatchResult {
+  readonly pluginId: string;
+  readonly engine: "node-pixel" | "chromium";
+  readonly items: readonly RenderBatchItem[];
 }
 
 type FileRequest = Pick<WorkerRequest, "filePath" | "size" | "mtimeMs" | "workspaceRoot" | "entryChain">;
@@ -170,6 +190,19 @@ export class AgentService {
     return { ...result, pluginId: route.pluginId };
   }
 
+  async searchFile(
+    inputPath: string,
+    params: SearchParams & EntryOptions,
+  ): Promise<SearchResult> {
+    const { entries, ...rest } = params;
+    const searchParams = normalizeSearchParams(rest);
+    const { file, route } = await this.extractable(inputPath, "read", entries);
+    return await this.pool.call<SearchResult>(
+      { op: "search", pluginId: route.pluginId, ...file, searchParams },
+      { timeoutMs: DEFAULT_SEARCH_TIMEOUT_MS },
+    );
+  }
+
   async queryFile(
     inputPath: string,
     params: Omit<QueryParams, "maxBytes"> & { readonly maxBytes?: number } & EntryOptions,
@@ -236,6 +269,96 @@ export class AgentService {
       ...rendered,
       pluginId: route.pluginId,
       engine: "chromium",
+    };
+  }
+
+  async renderFileBatch(inputPath: string, params: RenderBatchParams): Promise<RenderBatchResult> {
+    if (!Array.isArray(params.targets) || params.targets.length === 0) {
+      throw new AgentError("invalid-argument", "At least one target is required for batch rendering.");
+    }
+    if (params.targets.some((target) => typeof target !== "string" || target.length === 0)) {
+      throw new AgentError("invalid-argument", "All render targets must be non-empty strings.");
+    }
+    if (params.targets.length > MAX_RENDER_BATCH_TARGETS) {
+      throw new AgentError(
+        "resource-limit",
+        `Batch render supports at most ${MAX_RENDER_BATCH_TARGETS} targets per call (got ${params.targets.length}).`,
+      );
+    }
+
+    const { file, route } = await this.open(inputPath, params.entries);
+    const maxDimension = normalizeMaxDimension(params.maxDimension);
+
+    if (route.capabilities.includes("render")) {
+      const items: RenderBatchItem[] = [];
+      for (const target of params.targets) {
+        try {
+          const rendered = await this.pool.call<{ readonly png: Uint8Array; readonly width: number; readonly height: number }>(
+            {
+              op: "render",
+              pluginId: route.pluginId,
+              ...file,
+              renderParams: { target, maxDimension },
+            },
+            { timeoutMs: DEFAULT_RENDER_TIMEOUT_MS },
+          );
+          items.push({
+            target,
+            result: {
+              png: rendered.png instanceof Uint8Array ? rendered.png : new Uint8Array(rendered.png),
+              width: rendered.width,
+              height: rendered.height,
+              pluginId: route.pluginId,
+              engine: "node-pixel",
+            },
+          });
+        } catch (error) {
+          items.push({ target, error: toAgentFileError(error) });
+        }
+      }
+      return { pluginId: route.pluginId, engine: "node-pixel", items };
+    }
+
+    const batchRequest = file.entryChain?.length
+      ? await (async () => {
+          const extracted = await this.pool.call<ExtractedEntryFile>({ op: "extract-entry", ...file });
+          const fileBytes = extracted.bytes instanceof Uint8Array ? extracted.bytes : new Uint8Array(extracted.bytes);
+          return {
+            pluginId: route.pluginId,
+            fileBytes,
+            fileName: extracted.name,
+            size: fileBytes.byteLength,
+            mtimeMs: 0,
+            targets: params.targets,
+            maxDimension,
+          };
+        })()
+      : {
+          pluginId: route.pluginId,
+          filePath: file.filePath!,
+          size: file.size ?? 0,
+          mtimeMs: file.mtimeMs ?? 0,
+          workspaceRoot: file.workspaceRoot,
+          targets: params.targets,
+          maxDimension,
+        };
+
+    const renderedItems = await this.chromium.renderBatch(batchRequest);
+    return {
+      pluginId: route.pluginId,
+      engine: "chromium",
+      items: renderedItems.map((item) =>
+        item.result
+          ? {
+              target: item.target,
+              result: {
+                ...item.result,
+                pluginId: route.pluginId,
+                engine: "chromium",
+              },
+            }
+          : { target: item.target, error: item.error },
+      ),
     };
   }
 

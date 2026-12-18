@@ -27,6 +27,7 @@ import { normalizeMaxBytes, toAgentFileError, trimInspectPayload, trimReadResult
 import { DiskBinarySource, MemoryBinarySource, openDiskFile } from "./disk-io";
 import { extractorLoaders } from "./generated/extractors";
 import { encodePng, normalizeMaxDimension, readPngDimensions } from "./png";
+import { searchExtractor, type SearchParams } from "./search";
 import { createDiskWorkspaceReader } from "./security";
 import { loadDefaultVendorManifest } from "./vendor-manifest";
 
@@ -37,7 +38,7 @@ export interface WorkerInitData {
 
 export interface WorkerRequest {
   readonly id: number;
-  readonly op: "route" | "inspect" | "read" | "query" | "render" | "extract-entry" | "cancel";
+  readonly op: "route" | "inspect" | "read" | "search" | "query" | "render" | "extract-entry" | "cancel";
   readonly pluginId?: string;
   readonly filePath?: string;
   readonly size?: number;
@@ -47,6 +48,7 @@ export interface WorkerRequest {
   /** Directory sibling files may be read from; omitted when it lies outside the allowed roots. */
   readonly workspaceRoot?: string;
   readonly readParams?: ReadParams;
+  readonly searchParams?: SearchParams;
   readonly queryParams?: QueryParams;
   readonly renderParams?: { readonly target?: string; readonly maxDimension?: number };
 }
@@ -349,6 +351,13 @@ async function runExtractor(req: WorkerRequest, extractor: StructuredExtractor, 
       maxBytes,
     });
     return trimReadResult(result, maxBytes);
+  }
+
+  if (req.op === "search") {
+    if (!req.searchParams) {
+      throw new AgentError("invalid-argument", "Missing search parameters.", { pluginId });
+    }
+    return await searchExtractor(pluginId, extractor, context, req.searchParams);
   }
 
   if (req.op === "query") {

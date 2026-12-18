@@ -33,6 +33,7 @@ import { duckdbManifest } from "@anyfile/duckdb-viewer/manifest";
 import { devArrayManifest } from "@anyfile/dev-array-viewer/manifest";
 import { devNativeBinaryManifest } from "@anyfile/dev-native-binary-viewer/manifest";
 import { devSourceMapManifest } from "@anyfile/dev-source-map-viewer/manifest";
+import { jupyterNotebookManifest } from "@anyfile/jupyter-notebook-viewer/manifest";
 import { devWasmManifest } from "@anyfile/dev-wasm-viewer/manifest";
 import { djiOsmoManifest } from "@anyfile/dji-osmo-viewer/manifest";
 import { excelManifest } from "@anyfile/excel-viewer/manifest";
@@ -44,10 +45,12 @@ import { harManifest } from "@anyfile/har-viewer/manifest";
 import { mboxManifest } from "@anyfile/mbox-viewer/manifest";
 import { bittorrentManifest } from "@anyfile/bittorrent-viewer/manifest";
 import { mlWeightsManifest } from "@anyfile/ml-weights-viewer/manifest";
+import { pickleInspectorManifest } from "@anyfile/pickle-inspector-viewer/manifest";
 import { plistManifest } from "@anyfile/plist-viewer/manifest";
 import { pstManifest } from "@anyfile/pst-viewer/manifest";
 import { certificateManifest } from "@anyfile/x509-certificate-viewer/manifest";
 import { calendarContactsManifest } from "@anyfile/calendar-contacts-viewer/manifest";
+import { ofxStatementManifest } from "@anyfile/ofx-statement-viewer/manifest";
 import { hexManifest } from "@anyfile/hex-viewer/manifest";
 import { insta360Manifest } from "@anyfile/insta360-viewer/manifest";
 import { modernRasterManifest } from "@anyfile/modern-raster-viewer/manifest";
@@ -79,8 +82,8 @@ export const viewerManifests: readonly ViewerPluginManifest[] = [
   mindMapManifest,
   visioManifest, djiOsmoManifest, goProMaxManifest, insta360Manifest, browserVideoManifest, nonNativeVideoManifest, ffmpegVideoManifest, browserAudioManifest, nonNativeAudioManifest, ffmpegAudioManifest,
   browserImageManifest, modernRasterManifest, cameraRawManifest, generalRasterManifest, hdrImageManifest, gpuTextureManifest, pixelmatorPxdManifest,
-  dwgManifest, cadExchangeManifest, pointCloudManifest, print3dManifest, mesh3dManifest, scene3dManifest, safeSvgManifest, fontManifest, photoshopManifest, oraKritaManifest, designSourceManifest, coreldrawManifest, cad2dManifest, pdfManifest, postscriptManifest, xpsManifest, ofdManifest, wordManifest, excelManifest, powerpointManifest, iworkManifest, legacyOfficeManifest, mppManifest, publisherManifest, harManifest, bittorrentManifest, mlWeightsManifest, certificateManifest, calendarContactsManifest, pstManifest, plistManifest, mboxManifest, selfDescribingBinaryManifest,
-  largeLogManifest, codeManifest, sqliteManifest, statDataManifest, scientificDataManifest, devArrayManifest, devWasmManifest, devSourceMapManifest, devNativeBinaryManifest,
+  dwgManifest, cadExchangeManifest, pointCloudManifest, print3dManifest, mesh3dManifest, scene3dManifest, safeSvgManifest, fontManifest, photoshopManifest, oraKritaManifest, designSourceManifest, coreldrawManifest, cad2dManifest, pdfManifest, postscriptManifest, xpsManifest, ofdManifest, wordManifest, excelManifest, powerpointManifest, iworkManifest, legacyOfficeManifest, mppManifest, publisherManifest, harManifest, bittorrentManifest, mlWeightsManifest, pickleInspectorManifest, certificateManifest, calendarContactsManifest, ofxStatementManifest, pstManifest, plistManifest, mboxManifest, selfDescribingBinaryManifest,
+  largeLogManifest, codeManifest, sqliteManifest, statDataManifest, scientificDataManifest, devArrayManifest, devWasmManifest, devSourceMapManifest, devNativeBinaryManifest, jupyterNotebookManifest,
   comicBookManifest, mobiManifest, fictionBookManifest, epubManifest, chmManifest, djvuManifest, duckdbManifest, archiveMetadataManifest, isoManifest, hexManifest,
 ];
 

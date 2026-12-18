@@ -12,7 +12,21 @@ describe("GoPro MAX probe", () => {
     const file = new File([goProMaxPhotoBytes()], "photo.JPG");
     await expect(inspectGoProMaxFile(context(file))).resolves.toEqual({ kind: "photo", device: "MAX", width: 5760, height: 2880 });
     await expect(probeGoProMax(context(file))).resolves.toBe(5);
-    await expect(probeGoProMax(context(new File([goProMaxPhotoBytes("Other")], "photo.jpg")))).resolves.toBe(0);
+    await expect(probeGoProMax(context(new File([goProMaxPhotoBytes({ model: "Other" })], "photo.jpg")))).resolves.toBe(0);
+  });
+
+  it.each([
+    ["MAX", "GoPro Max", 5760, 2880],
+    ["MAX2", "GoPro Max 2", 7680, 3840],
+  ] as const)("recognizes the %s %s × %s equirectangular photo layout", async (device, model, width, height) => {
+    const file = new File([goProMaxPhotoBytes({ model, width, height })], device === "MAX2" ? "photo.36p" : "photo.jpg");
+    await expect(inspectGoProMaxFile(context(file))).resolves.toEqual({ kind: "photo", device, width, height });
+    await expect(probeGoProMax(context(file))).resolves.toBe(5);
+  });
+
+  it("rejects unknown photo dimensions and non-GoPro Max model names", async () => {
+    await expect(probeGoProMax(context(new File([goProMaxPhotoBytes({ width: 1000, height: 500 })], "photo.36p")))).resolves.toBe(0);
+    await expect(probeGoProMax(context(new File([goProMaxPhotoBytes({ model: "GoPro HERO12" })], "photo.36p")))).resolves.toBe(0);
   });
 
   it.each([

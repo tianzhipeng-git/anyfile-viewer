@@ -60,7 +60,7 @@ export const chmViewer: FileViewerPlugin = {
 
       context.container.append(root);
       viewport = createPublicationViewport(root, publication, context.locale, copy);
-      return { dispose };
+      return { dispose, captureImage: viewport.captureImage };
     } catch (error) {
       dispose();
       if (isViewerAbortError(error)) throw error;

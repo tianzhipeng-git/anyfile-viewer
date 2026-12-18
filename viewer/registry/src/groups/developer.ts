@@ -6,11 +6,13 @@ import { codeManifest } from "@anyfile/code-viewer/manifest";
 import { devArrayManifest } from "@anyfile/dev-array-viewer/manifest";
 import { devNativeBinaryManifest } from "@anyfile/dev-native-binary-viewer/manifest";
 import { devSourceMapManifest } from "@anyfile/dev-source-map-viewer/manifest";
+import { jupyterNotebookManifest } from "@anyfile/jupyter-notebook-viewer/manifest";
 import { devWasmManifest } from "@anyfile/dev-wasm-viewer/manifest";
 import { duckdbManifest } from "@anyfile/duckdb-viewer/manifest";
 import { harManifest } from "@anyfile/har-viewer/manifest";
 import { largeLogManifest } from "@anyfile/large-log-viewer/manifest";
 import { mlWeightsManifest } from "@anyfile/ml-weights-viewer/manifest";
+import { pickleInspectorManifest } from "@anyfile/pickle-inspector-viewer/manifest";
 import { plistManifest } from "@anyfile/plist-viewer/manifest";
 import { scientificDataManifest } from "@anyfile/scientific-data-viewer/manifest";
 import { sqliteManifest } from "@anyfile/sqlite-viewer/manifest";
@@ -19,11 +21,21 @@ import { certificateManifest } from "@anyfile/x509-certificate-viewer/manifest";
 import type { ViewerRegistryEntry } from "@anyfile/viewer-protocol";
 
 export const developerRegistryEntries: readonly ViewerRegistryEntry[] = [
-  { manifest: harManifest },
-  { manifest: bittorrentManifest },
+  {
+    manifest: harManifest,
+    async probe(context) { return (await import("@anyfile/har-viewer/probe")).probeHar(context); },
+  },
+  {
+    manifest: bittorrentManifest,
+    async probe(context) { return (await import("@anyfile/bittorrent-viewer/probe")).probeTorrent(context); },
+  },
   {
     manifest: mlWeightsManifest,
     async probe(context) { return (await import("@anyfile/ml-weights-viewer/probe")).probeMlWeights(context); },
+  },
+  {
+    manifest: pickleInspectorManifest,
+    async probe(context) { return (await import("@anyfile/pickle-inspector-viewer/probe")).probePickleInspector(context); },
   },
   {
     manifest: plistManifest,
@@ -64,6 +76,10 @@ export const developerRegistryEntries: readonly ViewerRegistryEntry[] = [
   {
     manifest: devSourceMapManifest,
     async probe(context) { return (await import("@anyfile/dev-source-map-viewer/probe")).probeDevSourceMap(context); },
+  },
+  {
+    manifest: jupyterNotebookManifest,
+    async probe(context) { return (await import("@anyfile/jupyter-notebook-viewer/probe")).probeNotebook(context); },
   },
   {
     manifest: devNativeBinaryManifest,

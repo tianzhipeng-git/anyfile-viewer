@@ -1,9 +1,18 @@
+export type GoProMaxPhotoDevice = "MAX" | "MAX2";
+
 export interface GoProMaxPhotoInspection {
   readonly kind: "photo";
-  readonly device: "MAX";
-  readonly width: 5760;
-  readonly height: 2880;
+  readonly device: GoProMaxPhotoDevice;
+  readonly width: number;
+  readonly height: number;
 }
+
+const PHOTO_LAYOUTS: readonly { device: GoProMaxPhotoDevice; width: number; height: number }[] = [
+  { device: "MAX", width: 5760, height: 2880 },
+  { device: "MAX2", width: 7680, height: 3840 },
+];
+
+const PHOTO_MODEL = /^gopro max\s?2?$/i;
 
 const SOF_MARKERS = new Set([0xc0, 0xc1, 0xc2, 0xc3, 0xc5, 0xc6, 0xc7, 0xc9, 0xca, 0xcb, 0xcd, 0xce, 0xcf]);
 
@@ -77,7 +86,8 @@ export function inspectGoProMaxPhoto(bytes: Uint8Array): GoProMaxPhotoInspection
     }
     offset = segmentEnd;
   }
-  return width === 5760 && height === 2880 && make === "GoPro" && model === "GoPro Max" && equirectangular
-    ? { kind: "photo", device: "MAX", width, height }
+  const layout = PHOTO_LAYOUTS.find((item) => item.width === width && item.height === height);
+  return layout && make === "GoPro" && model && PHOTO_MODEL.test(model) && equirectangular
+    ? { kind: "photo", device: layout.device, width: layout.width, height: layout.height }
     : undefined;
 }

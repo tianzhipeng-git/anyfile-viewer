@@ -34,8 +34,28 @@ export function imagePixelsFromBytes(bytes: Uint8Array) {
       }
       offset += length;
     }
+  } else if (
+    bytes.length >= 30
+    && view.getUint32(0) === 0x52494646 // RIFF
+    && view.getUint32(8) === 0x57454250 // WEBP
+  ) {
+    const chunk = view.getUint32(12);
+    if (chunk === 0x56503858 && bytes.length >= 30) {
+      // VP8X extended WebP: 24-bit little-endian (width - 1), (height - 1) at bytes 24..29
+      width = 1 + (bytes[24] | (bytes[25] << 8) | (bytes[26] << 16));
+      height = 1 + (bytes[27] | (bytes[28] << 8) | (bytes[29] << 16));
+    } else if (chunk === 0x5650384c && bytes.length >= 25 && bytes[20] === 0x2f) {
+      // VP8L lossless WebP: 14-bit (width - 1), 14-bit (height - 1) packed at bytes 21..24
+      const bits = view.getUint32(21, true);
+      width = 1 + (bits & 0x3fff);
+      height = 1 + ((bits >>> 14) & 0x3fff);
+    } else if (chunk === 0x56503820 && bytes.length >= 30 && bytes[23] === 0x9d && bytes[24] === 0x01 && bytes[25] === 0x2a) {
+      // VP8 lossy WebP keyframe start code 9d 01 2a at bytes 23..25
+      width = view.getUint16(26, true) & 0x3fff;
+      height = view.getUint16(28, true) & 0x3fff;
+    }
   }
-  if (!width || !height) throw new Error("Only bounded PNG/JPEG textures are supported");
+  if (!width || !height) throw new Error("Only bounded PNG/JPEG/WebP textures are supported");
   if (width > 8192 || height > 8192 || width * height > 16_777_216) throw new RangeError("Texture pixel budget");
   return width * height;
 }

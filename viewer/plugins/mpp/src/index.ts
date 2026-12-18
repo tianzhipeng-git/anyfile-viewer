@@ -1,4 +1,5 @@
 import { ViewerError, type FileViewerPlugin, readBlob } from "@anyfile/viewer-protocol";
+import { captureMppTarget } from "./capture";
 import { mppManifest } from "./manifest";
 import { copyFor } from "./messages";
 
@@ -39,7 +40,13 @@ export const mppViewer: FileViewerPlugin = {
       root = createProjectView(file.name, project, locale);
       container.append(root);
       context.reportPreview?.({ outcome: "success", kind: "structure" });
-      return { dispose };
+      return {
+        dispose,
+        captureImage(options) {
+          if (disposed) return Promise.reject(new ViewerError("open-failed", "Microsoft Project viewer has been disposed."));
+          return captureMppTarget(file.name, project, locale, options, signal, () => disposed);
+        },
+      };
     } catch (error) {
       dispose();
       if (signal.aborted) signal.throwIfAborted();

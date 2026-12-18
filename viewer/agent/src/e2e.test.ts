@@ -26,6 +26,9 @@ const HDR_SAMPLE = resolve(REPO_ROOT, "viewer/plugins/hdr-image/examples/studio-
 const GEOTIFF_SAMPLE = resolve(REPO_ROOT, "viewer/plugins/general-raster/examples/sample-geotiff.tiff");
 const PSD_SAMPLE = resolve(REPO_ROOT, "viewer/plugins/photoshop/examples/sample_640×426.psd");
 const CAD2D_SAMPLE = resolve(REPO_ROOT, "viewer/plugins/cad-2d/examples/sample.dxf");
+const AUDIO_SAMPLE = resolve(REPO_ROOT, "viewer/plugins/browser-audio/examples/mp3-cbr.mp3");
+const MKV_SUBTITLE_SAMPLE = resolve(REPO_ROOT, "viewer/plugins/non-native-video/examples/mkv-avc-aac-subtitles.mkv");
+const IMAGE_SAMPLE = resolve(REPO_ROOT, "viewer/plugins/browser-image/examples/animated.webp");
 
 async function runCli(args: readonly string[], env?: Record<string, string | undefined>) {
   try {
@@ -173,12 +176,30 @@ describe("@anyfile/agent CLI & MCP end-to-end", { timeout: 60_000 }, () => {
     expect(rendered.exitCode).toBe(1);
     expect(JSON.parse(rendered.stderr).code).toBe("invalid-file");
 
-    // Non-extractor plugins (e.g. CAD/3D/Office rendered via Chromium) must still route normally.
+    // Non-extractor plugins (e.g. raster image rendered via Chromium) must still route normally.
+    const inspectedImage = await runCli(["inspect", IMAGE_SAMPLE]);
+    expect(inspectedImage.exitCode).toBe(0);
+    const imageInfo = JSON.parse(inspectedImage.stdout);
+    expect(imageInfo.pluginId).toBe("browser-image");
+    expect(imageInfo.capabilities).toEqual([]);
+
+    // Audio/video plugins now expose structured ./extract read capability (metadata + subtitles).
+    const inspectedAudio = await runCli(["inspect", AUDIO_SAMPLE]);
+    expect(inspectedAudio.exitCode).toBe(0);
+    const audioInfo = JSON.parse(inspectedAudio.stdout);
+    expect(audioInfo.pluginId).toBe("browser-audio");
+    expect(audioInfo.capabilities).toEqual(["read"]);
+
+    const readSubtitle = await runCli(["read", MKV_SUBTITLE_SAMPLE, "--target", "subtitle:1"]);
+    expect(readSubtitle.exitCode).toBe(0);
+    expect(readSubtitle.stdout).toContain("Hello from AnyFile subtitle track.");
+
+    // CAD/3D plugins now expose structured ./extract read capability.
     const inspectedCad = await runCli(["inspect", CAD2D_SAMPLE]);
     expect(inspectedCad.exitCode).toBe(0);
     const cadInfo = JSON.parse(inspectedCad.stdout);
     expect(cadInfo.pluginId).toBe("cad-2d");
-    expect(cadInfo.capabilities).toEqual([]);
+    expect(cadInfo.capabilities).toEqual(["read"]);
   });
 
   it("renders pure-pixel HDR and Photoshop files to bounded PNG via CLI without launching a browser", async () => {
@@ -267,7 +288,7 @@ describe("@anyfile/agent CLI & MCP end-to-end", { timeout: 60_000 }, () => {
 
       const tools = await rpc("tools/list", {});
       const toolNames = ((tools.result as { tools: { name: string }[] }).tools).map((t) => t.name);
-      expect(toolNames).toEqual(["list_directory", "inspect_file", "read_file", "query_file", "render_file"]);
+      expect(toolNames).toEqual(["list_directory", "inspect_file", "read_file", "search_file", "query_file", "render_file"]);
 
       // list_directory enumerates an allowed root's entries; file entries carry a full path.
       const listed = await rpc("tools/call", {
@@ -616,5 +637,34 @@ describe("@anyfile/agent CLI & MCP end-to-end", { timeout: 60_000 }, () => {
     expect(typeof report.node).toBe("string");
     expect(typeof report.vendorCacheRoot).toBe("string");
     expect(report.pluginCount).toBeGreaterThan(0);
+  }, 30_000);
+
+  it("inspects and runs read-only SQL queries on CSV spreadsheets via CLI", async () => {
+    const csvPath = join(tempDir, "orders.csv");
+    await writeFile(
+      csvPath,
+      "id,region,amount\n1,APAC,120\n2,EMEA,45\n3,APAC,280\n",
+      "utf8",
+    );
+
+    const inspected = await runCli(["inspect", csvPath]);
+    expect(inspected.exitCode).toBe(0);
+    const inspectJson = JSON.parse(inspected.stdout);
+    expect(inspectJson.pluginId).toBe("excel-workbook");
+    expect(inspectJson.capabilities).toContain("query");
+    expect(inspectJson.metadata.sheets[0].columns).toEqual(["id", "region", "amount"]);
+
+    const queried = await runCli([
+      "query",
+      csvPath,
+      "--sql",
+      'SELECT "region", SUM("amount") AS total FROM "Sheet1" WHERE "amount" >= 100 GROUP BY "region"',
+      "--json",
+    ]);
+    expect(queried.exitCode).toBe(0);
+    const queryJson = JSON.parse(queried.stdout);
+    expect(queryJson.pluginId).toBe("excel-workbook");
+    expect(queryJson.content).toContain("| APAC | 400 |");
+    expect(queryJson.content).not.toContain("EMEA");
   }, 30_000);
 });

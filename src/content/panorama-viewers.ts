@@ -61,7 +61,7 @@ export const panoramaViewerContents: readonly PanoramaViewerContent[] = [
     viewerId: "gopro-max",
     pluginId: "gopro-max",
     status: "published",
-    formatExtensions: ["360", "jpg"],
+    formatExtensions: ["360", "jpg", "36p"],
     copy: {
       en: {
         name: "GoPro MAX",
@@ -74,6 +74,7 @@ export const panoramaViewerContents: readonly PanoramaViewerContent[] = [
         formats: [
           { extension: "360", label: "Original 360° video", description: "Verified GoPro MAX 4096×1344 and MAX2 5952×1920 dual-track HEVC EAC layouts." },
           { extension: "jpg", label: "Panorama photo", description: "Verified 5760×2880 GoPro MAX equirectangular JPEG panoramas." },
+          { extension: "36p", label: "MAX2 panorama photo", description: "Verified 7680×3840 GoPro MAX2 equirectangular .36P panoramas." },
         ],
         highlights: ["Direct viewing of camera-original .360 files", "Interactive EAC-to-panorama projection in WebGL", "AAC stereo playback, seeking, volume and view controls"],
         openingSteps: ["Choose the original .360 recording or a verified GoPro MAX panorama JPEG.", "Anyfile validates GoPro metadata and the expected media-track layout.", "The supported tracks are decoded and rendered locally as an interactive panorama."],
@@ -96,6 +97,7 @@ export const panoramaViewerContents: readonly PanoramaViewerContent[] = [
         formats: [
           { extension: "360", label: "原始全景视频", description: "已验证 GoPro MAX 4096×1344 与 MAX2 5952×1920 双轨 HEVC EAC 布局。" },
           { extension: "jpg", label: "全景照片", description: "已验证的 5760×2880 GoPro MAX 等距柱状 JPEG 全景。" },
+          { extension: "36p", label: "MAX2 全景照片", description: "已验证的 7680×3840 GoPro MAX2 等距柱状 .36P 全景。" },
         ],
         highlights: ["直接查看相机原始 .360 文件", "通过 WebGL 交互映射 EAC 全景", "支持 AAC 立体声、播放、定位、音量与视角控制"],
         openingSteps: ["选择原始 .360 录像或已验证的 GoPro MAX 全景 JPEG。", "Anyfile 会校验 GoPro 元数据和预期的媒体轨道布局。", "受支持的轨道会在本地解码并渲染为可交互全景。"],

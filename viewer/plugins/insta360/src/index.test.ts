@@ -256,6 +256,22 @@ describe("Insta360 viewer protocol lifecycle", () => {
     expect(preview.close).toHaveBeenCalledOnce();
   });
 
+  it("skips FFmpeg fallback and opens embedded static preview directly for incompatible dual-track files", async () => {
+    const gl = fakeGl();
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(gl as unknown as WebGLRenderingContext);
+    const preview = { width: 1280, height: 640, close: vi.fn() };
+    vi.stubGlobal("createImageBitmap", vi.fn().mockResolvedValue(preview));
+    dualTrackMocks.open.mockRejectedValue(new ViewerError("unsupported-environment", "WebCodecs unavailable"));
+    const silentFixture = modernInsvBytes({ model: "X5", audioCodecs: [] });
+    const context = testContext(new File([silentFixture.bytes], "silent-x5.insv"));
+
+    const controller = await insta360Viewer.open(context.context);
+    expect(ffmpegMocks.open).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(gl.uniform1f).toHaveBeenCalledWith("uProjectionKind", 3));
+    await controller.dispose();
+    expect(preview.close).toHaveBeenCalledOnce();
+  });
+
   it("disposes a dual-track playback that finishes opening after abort", async () => {
     vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(fakeGl() as unknown as WebGLRenderingContext);
     let resolvePlayback!: (playback: { dispose: () => Promise<void> }) => void;
@@ -375,6 +391,22 @@ describe("Insta360 viewer protocol lifecycle", () => {
     const context = testContext(front);
     await expect(insta360Viewer.open({ ...context.context, workspace: memoryWorkspace([front, otherBack]) }))
       .rejects.toMatchObject({ code: "missing-related-file" });
+  });
+
+  it("pairs renamed INSV files that retain their _00/_10 lens roles", async () => {
+    const gl = fakeGl();
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(gl as unknown as WebGLRenderingContext);
+    Object.defineProperty(HTMLVideoElement.prototype, "videoWidth", { configurable: true, get: () => 2880 });
+    Object.defineProperty(HTMLVideoElement.prototype, "videoHeight", { configurable: true, get: () => 2880 });
+    vi.mocked(URL.createObjectURL).mockReturnValueOnce("blob:front").mockReturnValueOnce("blob:back");
+    const fixture = x3InsvBytes();
+    const front = new File([fixture.bytes], "vacation_00.insv");
+    const back = new File([fixture.bytes], "vacation_10.insv");
+    const context = testContext(back);
+
+    const controller = await insta360Viewer.open({ ...context.context, workspace: memoryWorkspace([front, back]) });
+    expect(context.container.querySelectorAll("video")).toHaveLength(2);
+    await controller.dispose();
   });
 
   it("maps insufficient GPU capacity to resource-limit and cleans partial image state", async () => {

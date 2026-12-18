@@ -54,6 +54,7 @@ describe("document and office routing", () => {
       ["workbook.xlsx", "excel-workbook", 3],
       ["workbook.ods", "excel-workbook", 3],
       ["slides.pptx", "powerpoint-presentation", 4],
+      ["show.ppsx", "powerpoint-presentation", 4],
     ] as const) {
       const resolved = await resolveViewerRegistrations(
         new File([officeBytes], name), viewerRegistrations,
@@ -118,6 +119,8 @@ describe("document and office routing", () => {
       .toEqual(["legacy-office", "hex-viewer"]);
     expect(findViewerRegistrations("slides.pptx", viewerRegistrations).map(({ manifest }) => manifest.id))
       .toEqual(["powerpoint-presentation", "archive-metadata-viewer", "hex-viewer"]);
+    expect(findViewerRegistrations("slides.ppsx", viewerRegistrations).map(({ manifest }) => manifest.id))
+      .toEqual(["powerpoint-presentation", "archive-metadata-viewer", "hex-viewer"]);
     expect(findViewerRegistrations("deck.ppt", viewerRegistrations).map(({ manifest }) => manifest.id))
       .toEqual(["legacy-office", "hex-viewer"]);
     expect(findViewerRegistrations("book.xlsx", viewerRegistrations).map(({ manifest }) => manifest.id))
@@ -130,6 +133,10 @@ describe("document and office routing", () => {
       expect(findViewerRegistrations(`invite.${extension}`, viewerRegistrations).map(({ manifest }) => manifest.id))
         .toEqual(["calendar-contacts", "hex-viewer"]);
     }
+    for (const extension of ["ofx", "qfx", "qbo"]) {
+      expect(findViewerRegistrations(`statement.${extension}`, viewerRegistrations).map(({ manifest }) => manifest.id))
+        .toEqual(["ofx-statement", "hex-viewer"]);
+    }
     expect(findViewerRegistrations("archive.mbox", viewerRegistrations).map(({ manifest }) => manifest.id))
       .toEqual(["mbox-archive", "hex-viewer"]);
   });
@@ -141,6 +148,16 @@ describe("document and office routing", () => {
       { signal: new AbortController().signal },
     );
     expect(resolved[0].registration.manifest.id).toBe("mbox-archive");
+    expect(resolved[0].supportLevel).toBe(3);
+  });
+
+  it("routes a real OFX statement to the OFX viewer when probing bytes", async () => {
+    const ofxBytes = readFileSync(join(process.cwd(), "viewer/plugins/ofx-statement/examples/checking.ofx"));
+    const resolved = await resolveViewerRegistrations(
+      new File([new Uint8Array(ofxBytes)], "statement.ofx"), viewerRegistrations,
+      { signal: new AbortController().signal },
+    );
+    expect(resolved[0].registration.manifest.id).toBe("ofx-statement");
     expect(resolved[0].supportLevel).toBe(3);
   });
 

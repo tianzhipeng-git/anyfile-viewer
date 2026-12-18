@@ -1,4 +1,16 @@
-import type { Locale } from "@anyfile/viewer-protocol";
+import {
+  ViewerError,
+  abortError,
+  type CaptureImageOptions,
+  type Locale,
+} from "@anyfile/viewer-protocol";
+import {
+  canvasToPngBlob,
+  combineCaptureSignal,
+  computeCaptureDimensions,
+  parseIndexedCaptureTarget,
+  validateCaptureOptions,
+} from "@anyfile/viewer-rendering/capture";
 import {
   createPagedDocumentViewport,
   type PageSize,
@@ -27,6 +39,7 @@ export function createXpsView(
   copy: XpsCopy,
 ) {
   let disposed = false;
+  const lifetime = new AbortController();
   const pages = new Map<number, Promise<XpsPage>>([[0, Promise.resolve(firstPage)]]);
   const texts = new Map<number, PagedTextLayer | null>();
 
@@ -110,11 +123,48 @@ export function createXpsView(
     copy: { noOutline: copy.noOutline, renderFailed: copy.renderFailed },
   });
 
+  const captureImage = async (options: CaptureImageOptions): Promise<Blob> => {
+    validateCaptureOptions(options, lifetime.signal, disposed, "XPS viewer");
+    const pageIndex = parseIndexedCaptureTarget(options.target, doc.pages.length, ["page"], "XPS page");
+    const drawSignal = combineCaptureSignal(lifetime.signal, options.signal);
+    const model = await page(pageIndex);
+    if (options.signal?.aborted) throw abortError();
+    if (disposed || lifetime.signal.aborted) {
+      throw new ViewerError("open-failed", "XPS viewer has been disposed.");
+    }
+    if (!Number.isFinite(model.width) || !Number.isFinite(model.height) || model.width <= 0 || model.height <= 0) {
+      throw new ViewerError("invalid-file", "XPS page has invalid dimensions.");
+    }
+    const { width, height } = computeCaptureDimensions(
+      model.width * 2,
+      model.height * 2,
+      options.maxDimension,
+      XPS_LIMITS.maxRenderPixels,
+    );
+    const canvas = document.createElement("canvas");
+    try {
+      const rendered = await draw(pageIndex, canvas, width, height, drawSignal);
+      if (options.signal?.aborted) throw abortError();
+      if (disposed || lifetime.signal.aborted) {
+        throw new ViewerError("open-failed", "XPS viewer has been disposed.");
+      }
+      if (!rendered) {
+        throw new ViewerError("open-failed", "Failed to render XPS page to canvas.");
+      }
+      return await canvasToPngBlob(canvas, "XPS page");
+    } finally {
+      canvas.width = 0;
+      canvas.height = 0;
+    }
+  };
+
   return {
     root: viewport.root,
+    captureImage,
     dispose() {
       viewport.dispose();
       disposed = true;
+      lifetime.abort();
       resources.dispose();
       void pkg.close();
     },

@@ -9,15 +9,33 @@ export interface InsvName {
   readonly group: string;
 }
 
-const INSV_NAME = /^(?:PRO_)?VID_(\d{8})_(\d{6})_(00|10)_(\d+)\.insv$/i;
+const CANONICAL_INSV_NAME = /^(.*?)VID_(\d{8})_(\d{6})_(00|10)_(\d+)(.*)\.insv$/i;
+const SUFFIX_ROLE_INSV_NAME = /^(.+?)[_-](00|10)(?:[_-](\d+))?(\s*\(\d+\))?\.insv$/i;
+const PREFIX_ROLE_INSV_NAME = /^(00|10)[_-](.+)\.insv$/i;
 
 export function parseInsvName(name: string): InsvName | undefined {
-  const match = INSV_NAME.exec(name);
-  if (!match) return undefined;
-  return {
-    role: match[3] as InsvRole,
-    group: `${match[1]}_${match[2]}_${match[4]}`,
-  };
+  const canonical = CANONICAL_INSV_NAME.exec(name);
+  if (canonical) {
+    return {
+      role: canonical[4] as InsvRole,
+      group: `${canonical[1].toLowerCase()}|${canonical[2]}_${canonical[3]}_${canonical[5]}|${canonical[6].toLowerCase()}`,
+    };
+  }
+  const suffixRole = SUFFIX_ROLE_INSV_NAME.exec(name);
+  if (suffixRole) {
+    return {
+      role: suffixRole[2] as InsvRole,
+      group: `suffix|${suffixRole[1].toLowerCase()}|${suffixRole[3] ?? ""}|${(suffixRole[4] ?? "").trim()}`,
+    };
+  }
+  const prefixRole = PREFIX_ROLE_INSV_NAME.exec(name);
+  if (prefixRole) {
+    return {
+      role: prefixRole[1] as InsvRole,
+      group: `prefix|${prefixRole[2].toLowerCase()}`,
+    };
+  }
+  return undefined;
 }
 
 export interface InsvPair {

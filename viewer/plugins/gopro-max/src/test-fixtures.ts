@@ -17,7 +17,10 @@ function jpegSegment(marker: number, payload: Uint8Array) {
   return result;
 }
 
-export function goProMaxPhotoBytes(model = "GoPro Max") {
+export function goProMaxPhotoBytes(options: { model?: string; width?: number; height?: number } = {}) {
+  const model = options.model ?? "GoPro Max";
+  const width = options.width ?? 5760;
+  const height = options.height ?? 2880;
   const make = encoder.encode("GoPro\0");
   const modelBytes = encoder.encode(`${model}\0`);
   const ifdBytes = 2 + 2 * 12 + 4;
@@ -37,7 +40,7 @@ export function goProMaxPhotoBytes(model = "GoPro Max") {
   const values = 8 + ifdBytes;
   writeAscii(10, 0x010f, make, values);
   writeAscii(22, 0x0110, modelBytes, values + make.length);
-  const sof = new Uint8Array([8, 0x0b, 0x40, 0x16, 0x80, 3, 1, 0x11, 0, 2, 0x11, 0, 3, 0x11, 0]);
+  const sof = new Uint8Array([8, height >> 8, height & 0xff, width >> 8, width & 0xff, 3, 1, 0x11, 0, 2, 0x11, 0, 3, 0x11, 0]);
   const xmp = encoder.encode("http://ns.adobe.com/xap/1.0/\0<GPano:UsePanoramaViewer>True</GPano:UsePanoramaViewer><GPano:ProjectionType>equirectangular</GPano:ProjectionType>");
   return concatenate(new Uint8Array([0xff, 0xd8]), jpegSegment(0xe1, concatenate(encoder.encode("Exif\0\0"), tiff)), jpegSegment(0xe1, xmp), jpegSegment(0xc0, sof), new Uint8Array([0xff, 0xda]));
 }

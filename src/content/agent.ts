@@ -42,10 +42,10 @@ const english: AgentPageContent = {
   description:
     "Let Coding Agents and MCP clients inspect, extract, query, and render unfamiliar local binary files without uploading them.",
   intro:
-    "anyfile brings the web viewer’s local multi-format engine to AI agents. Instead of one tool per file format, it offers four uniform read-only operations, inspect, read, query, and render, backed by the same format plugins as the web viewer.",
+    "anyfile brings the web viewer’s local multi-format engine to AI agents. Instead of one tool per file format, it offers five uniform read-only operations, inspect, read, search, query, and render, backed by the same format plugins as the web viewer.",
   ctaViewer: "Open web viewer",
   ctaGitHub: "anyfile-cli on npm",
-  toolsTitle: "Four unified tools",
+  toolsTitle: "Unified tools",
   toolsDescription:
     "CLI subcommands and MCP tools share the same core runtime, pagination cursors, byte budgets, and structured error codes.",
   toolColMcp: "MCP tool",
@@ -65,16 +65,22 @@ const english: AgentPageContent = {
         "Read structured Markdown, tables, or JSON by target with bounded pagination (default 48 KiB, max 256 KiB).",
     },
     {
+      mcp: "search_file",
+      cli: "anyfile search <path> --query <kw> [--target id...] [--case-sensitive] [--json]",
+      summary:
+        "Search a keyword across all readable targets (pages, sheets, folders, tables) in one call and return matching target IDs with bounded snippets.",
+    },
+    {
       mcp: "query_file",
       cli: "anyfile query <path> --sql <sql> [--max-bytes n]",
       summary:
-        "Run read-only SQL queries on supported database files such as SQLite and DuckDB.",
+        "Run read-only SQL queries (filtering, column projection, aggregation, joins) on supported database and spreadsheet files such as SQLite, DuckDB, Parquet, Excel, CSV, and TSV.",
     },
     {
       mcp: "render_file",
-      cli: "anyfile render <path> [--target id] [--max-dim px] --out preview.png",
+      cli: "anyfile render <path> [--target id...] [--max-dim px] (--out preview.png | --out-dir dir)",
       summary:
-        "Render a bounded PNG preview (default 1600 px, max 4096 px) for images, documents, CAD, or 3D models.",
+        "Render one or more bounded PNG previews (default 1600 px, max 4096 px) for images, documents, CAD, or 3D models, reusing one browser session for batch targets.",
     },
   ],
   connectTitle: "Two ways to connect",
@@ -84,7 +90,7 @@ const english: AgentPageContent = {
     {
       title: "Skill + CLI",
       audience: "For agents that can run shell commands: Claude Code, Codex, Cursor, Gemini CLI, and similar.",
-      body: "Install the anyfile skill into your project or user skills folder. It tells the agent when a file needs anyfile and how to follow the inspect → read / query / render workflow. The agent runs the CLI on demand through npx -y anyfile-cli, or you can install it globally with npm i -g anyfile-cli.",
+      body: "Install the anyfile skill into your project or user skills folder. It tells the agent when a file needs anyfile and how to follow the inspect → read / search / query / render workflow. The agent runs the CLI on demand through npx -y anyfile-cli, or you can install it globally with npm i -g anyfile-cli.",
       code: `npx skills add tianzhipeng-git/anyfile-skills
 
 # Claude Code can also use the plugin marketplace
@@ -100,7 +106,7 @@ anyfile render ./drawing.dwg --out preview.png`,
     {
       title: "MCP server",
       audience: "For clients without a shell: Claude Desktop, chat apps, and other MCP hosts.",
-      body: "Add the stdio server to your client configuration. Only the startup directory and each --allow-dir root are readable. The four tools return the same results and error codes as the CLI, and render_file returns the PNG as image content.",
+      body: "Add the stdio server to your client configuration. Only the startup directory and each --allow-dir root are readable. The five tools return the same results and error codes as the CLI, and render_file returns the PNG as image content.",
       code: `{
   "mcpServers": {
     "anyfile": {
@@ -134,10 +140,10 @@ const chinese: AgentPageContent = {
   description:
     "让 Coding Agent 与 MCP 客户端在本地只读识别、提取、查询并渲染冷门与专有二进制文件，无需上传文件。",
   intro:
-    "anyfile 把 Web 查看器的本地多格式引擎开放给 AI Agent。它不按格式拆分工具，而是提供 inspect、read、query、render 四个统一的只读操作，与 Web 查看器共享同一套格式插件。",
+    "anyfile 把 Web 查看器的本地多格式引擎开放给 AI Agent。它不按格式拆分工具，而是提供 inspect、read、search、query、render 五个统一的只读操作，与 Web 查看器共享同一套格式插件。",
   ctaViewer: "打开 Web 查看器",
   ctaGitHub: "npm 上的 anyfile-cli",
-  toolsTitle: "四个统一工具",
+  toolsTitle: "统一工具集",
   toolsDescription:
     "CLI 子命令与 MCP 工具共享同一核心运行时、分页游标、字节预算与结构化错误码。",
   toolColMcp: "MCP 工具",
@@ -155,14 +161,19 @@ const chinese: AgentPageContent = {
       summary: "按目标分块读取结构化 Markdown、表格或 JSON，默认预算 48 KiB、硬上限 256 KiB。",
     },
     {
+      mcp: "search_file",
+      cli: "anyfile search <path> --query <kw> [--target id...] [--case-sensitive] [--json]",
+      summary: "一次调用跨所有可读目标（PDF 页、Excel 工作表、PST 文件夹、数据表等）检索关键字，返回命中目标 ID 与有界上下文片段。",
+    },
+    {
       mcp: "query_file",
       cli: "anyfile query <path> --sql <sql> [--max-bytes n]",
-      summary: "对支持 SQL 引擎的数据库文件（如 SQLite、DuckDB）执行只读 SQL 查询。",
+      summary: "对支持 SQL 查询的数据库与表格文件（如 SQLite、DuckDB、Parquet、Excel、CSV、TSV）执行只读筛选、列投影、聚合与连接查询。",
     },
     {
       mcp: "render_file",
-      cli: "anyfile render <path> [--target id] [--max-dim px] --out preview.png",
-      summary: "为图像、文档、CAD 或 3D 模型生成有界 PNG 预览（默认最大边 1600 px，上限 4096 px）。",
+      cli: "anyfile render <path> [--target id...] [--max-dim px] (--out preview.png | --out-dir dir)",
+      summary: "为图像、文档、CAD 或 3D 模型生成单张或批量有界 PNG 预览（默认最大边 1600 px，上限 4096 px；多目标复用单次浏览器会话）。",
     },
   ],
   connectTitle: "两种接入方式",
@@ -171,7 +182,7 @@ const chinese: AgentPageContent = {
     {
       title: "Skill + CLI",
       audience: "适用于能执行命令行的 Agent：Claude Code、Codex、Cursor、Gemini CLI 等。",
-      body: "把 anyfile Skill 安装到项目或用户的 skills 目录。它告诉 Agent 哪些文件需要用 anyfile，以及如何按 inspect → read / query / render 的流程处理。Agent 会按需通过 npx -y anyfile-cli 调用 CLI，也可以用 npm i -g anyfile-cli 全局安装。",
+      body: "把 anyfile Skill 安装到项目或用户的 skills 目录。它告诉 Agent 哪些文件需要用 anyfile，以及如何按 inspect → read / search / query / render 的流程处理。Agent 会按需通过 npx -y anyfile-cli 调用 CLI，也可以用 npm i -g anyfile-cli 全局安装。",
       code: `npx skills add tianzhipeng-git/anyfile-skills
 
 # Claude Code 也可以通过插件市场安装
@@ -187,7 +198,7 @@ anyfile render ./drawing.dwg --out preview.png`,
     {
       title: "MCP 服务",
       audience: "适用于不能执行命令行的客户端：Claude Desktop、聊天应用及其他 MCP 宿主。",
-      body: "在客户端配置中添加 stdio 服务。只有启动目录和每个 --allow-dir 目录可读。四个工具的结果与错误码和 CLI 一致，render_file 以图片内容返回 PNG。",
+      body: "在客户端配置中添加 stdio 服务。只有启动目录和每个 --allow-dir 目录可读。五个工具的结果与错误码和 CLI 一致，render_file 以图片内容返回 PNG。",
       code: `{
   "mcpServers": {
     "anyfile": {
