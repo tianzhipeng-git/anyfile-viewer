@@ -371,6 +371,19 @@ importers:
 
   viewer/i18n: {}
 
+  viewer/media-extract:
+    dependencies:
+      '@anyfile/viewer-protocol':
+        specifier: workspace:*
+        version: link:../protocol
+      mediabunny:
+        specifier: 1.55.3
+        version: 1.55.3
+    devDependencies:
+      '@anyfile/viewer-test':
+        specifier: workspace:*
+        version: link:../testing
+
   viewer/plugins/archive:
     dependencies:
       '@anyfile/viewer-protocol':
@@ -395,6 +408,9 @@ importers:
       '@anyfile/browser-video-viewer':
         specifier: workspace:*
         version: link:../browser-video
+      '@anyfile/media-extract':
+        specifier: workspace:*
+        version: link:../../media-extract
       '@anyfile/non-native-video-viewer':
         specifier: workspace:*
         version: link:../non-native-video
@@ -424,6 +440,9 @@ importers:
 
   viewer/plugins/browser-video:
     dependencies:
+      '@anyfile/media-extract':
+        specifier: workspace:*
+        version: link:../../media-extract
       '@anyfile/viewer-protocol':
         specifier: workspace:*
         version: link:../../protocol
@@ -821,6 +840,9 @@ importers:
       '@anyfile/ffmpeg-playback':
         specifier: workspace:*
         version: link:../../ffmpeg-playback
+      '@anyfile/media-extract':
+        specifier: workspace:*
+        version: link:../../media-extract
       '@anyfile/viewer-protocol':
         specifier: workspace:*
         version: link:../../protocol
@@ -834,6 +856,9 @@ importers:
       '@anyfile/ffmpeg-playback':
         specifier: workspace:*
         version: link:../../ffmpeg-playback
+      '@anyfile/media-extract':
+        specifier: workspace:*
+        version: link:../../media-extract
       '@anyfile/viewer-protocol':
         specifier: workspace:*
         version: link:../../protocol
@@ -1257,6 +1282,9 @@ importers:
 
   viewer/plugins/non-native-audio:
     dependencies:
+      '@anyfile/media-extract':
+        specifier: workspace:*
+        version: link:../../media-extract
       '@anyfile/non-native-video-viewer':
         specifier: workspace:*
         version: link:../non-native-video
@@ -1276,6 +1304,9 @@ importers:
 
   viewer/plugins/non-native-video:
     dependencies:
+      '@anyfile/media-extract':
+        specifier: workspace:*
+        version: link:../../media-extract
       '@anyfile/viewer-protocol':
         specifier: workspace:*
         version: link:../../protocol

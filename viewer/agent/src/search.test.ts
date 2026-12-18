@@ -29,7 +29,8 @@ const SQLITE_SAMPLE = resolve(REPO_ROOT, "viewer/plugins/sqlite/examples/sample.
 const EXCEL_SAMPLE = resolve(REPO_ROOT, "viewer/plugins/excel/examples/demo.xlsx");
 const PST_SAMPLE = resolve(REPO_ROOT, "viewer/plugins/pst/examples/dist-list.pst");
 const CAD2D_SAMPLE = resolve(REPO_ROOT, "viewer/plugins/cad-2d/examples/sample.dxf");
-const AUDIO_SAMPLE = resolve(REPO_ROOT, "viewer/plugins/browser-audio/examples/mp3-cbr.mp3");
+const MKV_SUBTITLE_SAMPLE = resolve(REPO_ROOT, "viewer/plugins/non-native-video/examples/mkv-avc-aac-subtitles.mkv");
+const IMAGE_SAMPLE = resolve(REPO_ROOT, "viewer/plugins/browser-image/examples/animated.webp");
 
 function dummyContext(): ExtractContext {
   const bytes = new Uint8Array();
@@ -282,8 +283,14 @@ describe("@anyfile/agent cross-target search integration", { timeout: 60_000 }, 
       expect(cadHit.pluginId).toBe("cad-2d");
       expect(cadHit.totalMatches).toBeGreaterThan(0);
 
+      // MKV video with embedded subtitles: searches metadata and subtitle targets.
+      const mkvHit = await service.searchFile(MKV_SUBTITLE_SAMPLE, { query: "Hello from AnyFile" });
+      expect(mkvHit.pluginId).toBe("non-native-video");
+      expect(mkvHit.totalMatches).toBeGreaterThan(0);
+      expect(mkvHit.hits.some((h) => h.target === "subtitle:1")).toBe(true);
+
       // Non-readable plugin returns unsupported-capability.
-      await expect(service.searchFile(AUDIO_SAMPLE, { query: "track" })).rejects.toMatchObject({
+      await expect(service.searchFile(IMAGE_SAMPLE, { query: "webp" })).rejects.toMatchObject({
         code: "unsupported-capability",
       });
     } finally {

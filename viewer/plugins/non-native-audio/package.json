@@ -7,9 +7,11 @@
     ".": "./src/index.ts",
     "./manifest": "./src/manifest.ts",
     "./browser-probe": "./src/browser-probe.ts",
-    "./probe": "./src/probe.ts"
+    "./probe": "./src/probe.ts",
+    "./extract": "./src/extract.ts"
   },
   "dependencies": {
+    "@anyfile/media-extract": "workspace:*",
     "@anyfile/non-native-video-viewer": "workspace:*",
     "@anyfile/viewer-protocol": "workspace:*",
     "@anyfile/viewer-rendering": "workspace:*",
