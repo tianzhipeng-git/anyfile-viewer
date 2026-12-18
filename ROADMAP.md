@@ -12,6 +12,8 @@
 - 每周 review：`docs/dev-loop/agent-weekly-review.md`
 
 ## 需求
+- [ ] 高 | 修复 `mesh-3d`（`viewer/plugins/mesh-3d`）`.skp` 大模型打开失败率高与加载耗时过长问题 | GA4 近 7 天真实用户 `.skp` 打开 6 次失败（4 次 `resource-limit` 含 `100mb_1gb` 124.5s 超时、2 次 `invalid-file`）对比 6 次成功，且 `10_100mb` 成功平均耗时 22.8s
+- [ ] 低 | 修复 `browser-video`（`viewer/plugins/browser-video`）、`non-native-video`（`viewer/plugins/non-native-video`）与 `gopro-max`（`viewer/plugins/gopro-max`）超过 1 GB 的 `.mov` / `.360` 大文件探测失败与慢探测问题 | GA4 近 7 天真实用户 `over_1gb` `.mov` 出现 1 次 `probe-rejected:isobmff` 回退，`over_1gb` `.360` 出现 1 次 `preview_error` 与 1 次耗时 7.0s 的取消加载
 - [ ] 中 | 修复 Agent `--entry` 递归路由（`resolveEntryChain`）仅按扩展名候选匹配导致内嵌附件读取失败的问题 | 提取出的内嵌文件（如 `invoice.xml`、`checklist.txt`）命中仅凭扩展名匹配的插件（`excel-workbook`/`ace-code-text`）后直接失败或报 `unsupported-capability`；应在候选失败后回退其他候选或按内容 probe 重新路由，并补齐 `mbox`/`iso`/`pdf` 的 `--entry` 链路单测
 - [ ] 中 | 为分层设计插件 `ora-krita`（`.ora`/`.kra`）与 `pixelmator-pxd`（`.pxd`）补齐 `./extract` 与 Node 侧 `renderImage` | 补齐图层树/画布元数据提取与免浏览器合图预览，与 `photoshop-document` 能力对齐
 - [ ] 中 | 为 `mesh-3d`（`viewer/plugins/mesh-3d`）补齐 glTF/GLB 的 Draco、Meshopt 与 KTX2 压缩扩展支持 | `docs/domains/3d.md` 与 `viewer/plugins/mesh-3d/README.md` 列为缺口，现代 glTF/GLB 普遍启用压缩
@@ -20,6 +22,14 @@
 - [ ] 中 | 为 `sqlite-database`（`viewer/plugins/sqlite`）与 `duckdb-data`（`viewer/plugins/duckdb`）Web 端增加只读 SQL 查询控制台 | 两者 README 均记录 Web 端仅支持内置分页，不支持自定义只读 SQL 查询
 - [ ] 中 | `archive-metadata-viewer` 补齐 `.7z` 归档目录查看与 `--entry` 子项读取 | macOS 与浏览器原生打不开 `.7z`，搜索需求高；同步在 `viewer/plugins/archive/src/extract.ts` 接入 `openEntry` 完善 Agent 读取能力
 - [ ] 中 | 音视频播放时自动发现并加载工作区同名字幕文件（`.srt` / `.vtt` / `.ass`） | 播放 `browser-video`/`non-native-video`/`ffmpeg-video` 及音频插件时，通过 `WorkspaceReader` 自动查找工作区匹配字幕文件并支持切换展示
+- [ ] 低 | 为 `@anyfile/agent`（`viewer/agent`）批量渲染（CLI `render --target` 与 MCP `render_file` 的 `targets`）支持连续范围语法（如 `page:1-5` / `slide:1-10`） | 当前多页 PDF/PPTX/OFD/XPS 批量出图需逐个枚举 target，Agent 调用冗长且易超参数上限
+- [ ] 低 | 为 `word-document`（`viewer/plugins/word`，`.docx`）与 `powerpoint-presentation`（`viewer/plugins/powerpoint`，`.pptx`）的 `./extract` 补齐内嵌附件与媒体文件的 `openEntry` 读取 | 与 `pdf`/`outlook-pst`/`mbox-archive`/`iso-image`/`archive-metadata-viewer` 的 `--entry` 能力对齐，便于 Agent 直接读取文档内嵌表格、图表或附件
+- [ ] 中 | 为 `scientific-data`（`viewer/plugins/scientific-data`）补齐按数据集 `target` 渲染 2D 切片热力图（`captureImage` 与 Node 侧 `renderImage`） | 当前未实现 target 级出图，Agent 调用 `render --target <dataset>` 时只能退化为整页截图
+- [ ] 中 | 为 `archive-metadata-viewer`（`viewer/plugins/archive`，`.rar`）与 `outlook-pst`（`viewer/plugins/pst`，内嵌邮件附件）补齐 Agent `openEntry` 子项读取 | `archive` 当前跳过 RAR 子项读取，`pst` README 记录内嵌邮件附件仅列出不展开
+- [ ] 中 | 为 `archive-metadata-viewer`（`viewer/plugins/archive`）补齐 `.tar.bz2` / `.tar.xz` / `.tar.zst` 压缩 TAR 目录浏览与 `openEntry` 读取 | `viewer/plugins/archive/README.md` 记录当前仅 `.tar.gz`/`.tgz`/`.crate` 展开内部 TAR 目录，其余压缩 TAR 仅展示外层流头；Linux 与开源分发高频格式
+- [ ] 中 | 为 `jupyter-notebook`（`viewer/plugins/jupyter-notebook`）补齐单元格内嵌输出图片（PNG/JPEG/安全 SVG）展示与 Agent `openEntry`/`renderImage` 提取 | `docs/domains/developer.md` 与插件 README 记录当前内嵌图表仅显示字节占位，数据科学 notebook 普遍依赖内嵌可视化输出
+- [ ] 中 | 为 `ifc`（`viewer/plugins/ifc`）Web 端与 `./extract` 补齐 BIM 属性集（`IfcPropertySet`）与空间层级树（Project/Site/Building/Storey） | `viewer/plugins/ifc/README.md` 记录缺少属性表与完整空间层级，建筑工程与 Agent 查属性刚需强
+- [ ] 中 | 为 `cad-2d`（`viewer/plugins/cad-2d`）补齐二进制 DXF（Binary DXF）解析支持 | `docs/domains/3d.md` 与 `viewer/plugins/cad-2d/README.md` 记录当前仅支持 ASCII DXF，AutoCAD 与机械 CAD 导出的二进制 `.dxf` 无法打开
 - [ ] 中 | 新增 OpenDocument 文稿与演示查看器及 `./extract`（`.odt` / `.odp`） | 当前仅在 `archive-metadata-viewer` 显示 ZIP 容器目录（`word`/`powerpoint` README 均列为不支持）；LibreOffice 与政务办公高频格式，免装桌面套件本地查看与 Agent 读取刚需强
 - [ ] 中 | 新增商业智能报表查看器与 `./extract`（`.pbix` / `.pbit` / `.twb` / `.twbx`） | Power BI（macOS 无原生客户端）与 Tableau 属重型桌面软件且含企业机密指标严禁上传，支持本地检视数据模型、计算字段与页面结构
 - [ ] 中 | 新增 Windows 元文件矢量查看器（`.wmf` / `.emf`） | `docs/domains/images.md` 候选；遗留 Office 与 CAD 导出高频矢量格式，macOS/Linux 与浏览器原生无法打开（`open emf on mac` 搜索痛点强）
@@ -36,6 +46,15 @@
 - [ ] 中 | 新增 Apache Avro 数据查看器（`.avro`） | 大数据/Kafka/数据仓库高频二进制导出格式，与 Parquet/Arrow 互补；本地常需 Java/Spark 工具且生产数据不便上传
 - [ ] 中 | 新增 ONNX 神经网络模型查看器（`.onnx`） | 扩展 `ml-weights` 覆盖跨框架模型标准，免安装 Python/Netron 即可查看网络拓扑、opset、输入输出张量与参数统计（涉密模型免上传）
 - [ ] 中 | 新增 GIMP 原生图像查看器（`.xcf`） | `docs/domains/images.md` 已记录；`open xcf without gimp` 搜索需求高，补齐与 PSD/Krita/PXD 对齐的图层图像覆盖
+- [ ] 中 | 新增 PCB 制造 Gerber 与钻孔查看器及 `./extract`（`.gbr` / `.gtl` / `.gbl` / `.gts` / `.gbs` / `.gto` / `.gbo` / `.drl`） | Web 与 Agent 双端高价值；`gerber viewer online` 搜索需求强，商业电路板设计高度涉密不愿上传云端，常规依赖 KiCad/Altium/CAM350 等重型 EDA 软件，支持本地检视各铜层/丝印/钻孔摘要与渲染预览
+- [ ] 低 | 新增 Garmin FIT 运动与生理记录查看器及 `./extract`（`.fit`） | Web 与 Agent 双端高价值；`open fit file online` / `garmin fit viewer` 搜索痛点强，文件含住址 GPS 轨迹与心率健康数据隐私极高，专有二进制协议无法被 AI Agent 直接读取
+- [ ] 中 | 新增 Microsoft OneNote 笔记查看器及 `./extract`（`.one` / `.onepkg`） | Web 与 Agent 双端高价值；macOS/Linux 用户 `open .one file without onenote` 搜索需求强，个人与企业笔记高度私密不愿上传在线转换器，专有二进制格式无法被 Agent 原生解析
+- [ ] 低 | 新增应用程序崩溃转储 Minidump 查看器及 `./extract`（`.dmp` / `.mdmp`） | Agent 与研发高频刚需；macOS/Linux 排查 Windows/Breakpad/Crashpad 崩溃缺乏免装 WinDbg 的只读工具，转储含敏感进程与内存信息严禁上传，适合提取异常、线程、模块清单与系统摘要
+- [ ] 中 | 新增机器人与具身智能录包查看器及 `./extract`（`.mcap` / `.bag`） | Agent 与机器人工程高价值；ROS 1 `.bag` 与 ROS 2/Foxglove `.mcap` 为标准二进制遥测录包，常规依赖重型 ROS/Foxglove 环境且采集数据涉密不便上传，支持本地检视 Topic/Schema 与消息抽样
+- [ ] 中 | 新增操作系统安装包只读检视器及 `./extract`（`.msi` / `.deb` / `.rpm`） | Agent 供应链审计与跨平台高频需求；在 macOS/Linux/Windows 跨平台检视安装包元数据、文件清单与安装脚本无需执行不可信安装程序，避免安全风险且 Agent 无法直接读取二进制包头与数据库流
+- [ ] 低 | 新增天文与科学 FITS 图像及表格查看器及 `./extract`（`.fits` / `.fts`） | `docs/domains/images.md` 候选；科研与天文爱好者 `fits viewer online` 需求明确，免装重型 DS9/FITS Liberator 即可本地查看 HDU 头、WCS 元数据、图像与数据表，亦便于 Agent 直接提取科学表与头字段
+- [ ] 高 | 新增 Rhino 3D 模型查看器及 `./extract`（`.3dm`） | 工业设计与建筑高频痛点；`open 3dm file without rhino` 搜索需求高，Rhinoceros 为昂贵商业桌面软件且设计模型属核心商业机密严禁上传云端，补齐 CAD/3D 覆盖
+- [ ] 高 | 新增汽车与测试测量 ASAM MDF4 波形查看器及 `./extract`（`.mf4` / `.mdf`） | 汽车电子与嵌入式高频二进制格式；依赖昂贵桌面套件（Vector CANoe/CANalyzer）且路测 CAN/ECU 数据严格保密，分块压缩二进制结构无法被 AI Agent 用短脚本解析
 - [ ] 高 | 实现本地分屏文件对比（Side-by-Side Diff） | 法务/财务/研发/设计师高频需免上传对比两份敏感文件（PDF/DOCX 文档、表格、图片/PSD 卷帘与像素差值、代码/JSON）；跨插件复用现有渲染器，打造强差异化平台能力
 - [ ] 中 | 为 `StructuredExtractor` 增加按文件/会话级解析缓存（`openSession` 或 Worker 侧有界 LRU） | 避免 `searchExtractor` 跨目标检索与连续 MCP 调用对同一重型 WASM/ZIP/Office/CAD 文件重复全量解析，显著提速并消除 CI 超时风险
 - [ ] 中 | 抽取共享 `./extract` 与 Inspector 插件工厂并在 `scripts/check-repo.mjs` 增加 `reportPreview` 门禁 | 在 `@anyfile/viewer-protocol` 抽取 `mapExtractorError` 与目标过滤分页辅助、在 `@anyfile/viewer-ui` 提供自动上报 `reportPreview` 的 `createInspectorViewer`，消除 34 处重复 `mapError` 与 27/76 插件漏报 `unmeasured` 问题
