@@ -28,7 +28,7 @@
 
 ## Agent extract
 
-[src/extract.ts](src/extract.ts) 复用 `parse.ts` / `load.ts` 的解析器：
+[src/extract.ts](src/extract.ts) 复用 `src/parser.ts` / `src/load.ts` 的解析器：
 
 - `inspect`：nbformat 版本、kernel、语言、单元格分类计数、输出数、图片数、文件大小；最多列出 200 个 `cell:<n>` 目标（超出时 `targetsTruncated: true`）。
 - `read` 目标：`cells`（序号、类型、执行序号、行数、输出数、首行预览的 Markdown 表格，`row:` 游标）；`cell:<n>`（单元格源码与该格所有输出，`line:` 游标；错误输出带 traceback）。两类目标都支持 `filter`。内嵌图片仅显示占位与字节数，避免上下文膨胀。不支持 `render`。

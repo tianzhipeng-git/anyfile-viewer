@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createViewerTestContext, type ViewerTestContext } from "@anyfile/viewer-test";
+import { createViewerTestContext, expectPreviewReported, type ViewerTestContext } from "@anyfile/viewer-test";
 import { validateManifest } from "@anyfile/viewer-protocol";
 
 import { ofxStatementViewer } from "./index";
@@ -39,6 +39,7 @@ describe("ofx statement viewer", () => {
     expect(text).toContain("-34.51");
     expect(text).toContain("2011-03-31");
     expect(text).toContain("0000486");
+    expectPreviewReported(test, ["structure"]);
     await controller.dispose();
     await controller.dispose();
     expect(test.container.childElementCount).toBe(0);

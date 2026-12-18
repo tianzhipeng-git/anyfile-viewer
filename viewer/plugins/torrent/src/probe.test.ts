@@ -26,6 +26,19 @@ describe("torrent probe", () => {
     await expect(probeTorrent(context(encode("d8:announce3:url4:infod4:name1:ae")))).resolves.toBe(3);
   });
 
+  it("recognizes a valid torrent larger than the 64 KiB probe window", async () => {
+    const piecesLen = TORRENT_PROBE_BYTES + 4096;
+    const prefix = encode(`d8:announce3:url4:infod6:lengthi1048576e4:name8:big.file12:piece lengthi262144e6:pieces${piecesLen}:`);
+    const large = new Uint8Array(prefix.length + piecesLen + 2);
+    large.set(prefix, 0);
+    large.fill(0xab, prefix.length, prefix.length + piecesLen);
+    large[large.length - 2] = 0x65; // close info dict
+    large[large.length - 1] = 0x65; // close root dict
+    const { file, reads } = createTrackedFile(large, "large.torrent");
+    await expect(probeTorrent({ file, signal: new AbortController().signal })).resolves.toBe(3);
+    assertReadsWithin(reads, [{ start: 0, end: TORRENT_PROBE_BYTES }]);
+  });
+
   it("rejects bencode that is not a torrent and non-bencode input", async () => {
     await expect(probeTorrent(context(encode("d3:foo3:bare")))).resolves.toBe(0);
     await expect(probeTorrent(context(encode("i42e")))).resolves.toBe(0);

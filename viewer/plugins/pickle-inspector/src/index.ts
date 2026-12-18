@@ -1,12 +1,14 @@
-import { ViewerError, selectMessages, type FileViewerPlugin, type OpenViewerContext } from "@anyfile/viewer-protocol";
+import {
+  ViewerError,
+  isViewerAbortError,
+  selectMessages,
+  type FileViewerPlugin,
+  type OpenViewerContext,
+} from "@anyfile/viewer-protocol";
 
 import { pickleInspectorManifest } from "./manifest";
 import { loadPickleDocument } from "./parser";
 import { createPickleView } from "./ui";
-
-function isAbortError(error: unknown): boolean {
-  return typeof error === "object" && error !== null && "name" in error && (error as { name?: unknown }).name === "AbortError";
-}
 
 async function openPickleInspector(context: OpenViewerContext) {
   const { container, file, locale, reportProgress, signal } = context;
@@ -16,14 +18,12 @@ async function openPickleInspector(context: OpenViewerContext) {
       rendering: "Preparing the inspection view…",
       ready: "Pickle inspected",
       invalid: "The file is not a valid Python pickle or PyTorch checkpoint.",
-      tooLarge: "The pickle exceeds the 256 MiB limit.",
     },
     "zh-CN": {
       reading: "正在读取 pickle 结构…",
       rendering: "正在准备检查视图…",
       ready: "pickle 检查完成",
       invalid: "文件不是有效的 Python pickle 或 PyTorch 检查点。",
-      tooLarge: "pickle 文件超过 256 MiB 上限。",
     },
   });
 
@@ -46,10 +46,11 @@ async function openPickleInspector(context: OpenViewerContext) {
     container.append(view.root);
     signal.addEventListener("abort", dispose, { once: true });
     reportProgress({ stage: "ready", message: copy.ready });
+    context.reportPreview?.({ outcome: "success", kind: "structure" });
     return { dispose };
   } catch (error) {
     dispose();
-    if (error instanceof ViewerError || isAbortError(error)) throw error;
+    if (error instanceof ViewerError || isViewerAbortError(error)) throw error;
     throw new ViewerError("invalid-file", copy.invalid, { cause: error });
   }
 }

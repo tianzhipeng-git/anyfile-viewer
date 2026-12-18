@@ -42,7 +42,7 @@ const english: AgentPageContent = {
   description:
     "Let Coding Agents and MCP clients inspect, extract, query, and render unfamiliar local binary files without uploading them.",
   intro:
-    "anyfile brings the web viewer’s local multi-format engine to AI agents. Instead of one tool per file format, it offers four uniform read-only operations, inspect, read, query, and render, backed by the same format plugins as the web viewer.",
+    "anyfile brings the web viewer’s local multi-format engine to AI agents. Instead of one tool per file format, it offers five uniform read-only operations, inspect, read, search, query, and render, backed by the same format plugins as the web viewer.",
   ctaViewer: "Open web viewer",
   ctaGitHub: "anyfile-cli on npm",
   toolsTitle: "Unified tools",
@@ -90,7 +90,7 @@ const english: AgentPageContent = {
     {
       title: "Skill + CLI",
       audience: "For agents that can run shell commands: Claude Code, Codex, Cursor, Gemini CLI, and similar.",
-      body: "Install the anyfile skill into your project or user skills folder. It tells the agent when a file needs anyfile and how to follow the inspect → read / query / render workflow. The agent runs the CLI on demand through npx -y anyfile-cli, or you can install it globally with npm i -g anyfile-cli.",
+      body: "Install the anyfile skill into your project or user skills folder. It tells the agent when a file needs anyfile and how to follow the inspect → read / search / query / render workflow. The agent runs the CLI on demand through npx -y anyfile-cli, or you can install it globally with npm i -g anyfile-cli.",
       code: `npx skills add tianzhipeng-git/anyfile-skills
 
 # Claude Code can also use the plugin marketplace
@@ -106,7 +106,7 @@ anyfile render ./drawing.dwg --out preview.png`,
     {
       title: "MCP server",
       audience: "For clients without a shell: Claude Desktop, chat apps, and other MCP hosts.",
-      body: "Add the stdio server to your client configuration. Only the startup directory and each --allow-dir root are readable. The four tools return the same results and error codes as the CLI, and render_file returns the PNG as image content.",
+      body: "Add the stdio server to your client configuration. Only the startup directory and each --allow-dir root are readable. The five tools return the same results and error codes as the CLI, and render_file returns the PNG as image content.",
       code: `{
   "mcpServers": {
     "anyfile": {
@@ -140,7 +140,7 @@ const chinese: AgentPageContent = {
   description:
     "让 Coding Agent 与 MCP 客户端在本地只读识别、提取、查询并渲染冷门与专有二进制文件，无需上传文件。",
   intro:
-    "anyfile 把 Web 查看器的本地多格式引擎开放给 AI Agent。它不按格式拆分工具，而是提供 inspect、read、query、render 四个统一的只读操作，与 Web 查看器共享同一套格式插件。",
+    "anyfile 把 Web 查看器的本地多格式引擎开放给 AI Agent。它不按格式拆分工具，而是提供 inspect、read、search、query、render 五个统一的只读操作，与 Web 查看器共享同一套格式插件。",
   ctaViewer: "打开 Web 查看器",
   ctaGitHub: "npm 上的 anyfile-cli",
   toolsTitle: "统一工具集",
@@ -182,7 +182,7 @@ const chinese: AgentPageContent = {
     {
       title: "Skill + CLI",
       audience: "适用于能执行命令行的 Agent：Claude Code、Codex、Cursor、Gemini CLI 等。",
-      body: "把 anyfile Skill 安装到项目或用户的 skills 目录。它告诉 Agent 哪些文件需要用 anyfile，以及如何按 inspect → read / query / render 的流程处理。Agent 会按需通过 npx -y anyfile-cli 调用 CLI，也可以用 npm i -g anyfile-cli 全局安装。",
+      body: "把 anyfile Skill 安装到项目或用户的 skills 目录。它告诉 Agent 哪些文件需要用 anyfile，以及如何按 inspect → read / search / query / render 的流程处理。Agent 会按需通过 npx -y anyfile-cli 调用 CLI，也可以用 npm i -g anyfile-cli 全局安装。",
       code: `npx skills add tianzhipeng-git/anyfile-skills
 
 # Claude Code 也可以通过插件市场安装
@@ -198,7 +198,7 @@ anyfile render ./drawing.dwg --out preview.png`,
     {
       title: "MCP 服务",
       audience: "适用于不能执行命令行的客户端：Claude Desktop、聊天应用及其他 MCP 宿主。",
-      body: "在客户端配置中添加 stdio 服务。只有启动目录和每个 --allow-dir 目录可读。四个工具的结果与错误码和 CLI 一致，render_file 以图片内容返回 PNG。",
+      body: "在客户端配置中添加 stdio 服务。只有启动目录和每个 --allow-dir 目录可读。五个工具的结果与错误码和 CLI 一致，render_file 以图片内容返回 PNG。",
       code: `{
   "mcpServers": {
     "anyfile": {

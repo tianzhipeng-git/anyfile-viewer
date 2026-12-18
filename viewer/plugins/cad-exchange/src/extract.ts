@@ -6,6 +6,7 @@ import {
   escapeMarkdownCell,
   isViewerAbortError,
   paginateLines,
+  type BinarySource,
   type ExtractContext,
   type InspectPayload,
   type JsonValue,
@@ -62,6 +63,7 @@ interface CadAnalysis {
 }
 
 let kernelPromise: Promise<OcctKernel> | undefined;
+const analysisCache = new WeakMap<BinarySource, Promise<CadAnalysis>>();
 
 function loadKernel(context: ExtractContext): Promise<OcctKernel> {
   kernelPromise ??= (async () => {
@@ -190,7 +192,7 @@ function walkTree(root: CadNode | undefined): { tree: TreeEntry[]; nodeCount: nu
   return { tree, nodeCount };
 }
 
-async function analyzeCad(context: ExtractContext): Promise<CadAnalysis> {
+async function runAnalyzeCad(context: ExtractContext): Promise<CadAnalysis> {
   if (context.signal.aborted) throw abortError();
   if (context.source.size > INPUT_LIMIT) {
     throw new AgentError("resource-limit", "CAD input exceeds the 128 MiB size limit.", { pluginId: PLUGIN_ID });
@@ -263,6 +265,45 @@ async function analyzeCad(context: ExtractContext): Promise<CadAnalysis> {
     totalTriangles,
     bounds,
   };
+}
+
+async function analyzeCad(context: ExtractContext): Promise<CadAnalysis> {
+  if (context.signal.aborted) throw abortError();
+  let pending = analysisCache.get(context.source);
+  if (!pending) {
+    pending = runAnalyzeCad(context);
+    analysisCache.set(context.source, pending);
+    pending.catch(() => {
+      if (analysisCache.get(context.source) === pending) {
+        analysisCache.delete(context.source);
+      }
+    });
+  }
+  const analysis = await pending;
+  if (context.signal.aborted) throw abortError();
+  return analysis;
+}
+
+async function readHeaderOnly(context: ExtractContext): Promise<CadHeaderInfo | null> {
+  if (context.signal.aborted) throw abortError();
+  const cached = analysisCache.get(context.source);
+  if (cached) {
+    const analysis = await cached;
+    if (context.signal.aborted) throw abortError();
+    return analysis.header;
+  }
+  if (context.source.size > INPUT_LIMIT) {
+    throw new AgentError("resource-limit", "CAD input exceeds the 128 MiB size limit.", { pluginId: PLUGIN_ID });
+  }
+  const bytes = await context.source.read(0, context.source.size, context.signal);
+  if (context.signal.aborted) throw abortError();
+  const format = detectCadFormat(bytes, context.source.name);
+  if (!format) {
+    throw new AgentError("invalid-file", "Unrecognized CAD exchange format (expected STEP, IGES, or BREP).", {
+      pluginId: PLUGIN_ID,
+    });
+  }
+  return parseCadExchangeHeader(format, bytes);
 }
 
 function headerToJson(header: CadHeaderInfo): Record<string, JsonValue> {
@@ -418,23 +459,26 @@ const cadExchangeExtractor: StructuredExtractor = {
 
   async read(context: ExtractContext, params: ReadParams): Promise<ReadResult> {
     const target = params.target?.trim() || "summary";
-    const analysis = await analyzeCad(context);
 
     let lines: string[];
     let contentType: ReadResult["contentType"] = "markdown";
 
-    if (target === "summary") {
-      lines = buildSummaryLines(analysis);
-    } else if (target === "header") {
-      if (!analysis.header) {
+    if (target === "header") {
+      const header = await readHeaderOnly(context);
+      if (!header) {
         throw new AgentError("target-not-found", "No CAD header metadata available.", { pluginId: PLUGIN_ID });
       }
-      lines = JSON.stringify(headerToJson(analysis.header), null, 2).split("\n");
+      lines = JSON.stringify(headerToJson(header), null, 2).split("\n");
       contentType = "json";
-    } else if (target === "tree") {
-      lines = buildTreeLines(analysis);
-    } else if (target === "meshes") {
-      lines = buildMeshLines(analysis);
+    } else if (target === "summary" || target === "tree" || target === "meshes") {
+      const analysis = await analyzeCad(context);
+      if (target === "summary") {
+        lines = buildSummaryLines(analysis);
+      } else if (target === "tree") {
+        lines = buildTreeLines(analysis);
+      } else {
+        lines = buildMeshLines(analysis);
+      }
     } else {
       throw new AgentError("target-not-found", `CAD target not found: "${target}".`, { pluginId: PLUGIN_ID });
     }

@@ -1,6 +1,6 @@
 import { abortError, type ProbeViewerContext, type ViewerSupportLevel } from "@anyfile/viewer-protocol";
 
-import { scanPickleBytes } from "./parser";
+import { scanPickleBytes } from "./scanner";
 
 /** Reads a bounded head to confirm a pickle opcode stream or a ZIP checkpoint. */
 export const PICKLE_PROBE_BYTES = 64 * 1024;

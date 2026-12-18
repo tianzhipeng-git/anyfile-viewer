@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createViewerTestContext, type ViewerTestContext } from "@anyfile/viewer-test";
+import { createViewerTestContext, expectPreviewReported, type ViewerTestContext } from "@anyfile/viewer-test";
 import { validateManifest } from "@anyfile/viewer-protocol";
 
 import { jupyterNotebookViewer } from "./index";
@@ -48,6 +48,7 @@ describe("jupyter notebook viewer", () => {
     expect(text).toContain("ValueError: bad");
     expect(text).toContain("PNG image");
     expect(text).not.toContain("iVBORw0KGgo=");
+    expectPreviewReported(test, ["structure"]);
     await controller.dispose();
     await controller.dispose();
     expect(test.container.childElementCount).toBe(0);

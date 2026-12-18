@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createViewerTestContext, type ViewerTestContext } from "@anyfile/viewer-test";
+import { createViewerTestContext, expectPreviewReported, type ViewerTestContext } from "@anyfile/viewer-test";
 import { validateManifest } from "@anyfile/viewer-protocol";
 
 import { pickleInspectorViewer } from "./index";
@@ -33,6 +33,7 @@ describe("pickle inspector viewer", () => {
     expect(text).toContain("SHORT_BINUNICODE");
     expect(text).toContain("Anyfile");
     expect(text).toContain("Python pickle stream");
+    expectPreviewReported(test, ["structure"]);
     await controller.dispose();
     await controller.dispose();
     expect(test.container.childElementCount).toBe(0);
@@ -58,6 +59,7 @@ describe("pickle inspector viewer", () => {
     expect(text).toContain("torch._utils");
     expect(text).toContain("_rebuild_tensor_v2");
     expect(text).toContain("Tensor rebuild calls");
+    expectPreviewReported(test, ["structure"]);
     await controller.dispose();
   });
 

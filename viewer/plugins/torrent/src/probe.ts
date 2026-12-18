@@ -59,8 +59,18 @@ function skipValue(bytes: Uint8Array, state: ScanState, depth: number): boolean 
   return false;
 }
 
+/** Checks that a bencode dictionary at `offset` starts with a valid key prefix inside a truncated window. */
+function looksLikeDictStart(bytes: Uint8Array, offset: number): boolean {
+  if (offset >= bytes.length || bytes[offset] !== 0x64 /* d */) return false;
+  const state: ScanState = { offset: offset + 1 };
+  if (state.offset >= bytes.length) return false;
+  if (bytes[state.offset] === 0x65 /* e */) return true;
+  const keyLength = readLength(bytes, state);
+  return keyLength !== undefined && keyLength > 0 && keyLength <= MAX_KEY_BYTES && state.offset + keyLength <= bytes.length;
+}
+
 /** Collects the top-level dictionary keys visible inside the bounded head window. */
-function scanTopLevelKeys(bytes: Uint8Array): Set<string> {
+function scanTopLevelKeys(bytes: Uint8Array, isTruncatedWindow: boolean): Set<string> {
   const keys = new Set<string>();
   const state: ScanState = { offset: 0 };
   if (bytes[0] !== 0x64 /* d */) return keys;
@@ -70,7 +80,13 @@ function scanTopLevelKeys(bytes: Uint8Array): Set<string> {
     if (keyLength === undefined || keyLength > MAX_KEY_BYTES || state.offset + keyLength > bytes.length) break;
     const key = new TextDecoder().decode(bytes.subarray(state.offset, state.offset + keyLength));
     state.offset += keyLength;
-    if (!skipValue(bytes, state, 0)) break;
+    const valueStart = state.offset;
+    if (!skipValue(bytes, state, 0)) {
+      if (isTruncatedWindow && key === "info" && looksLikeDictStart(bytes, valueStart)) {
+        keys.add(key);
+      }
+      break;
+    }
     keys.add(key);
   }
   return keys;
@@ -81,9 +97,10 @@ export async function probeTorrent({ file, signal }: ProbeViewerContext): Promis
   if (signal.aborted) throw abortError();
   if (file.size < 4 || file.size > MAX_TORRENT_BYTES) return 0;
   try {
-    const head = new Uint8Array(await file.slice(0, Math.min(TORRENT_PROBE_BYTES, file.size)).arrayBuffer());
+    const headLength = Math.min(TORRENT_PROBE_BYTES, file.size);
+    const head = new Uint8Array(await file.slice(0, headLength).arrayBuffer());
     if (signal.aborted) throw abortError();
-    return scanTopLevelKeys(head).has("info") ? 3 : 0;
+    return scanTopLevelKeys(head, file.size > head.length).has("info") ? 3 : 0;
   } catch {
     if (signal.aborted) throw abortError();
     return 0;
