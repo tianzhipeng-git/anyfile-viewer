@@ -58,7 +58,7 @@
 - [ ] 高 | 实现本地分屏文件对比（Side-by-Side Diff） | 法务/财务/研发/设计师高频需免上传对比两份敏感文件（PDF/DOCX 文档、表格、图片/PSD 卷帘与像素差值、代码/JSON）；跨插件复用现有渲染器，打造强差异化平台能力
 - [ ] 中 | 为 `StructuredExtractor` 增加按文件/会话级解析缓存（`openSession` 或 Worker 侧有界 LRU） | 避免 `searchExtractor` 跨目标检索与连续 MCP 调用对同一重型 WASM/ZIP/Office/CAD 文件重复全量解析，显著提速并消除 CI 超时风险
 - [ ] 中 | 抽取共享 `./extract` 与 Inspector 插件工厂并在 `scripts/check-repo.mjs` 增加 `reportPreview` 门禁 | 在 `@anyfile/viewer-protocol` 抽取 `mapExtractorError` 与目标过滤分页辅助、在 `@anyfile/viewer-ui` 提供自动上报 `reportPreview` 的 `createInspectorViewer`，消除 34 处重复 `mapError` 与 27/76 插件漏报 `unmeasured` 问题
-- [ ] 低 | 将 `scripts/check-repo.mjs` 单文件行数上限从 1000 收紧至 600 并拆分 `viewer/agent` 大文件 | 拆分 `viewer/agent/src/e2e.test.ts`（670 行）、`chromium-renderer.ts`（513 行）与 `mcp.ts`（492 行），以 CI 门禁自动落实 600 行规范
+- [x] 低 | 将 `scripts/check-repo.mjs` 单文件行数上限从 1000 收紧至 600 并拆分 `viewer/agent` 大文件 | 上限已收紧至 600 并同步 `AGENTS.md`；`viewer/agent/src/e2e.test.ts`（670 行）拆为 CLI 侧 `e2e.test.ts`、MCP 侧 `mcp-e2e.test.ts` 与共享 `e2e-harness.ts`，全仓已无超过 600 行的受检文件
 - [ ] 低 | 在 `eslint.config.mjs` 启用类型感知异步安全规则与插件不变量静态检查 | 当前仅启用 `eslint-config-next` 默认规则；为 `viewer/**` 与 `src/**` 开启 `@typescript-eslint/no-floating-promises`、`no-misused-promises`，并禁止插件使用 `navigator.language`、`startsWith("zh")`、裸 `innerHTML` 赋值与重复手写本地 `isAbortError`
 - [ ] 低 | 收紧 `probe.ts` 体积预算（`probeGzipKiB` 96 → 20）并增加重型依赖静态导入门禁 | 当前 `viewer/plugin-policies.json` 的 96 KiB 上限过宽导致 `pickle-inspector` probe 静默膨胀至 39.3 KiB；收紧预算并在 `scripts/check-repo.mjs` 禁止 `src/probe.ts` 静态导入 `@zip.js/zip.js`/`three`/`mediabunny`/`xlsx` 等重型运行时
 - [ ] 低 | 视后续表格插件需求统一 SQLite / Excel / DuckDB 的只读 SQL 校验与分页查询辅助 | 将 `viewer/protocol/src/agent-sql.ts` 与 `duckdb/src/extract-engine.ts` 的只读 SQL 守卫收口为按方言参数化的共享辅助

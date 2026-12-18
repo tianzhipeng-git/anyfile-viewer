@@ -5,7 +5,7 @@ import { dirname, join, normalize } from "node:path";
 import { extractManifestId, loadGlobalPluginPolicy, readPluginPolicyFile } from "./plugin-policies.mjs";
 import { buildFormatMatrixMarkdown } from "./generate-format-matrix.mjs";
 
-const MAX_LINES = 1000;
+const MAX_LINES = 600;
 const MAX_FILE_BYTES = 2 * 1024 * 1024;
 const LINE_CHECKED = /\.(ts|tsx|mts|mjs|cjs|js|css|md|py|sh|c|cc|cpp|h|go)$/;
 const UNCHECKED_PATHS = /^(third_party|licenses|\.agents|public)\/|\/(examples|fixtures|validation)\//;
