@@ -27,6 +27,8 @@ const GEOTIFF_SAMPLE = resolve(REPO_ROOT, "viewer/plugins/general-raster/example
 const PSD_SAMPLE = resolve(REPO_ROOT, "viewer/plugins/photoshop/examples/sample_640×426.psd");
 const CAD2D_SAMPLE = resolve(REPO_ROOT, "viewer/plugins/cad-2d/examples/sample.dxf");
 const AUDIO_SAMPLE = resolve(REPO_ROOT, "viewer/plugins/browser-audio/examples/mp3-cbr.mp3");
+const MKV_SUBTITLE_SAMPLE = resolve(REPO_ROOT, "viewer/plugins/non-native-video/examples/mkv-avc-aac-subtitles.mkv");
+const IMAGE_SAMPLE = resolve(REPO_ROOT, "viewer/plugins/browser-image/examples/animated.webp");
 
 async function runCli(args: readonly string[], env?: Record<string, string | undefined>) {
   try {
@@ -174,12 +176,23 @@ describe("@anyfile/agent CLI & MCP end-to-end", { timeout: 60_000 }, () => {
     expect(rendered.exitCode).toBe(1);
     expect(JSON.parse(rendered.stderr).code).toBe("invalid-file");
 
-    // Non-extractor plugins (e.g. media rendered via Chromium) must still route normally.
+    // Non-extractor plugins (e.g. raster image rendered via Chromium) must still route normally.
+    const inspectedImage = await runCli(["inspect", IMAGE_SAMPLE]);
+    expect(inspectedImage.exitCode).toBe(0);
+    const imageInfo = JSON.parse(inspectedImage.stdout);
+    expect(imageInfo.pluginId).toBe("browser-image");
+    expect(imageInfo.capabilities).toEqual([]);
+
+    // Audio/video plugins now expose structured ./extract read capability (metadata + subtitles).
     const inspectedAudio = await runCli(["inspect", AUDIO_SAMPLE]);
     expect(inspectedAudio.exitCode).toBe(0);
     const audioInfo = JSON.parse(inspectedAudio.stdout);
     expect(audioInfo.pluginId).toBe("browser-audio");
-    expect(audioInfo.capabilities).toEqual([]);
+    expect(audioInfo.capabilities).toEqual(["read"]);
+
+    const readSubtitle = await runCli(["read", MKV_SUBTITLE_SAMPLE, "--target", "subtitle:1"]);
+    expect(readSubtitle.exitCode).toBe(0);
+    expect(readSubtitle.stdout).toContain("Hello from AnyFile subtitle track.");
 
     // CAD/3D plugins now expose structured ./extract read capability.
     const inspectedCad = await runCli(["inspect", CAD2D_SAMPLE]);

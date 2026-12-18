@@ -2,6 +2,7 @@ packages:
   - services/feedback
   - viewer/agent
   - viewer/ffmpeg-playback
+  - viewer/media-extract
   - viewer/dev-binary-core
   - viewer/i18n
   - viewer/protocol

@@ -7,9 +7,11 @@
     ".": "./src/index.ts",
     "./container-inspection": "./src/container-inspection.ts",
     "./manifest": "./src/manifest.ts",
-    "./probe": "./src/probe.ts"
+    "./probe": "./src/probe.ts",
+    "./extract": "./src/extract.ts"
   },
   "dependencies": {
+    "@anyfile/media-extract": "workspace:*",
     "@anyfile/viewer-protocol": "workspace:*"
   },
   "devDependencies": {

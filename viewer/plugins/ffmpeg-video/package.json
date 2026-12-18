@@ -6,10 +6,12 @@
   "exports": {
     ".": "./src/index.ts",
     "./manifest": "./src/manifest.ts",
-    "./probe": "./src/probe.ts"
+    "./probe": "./src/probe.ts",
+    "./extract": "./src/extract.ts"
   },
   "dependencies": {
     "@anyfile/ffmpeg-playback": "workspace:*",
+    "@anyfile/media-extract": "workspace:*",
     "@anyfile/viewer-protocol": "workspace:*"
   },
   "devDependencies": {
