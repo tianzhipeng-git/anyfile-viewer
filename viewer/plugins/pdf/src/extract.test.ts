@@ -2,12 +2,14 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import type { PDFDocumentProxy } from "pdfjs-dist/legacy/build/pdf.mjs";
 import { DEFAULT_READ_MAX_BYTES, type ExtractContext, type VendorAssets } from "@anyfile/viewer-protocol";
 import { assertExtractorCompliance, createBufferBinarySource } from "@anyfile/viewer-test";
 
 import { PureDomMatrix, installDomMatrixPolyfill } from "./dom-matrix-polyfill";
 import extractor from "./extract";
+import { readAnnotations } from "./pdf-extras";
 
 const EXAMPLES = resolve(process.cwd(), "examples");
 /** The prepared `public/vendor/` tree (pdf.js CMaps and standard fonts). */
@@ -177,5 +179,31 @@ describe("pdf ./extract", () => {
     expect(roundTrip.d).toBeCloseTo(1);
     expect(roundTrip.e).toBeCloseTo(0);
     expect(roundTrip.f).toBeCloseTo(0);
+  });
+
+  it("bounds annotation scanning when maxPages is set and reports partial results", async () => {
+    const getPage = vi.fn(async (pageNumber: number) => ({
+      getAnnotations: async () =>
+        pageNumber === 2 || pageNumber === 35
+          ? [{ subtype: "Text", titleObj: { str: "Reviewer" }, contentsObj: { str: `Note on page ${pageNumber}` } }]
+          : [],
+      cleanup: vi.fn(),
+    }));
+    const fakeDoc = { numPages: 50, getPage } as unknown as PDFDocumentProxy;
+    const signal = new AbortController().signal;
+
+    const bounded = await readAnnotations(fakeDoc, signal, { maxPages: 20 });
+    expect(getPage).toHaveBeenCalledTimes(20);
+    expect(bounded.scannedPages).toBe(20);
+    expect(bounded.partial).toBe(true);
+    expect(bounded.annotations).toEqual([{ page: 2, type: "Text", author: "Reviewer", contents: "Note on page 2" }]);
+
+    getPage.mockClear();
+    const full = await readAnnotations(fakeDoc, signal);
+    expect(getPage).toHaveBeenCalledTimes(50);
+    expect(full.scannedPages).toBe(50);
+    expect(full.partial).toBe(false);
+    expect(full.annotations).toHaveLength(2);
+    expect(full.annotations[1]).toEqual({ page: 35, type: "Text", author: "Reviewer", contents: "Note on page 35" });
   });
 });

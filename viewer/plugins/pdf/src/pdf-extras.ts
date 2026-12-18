@@ -23,6 +23,13 @@ export type PdfAnnotation = {
   readonly contents?: string;
 };
 
+export type PdfAnnotationScanResult = {
+  readonly annotations: PdfAnnotation[];
+  readonly scannedPages: number;
+  /** True when the scan stopped before inspecting every page (page limit or annotation cap reached). */
+  readonly partial: boolean;
+};
+
 export type PdfAttachment = {
   /** Attachment id used by `doc.getAttachmentContent(id)`. */
   readonly id: string;
@@ -73,17 +80,32 @@ interface RawAnnotation {
   readonly titleObj?: { readonly str?: string };
 }
 
-/** Reviewer annotations (markup comments) across all pages, skipping form widgets and popups. */
-export async function readAnnotations(doc: PDFDocumentProxy, signal: AbortSignal): Promise<PdfAnnotation[]> {
+/** Reviewer annotations (markup comments) across pages, skipping form widgets and popups. */
+export async function readAnnotations(
+  doc: PDFDocumentProxy,
+  signal: AbortSignal,
+  options?: { readonly maxPages?: number },
+): Promise<PdfAnnotationScanResult> {
   const annotations: PdfAnnotation[] = [];
-  for (let index = 0; index < doc.numPages; index += 1) {
-    if (annotations.length >= MAX_ANNOTATIONS) break;
+  const pageLimit = options?.maxPages !== undefined ? Math.min(doc.numPages, Math.max(0, options.maxPages)) : doc.numPages;
+  let scannedPages = 0;
+  let capped = false;
+  for (let index = 0; index < pageLimit; index += 1) {
+    if (annotations.length >= MAX_ANNOTATIONS) {
+      capped = true;
+      break;
+    }
     if (signal.aborted) throw abortError();
     const page = await doc.getPage(index + 1);
+    scannedPages = index + 1;
     try {
       const found = (await page.getAnnotations()) as RawAnnotation[];
       for (const annotation of found) {
         if (!annotation.subtype || SKIPPED_ANNOTATION_TYPES.has(annotation.subtype)) continue;
+        if (annotations.length >= MAX_ANNOTATIONS) {
+          capped = true;
+          break;
+        }
         const contents = annotation.contentsObj?.str?.trim();
         const author = annotation.titleObj?.str?.trim();
         annotations.push({
@@ -92,13 +114,12 @@ export async function readAnnotations(doc: PDFDocumentProxy, signal: AbortSignal
           ...(author ? { author } : {}),
           ...(contents ? { contents } : {}),
         });
-        if (annotations.length >= MAX_ANNOTATIONS) break;
       }
     } finally {
       page.cleanup();
     }
   }
-  return annotations;
+  return { annotations, scannedPages, partial: capped || pageLimit < doc.numPages };
 }
 
 /** Embedded files from the document catalog (PDF Portfolio / attachments). */

@@ -268,6 +268,7 @@ async function scanMatroskaSubtitleCues(
       if (id.value === ID_CLUSTER) {
         let clusterTs = 0;
         let cpos = dataStart;
+        let nextTopLevelPos: number | null = null;
         while (cpos + 3 < dataEnd) {
           signal.throwIfAborted();
           const chead = await reader.read(cpos, Math.min(16, dataEnd - cpos));
@@ -275,7 +276,7 @@ async function scanMatroskaSubtitleCues(
           if (!cid) break;
           // If unknown-size cluster hits another top-level element, step back and let outer loop handle it.
           if (size.unknown && (cid.value === ID_CLUSTER || cid.value === ID_TRACKS || cid.value === ID_INFO)) {
-            pos = cpos;
+            nextTopLevelPos = cpos;
             break;
           }
           const csize = readVintSize(chead, cid.length);
@@ -345,8 +346,8 @@ async function scanMatroskaSubtitleCues(
           }
           cpos = cdataEnd;
         }
-        if (size.unknown && pos !== cpos) {
-          pos = cpos;
+        if (size.unknown && nextTopLevelPos !== null && nextTopLevelPos > pos) {
+          pos = nextTopLevelPos;
           continue;
         }
       }

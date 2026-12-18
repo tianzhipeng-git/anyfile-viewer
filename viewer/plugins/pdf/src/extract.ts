@@ -231,7 +231,8 @@ const pdfExtractor: StructuredExtractor = {
       }
       const outline = await outlineTitles(doc);
       const formFields = await readFormFields(doc);
-      const annotations = await readAnnotations(doc, context.signal);
+      const annotationScan = await readAnnotations(doc, context.signal, { maxPages: MAX_PAGE_SIZES });
+      const { annotations } = annotationScan;
       const attachments = await readAttachments(doc);
       const metadata: Record<string, JsonValue> = {
         pageCount: doc.numPages,
@@ -239,12 +240,13 @@ const pdfExtractor: StructuredExtractor = {
         encrypted: typeof info.EncryptFilterName === "string",
         documentInfo: infoFields(info),
         pageSizes: [...new Set(sizes)],
-        // Page sizes and text presence are sampled from the first pages only.
+        // Page sizes, text presence, and inspect-time annotations are sampled from the first pages only.
         sampledPages: sizes.length,
         sampledPagesWithText: pagesWithText.length,
         outline,
         ...(formFields.length ? { formFieldCount: formFields.length, formFields } : {}),
         ...(annotations.length ? { annotationCount: annotations.length, annotations } : {}),
+        ...(annotationScan.partial ? { annotationsScannedPages: annotationScan.scannedPages, annotationsPartial: true } : {}),
         ...(attachments.length ? { attachmentCount: attachments.length, attachments } : {}),
         sizeBytes: context.source.size,
       };
@@ -255,7 +257,8 @@ const pdfExtractor: StructuredExtractor = {
       }));
       if (formFields.length) targets.push({ id: FORM_TARGET, title: `Form fields (${formFields.length})`, kind: "form" });
       if (annotations.length) {
-        targets.push({ id: ANNOTATIONS_TARGET, title: `Annotations (${annotations.length})`, kind: "annotations" });
+        const countLabel = annotationScan.partial ? `${annotations.length}+` : `${annotations.length}`;
+        targets.push({ id: ANNOTATIONS_TARGET, title: `Annotations (${countLabel})`, kind: "annotations" });
       }
       for (const attachment of attachments) {
         targets.push({ id: `${ATTACHMENT_PREFIX}${attachment.id}`, title: attachment.name, kind: "attachment" });
@@ -272,7 +275,7 @@ const pdfExtractor: StructuredExtractor = {
         return paginateExtras(formFieldsMarkdown(fields), params);
       }
       if (params.target === ANNOTATIONS_TARGET) {
-        const annotations = await readAnnotations(doc, context.signal);
+        const { annotations } = await readAnnotations(doc, context.signal);
         if (!annotations.length) throw new AgentError("target-not-found", `Target not found: "${params.target}".`, { pluginId: PLUGIN_ID });
         return paginateExtras(annotationsMarkdown(annotations), params);
       }
