@@ -29,6 +29,7 @@ const SQLITE_SAMPLE = resolve(REPO_ROOT, "viewer/plugins/sqlite/examples/sample.
 const EXCEL_SAMPLE = resolve(REPO_ROOT, "viewer/plugins/excel/examples/demo.xlsx");
 const PST_SAMPLE = resolve(REPO_ROOT, "viewer/plugins/pst/examples/dist-list.pst");
 const CAD2D_SAMPLE = resolve(REPO_ROOT, "viewer/plugins/cad-2d/examples/sample.dxf");
+const AUDIO_SAMPLE = resolve(REPO_ROOT, "viewer/plugins/browser-audio/examples/mp3-cbr.mp3");
 
 function dummyContext(): ExtractContext {
   const bytes = new Uint8Array();
@@ -276,8 +277,13 @@ describe("@anyfile/agent cross-target search integration", { timeout: 60_000 }, 
       expect(pstHit.pluginId).toBe("outlook-pst");
       expect(pstHit.targetsScanned).toBeGreaterThan(0);
 
+      // DXF CAD drawing: scans summary, layers, entities, and layer targets.
+      const cadHit = await service.searchFile(CAD2D_SAMPLE, { query: "WALLS" });
+      expect(cadHit.pluginId).toBe("cad-2d");
+      expect(cadHit.totalMatches).toBeGreaterThan(0);
+
       // Non-readable plugin returns unsupported-capability.
-      await expect(service.searchFile(CAD2D_SAMPLE, { query: "layer" })).rejects.toMatchObject({
+      await expect(service.searchFile(AUDIO_SAMPLE, { query: "track" })).rejects.toMatchObject({
         code: "unsupported-capability",
       });
     } finally {

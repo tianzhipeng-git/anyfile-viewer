@@ -32,6 +32,7 @@ async function toArrayBuffer(source: StreamSource): Promise<ArrayBuffer> {
 export async function parseSceneWithTransferables(
   source: StreamSource,
   format: "fbx" | "dae",
+  options?: { fetchEmbeddedTextures?: boolean },
 ): Promise<{ result: SceneData; transferables: Transferable[] }> {
   await checkSceneInput(source, format);
   const manager = new LoadingManager();
@@ -99,18 +100,20 @@ export async function parseSceneWithTransferables(
     restore();
     // Preserve texture metadata without allowing ObjectLoader to issue requests.
     for (const image of json.images ?? []) image.url = {};
-    const fetchedBlobs = new Map<string, Blob>();
-    for (const image of textures.images) if (image.uri?.startsWith("blob:")) {
-      let blob = fetchedBlobs.get(image.uri);
-      if (!blob) {
-        const response = await fetch(image.uri);
-        blob = await response.blob();
-        fetchedBlobs.set(image.uri, blob);
+    if (options?.fetchEmbeddedTextures !== false) {
+      const fetchedBlobs = new Map<string, Blob>();
+      for (const image of textures.images) if (image.uri?.startsWith("blob:")) {
+        let blob = fetchedBlobs.get(image.uri);
+        if (!blob) {
+          const response = await fetch(image.uri);
+          blob = await response.blob();
+          fetchedBlobs.set(image.uri, blob);
+        }
+        image.blob = blob;
+        delete image.uri;
       }
-      image.blob = blob;
-      delete image.uri;
+      for (const url of fetchedBlobs.keys()) URL.revokeObjectURL(url);
     }
-    for (const url of fetchedBlobs.keys()) URL.revokeObjectURL(url);
     return { result: { json, geometries, images: textures.images, units }, transferables };
   } finally {
     const revoked = new Set<string>();
@@ -122,7 +125,11 @@ export async function parseSceneWithTransferables(
   }
 }
 
-export async function parseScene(source: StreamSource, format: "fbx" | "dae"): Promise<SceneData> {
-  const { result } = await parseSceneWithTransferables(source, format);
+export async function parseScene(
+  source: StreamSource,
+  format: "fbx" | "dae",
+  options?: { fetchEmbeddedTextures?: boolean },
+): Promise<SceneData> {
+  const { result } = await parseSceneWithTransferables(source, format, options);
   return result;
 }

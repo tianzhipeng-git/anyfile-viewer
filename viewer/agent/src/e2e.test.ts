@@ -26,6 +26,7 @@ const HDR_SAMPLE = resolve(REPO_ROOT, "viewer/plugins/hdr-image/examples/studio-
 const GEOTIFF_SAMPLE = resolve(REPO_ROOT, "viewer/plugins/general-raster/examples/sample-geotiff.tiff");
 const PSD_SAMPLE = resolve(REPO_ROOT, "viewer/plugins/photoshop/examples/sample_640×426.psd");
 const CAD2D_SAMPLE = resolve(REPO_ROOT, "viewer/plugins/cad-2d/examples/sample.dxf");
+const AUDIO_SAMPLE = resolve(REPO_ROOT, "viewer/plugins/browser-audio/examples/mp3-cbr.mp3");
 
 async function runCli(args: readonly string[], env?: Record<string, string | undefined>) {
   try {
@@ -173,12 +174,19 @@ describe("@anyfile/agent CLI & MCP end-to-end", { timeout: 60_000 }, () => {
     expect(rendered.exitCode).toBe(1);
     expect(JSON.parse(rendered.stderr).code).toBe("invalid-file");
 
-    // Non-extractor plugins (e.g. CAD/3D/Office rendered via Chromium) must still route normally.
+    // Non-extractor plugins (e.g. media rendered via Chromium) must still route normally.
+    const inspectedAudio = await runCli(["inspect", AUDIO_SAMPLE]);
+    expect(inspectedAudio.exitCode).toBe(0);
+    const audioInfo = JSON.parse(inspectedAudio.stdout);
+    expect(audioInfo.pluginId).toBe("browser-audio");
+    expect(audioInfo.capabilities).toEqual([]);
+
+    // CAD/3D plugins now expose structured ./extract read capability.
     const inspectedCad = await runCli(["inspect", CAD2D_SAMPLE]);
     expect(inspectedCad.exitCode).toBe(0);
     const cadInfo = JSON.parse(inspectedCad.stdout);
     expect(cadInfo.pluginId).toBe("cad-2d");
-    expect(cadInfo.capabilities).toEqual([]);
+    expect(cadInfo.capabilities).toEqual(["read"]);
   });
 
   it("renders pure-pixel HDR and Photoshop files to bounded PNG via CLI without launching a browser", async () => {
