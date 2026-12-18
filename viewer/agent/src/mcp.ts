@@ -153,7 +153,7 @@ const MCP_TOOLS = [
           type: "array",
           items: { type: "string" },
           description:
-            "Multiple target ids to render in one call, reusing a single browser and document load. Mutually exclusive with `target`.",
+            "Multiple target ids to render in one call, reusing a single browser and document load. A contiguous run may be written as a range (e.g. \"page:1-5\"). Mutually exclusive with `target`.",
         },
         maxDimension: { type: "number", description: "Max width or height in pixels (default 1600, max 4096)." },
       },

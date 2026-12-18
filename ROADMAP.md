@@ -22,7 +22,7 @@
 - [ ] 中 | 为 `sqlite-database`（`viewer/plugins/sqlite`）与 `duckdb-data`（`viewer/plugins/duckdb`）Web 端增加只读 SQL 查询控制台 | 两者 README 均记录 Web 端仅支持内置分页，不支持自定义只读 SQL 查询
 - [ ] 中 | `archive-metadata-viewer` 补齐 `.7z` 归档目录查看与 `--entry` 子项读取 | macOS 与浏览器原生打不开 `.7z`，搜索需求高；同步在 `viewer/plugins/archive/src/extract.ts` 接入 `openEntry` 完善 Agent 读取能力
 - [ ] 中 | 音视频播放时自动发现并加载工作区同名字幕文件（`.srt` / `.vtt` / `.ass`） | 播放 `browser-video`/`non-native-video`/`ffmpeg-video` 及音频插件时，通过 `WorkspaceReader` 自动查找工作区匹配字幕文件并支持切换展示
-- [ ] 低 | 为 `@anyfile/agent`（`viewer/agent`）批量渲染（CLI `render --target` 与 MCP `render_file` 的 `targets`）支持连续范围语法（如 `page:1-5` / `slide:1-10`） | 当前多页 PDF/PPTX/OFD/XPS 批量出图需逐个枚举 target，Agent 调用冗长且易超参数上限
+- [x] 低 | 为 `@anyfile/agent`（`viewer/agent`）批量渲染（CLI `render --target` 与 MCP `render_file` 的 `targets`）支持连续范围语法（如 `page:1-5` / `slide:1-10`） | `AgentService.renderFileBatch` 统一展开 `<prefix>:<start>-<end>`（倒序报 `invalid-argument`，单段超 50 个报 `resource-limit`），CLI 与 MCP 同享；README、SKILL.md 与 MCP 参数说明同步
 - [ ] 低 | 为 `word-document`（`viewer/plugins/word`，`.docx`）与 `powerpoint-presentation`（`viewer/plugins/powerpoint`，`.pptx`）的 `./extract` 补齐内嵌附件与媒体文件的 `openEntry` 读取 | 与 `pdf`/`outlook-pst`/`mbox-archive`/`iso-image`/`archive-metadata-viewer` 的 `--entry` 能力对齐，便于 Agent 直接读取文档内嵌表格、图表或附件
 - [ ] 中 | 为 `scientific-data`（`viewer/plugins/scientific-data`）补齐按数据集 `target` 渲染 2D 切片热力图（`captureImage` 与 Node 侧 `renderImage`） | 当前未实现 target 级出图，Agent 调用 `render --target <dataset>` 时只能退化为整页截图
 - [ ] 中 | 为 `archive-metadata-viewer`（`viewer/plugins/archive`，`.rar`）与 `outlook-pst`（`viewer/plugins/pst`，内嵌邮件附件）补齐 Agent `openEntry` 子项读取 | `archive` 当前跳过 RAR 子项读取，`pst` README 记录内嵌邮件附件仅列出不展开

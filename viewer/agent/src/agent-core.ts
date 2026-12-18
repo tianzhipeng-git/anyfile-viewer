@@ -42,6 +42,36 @@ export interface ListDirectoryOptions {
 export const DEFAULT_LIST_LIMIT = 200;
 export const MAX_LIST_LIMIT = 1000;
 export const MAX_RENDER_BATCH_TARGETS = 50;
+const TARGET_RANGE = /^(.+):(\d+)-(\d+)$/;
+
+/**
+ * Expands `<prefix>:<start>-<end>` (e.g. `page:1-5`) into individual target ids so callers can
+ * request a contiguous run of pages, slides, or frames in one batch call.
+ */
+export function expandRenderTargets(targets: readonly string[]): readonly string[] {
+  const expanded: string[] = [];
+  for (const target of targets) {
+    const match = TARGET_RANGE.exec(target);
+    if (!match) {
+      expanded.push(target);
+      continue;
+    }
+    const [, prefix, rawStart, rawEnd] = match;
+    const start = Number(rawStart);
+    const end = Number(rawEnd);
+    if (end < start) {
+      throw new AgentError("invalid-argument", `Invalid target range "${target}": the end must not be less than the start.`);
+    }
+    if (end - start + 1 > MAX_RENDER_BATCH_TARGETS) {
+      throw new AgentError(
+        "resource-limit",
+        `Target range "${target}" exceeds the ${MAX_RENDER_BATCH_TARGETS}-target batch limit; narrow it or split the render call.`,
+      );
+    }
+    for (let index = start; index <= end; index += 1) expanded.push(`${prefix}:${index}`);
+  }
+  return expanded;
+}
 
 export function normalizeListLimit(limit: number | undefined): number {
   if (limit === undefined || !Number.isFinite(limit)) return DEFAULT_LIST_LIMIT;
@@ -279,10 +309,11 @@ export class AgentService {
     if (params.targets.some((target) => typeof target !== "string" || target.length === 0)) {
       throw new AgentError("invalid-argument", "All render targets must be non-empty strings.");
     }
-    if (params.targets.length > MAX_RENDER_BATCH_TARGETS) {
+    const targets = expandRenderTargets(params.targets);
+    if (targets.length > MAX_RENDER_BATCH_TARGETS) {
       throw new AgentError(
         "resource-limit",
-        `Batch render supports at most ${MAX_RENDER_BATCH_TARGETS} targets per call (got ${params.targets.length}).`,
+        `Batch render supports at most ${MAX_RENDER_BATCH_TARGETS} targets per call (got ${targets.length}).`,
       );
     }
 
@@ -291,7 +322,7 @@ export class AgentService {
 
     if (route.capabilities.includes("render")) {
       const items: RenderBatchItem[] = [];
-      for (const target of params.targets) {
+      for (const target of targets) {
         try {
           const rendered = await this.pool.call<{ readonly png: Uint8Array; readonly width: number; readonly height: number }>(
             {
@@ -329,7 +360,7 @@ export class AgentService {
             fileName: extracted.name,
             size: fileBytes.byteLength,
             mtimeMs: 0,
-            targets: params.targets,
+            targets,
             maxDimension,
           };
         })()
@@ -339,7 +370,7 @@ export class AgentService {
           size: file.size ?? 0,
           mtimeMs: file.mtimeMs ?? 0,
           workspaceRoot: file.workspaceRoot,
-          targets: params.targets,
+          targets,
           maxDimension,
         };
 
