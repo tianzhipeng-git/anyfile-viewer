@@ -1,7 +1,7 @@
 import { mkdir, realpath, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { AgentError } from "@anyfile/viewer-protocol";
-import { AgentService } from "./agent-core";
+import { AgentService, expandRenderTargets } from "./agent-core";
 import { toAgentFileError } from "./budget";
 import { addVendorCache, clearVendorCache, listVendorCache } from "./cache";
 import { collectDoctorReport, collectFormatListing } from "./cli-introspect";
@@ -99,7 +99,7 @@ function printUsage(): void {
       "  --version                                             Print version",
       "",
       "  read/query add --json to print one JSON object (content, pluginId, truncated, nextCursor) to stdout.",
-      "  render repeats --target with --out-dir <dir> to render multiple pages/views in one browser session.",
+      "  render repeats --target with --out-dir <dir> to render multiple pages/views in one browser session; a contiguous run may be written as --target page:1-5.",
       "",
     ].join("\n"),
   );
@@ -358,19 +358,19 @@ export async function runCli(argv: readonly string[]): Promise<number> {
 
     if (command === "render") {
       const maxDimension = parsePositiveIntFlag(getFlag(flags, "max-dim"), "max-dim");
-      const targets = flags.get("target");
+      const targets = expandRenderTargets(flags.get("target") ?? []);
       const outPath = getFlag(flags, "out");
       const outDir = getFlag(flags, "out-dir");
 
       if (outPath && outDir) {
         throw new AgentError("invalid-argument", "Pass either --out or --out-dir, not both.");
       }
-      if (targets && targets.length > 1 && !outDir) {
+      if (targets.length > 1 && !outDir) {
         throw new AgentError("invalid-argument", "Rendering multiple --target values requires --out-dir <dir>.");
       }
 
       if (outDir) {
-        if (!targets || targets.length === 0) {
+        if (targets.length === 0) {
           throw new AgentError("invalid-argument", "--out-dir requires at least one --target.");
         }
         const batch = await service.renderFileBatch(targetPath, {
@@ -409,7 +409,7 @@ export async function runCli(argv: readonly string[]): Promise<number> {
 
       const result = await service.renderFile(targetPath, {
         entries,
-        target: targets?.[0],
+        target: targets[0],
         maxDimension,
       });
       if (outPath) {
