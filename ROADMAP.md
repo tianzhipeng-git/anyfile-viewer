@@ -71,3 +71,5 @@
 在每日开发 Agent的执行过程中发现的问题, 更新在这个下方, 每周会经过评估和确认后加入需求池.
 
 - Agent `--entry` 递归读取内嵌条目时只按条目文件名扩展名路由：`resolveEntryChain` 对提取出的 `openEntry` 文件调用 `route()`，`invoice.xml` 被 `excel-workbook` 的扩展名 probe 命中后按电子表格读取失败（`mbox` 的 `checklist.txt` 同样被 `ace-code-text` 命中并报 `unsupported-capability`），导致常见附件类型无法通过 `--entry` 直读。建议 `resolveEntryChain` 在按扩展名候选失败后回退到其他候选或按内容 probe 重新路由（本次 mbox/iso 与 pdf 的 `openEntry` 单测未覆盖该链路）。
+- 播放音频、视频的时候, 自动去查找工作区上是否有字幕文件, 展示字幕文件.
+- lint?
