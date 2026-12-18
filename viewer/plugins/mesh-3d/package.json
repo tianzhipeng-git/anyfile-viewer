@@ -6,7 +6,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./manifest": "./src/manifest.ts",
-    "./probe": "./src/probe.ts"
+    "./probe": "./src/probe.ts",
+    "./extract": "./src/extract.ts"
   },
   "dependencies": {
     "@anyfile/rendering-3d": "workspace:*",
@@ -17,6 +18,7 @@
     "three": "0.185.1"
   },
   "devDependencies": {
+    "@anyfile/viewer-test": "workspace:*",
     "@types/three": "0.185.4"
   }
 }

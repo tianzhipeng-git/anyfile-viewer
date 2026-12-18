@@ -9,7 +9,7 @@ Browse the searchable online directory at [`/en/formats`](https://www.anyfile.to
 | --- | ---: |
 | Registered viewer plugins | 76 |
 | Unique declared extensions | 476 |
-| Agent structured extraction (`inspect` / `read`) | 56 |
+| Agent structured extraction (`inspect` / `read`) | 62 |
 | Agent read-only SQL (`query`) | 3 |
 | Agent fast Node PNG render (`renderImage`) | 9 |
 | Agent headless Chromium render (`render`) | 66 |
@@ -25,9 +25,9 @@ Browse the searchable online directory at [`/en/formats`](https://www.anyfile.to
 | `browser-audio` | [`browser-audio`](../viewer/plugins/browser-audio/README.md) | `.aac`, `.adts`, `.fla`, `.flac`, `.m4a`, `.mp3`, `.mp4`, `.oga`, `.ogg`, `.opus`, `.wav`, `.wave`, `.webm` | Yes | — | — | Chromium PNG | — | none |
 | `browser-image` | [`browser-image`](../viewer/plugins/browser-image/README.md) | `.apng`, `.avif`, `.bmp`, `.cur`, `.dib`, `.gif`, `.heif`, `.heifs`, `.hif`, `.ico`, `.jfi`, `.jfif`, `.jif`, `.jpe`, `.jpeg`, `.jpg`, `.pjp`, `.pjpeg`, `.png`, `.webp` | Yes | — | — | Chromium PNG | — | none |
 | `browser-video` | [`browser-video`](../viewer/plugins/browser-video/README.md) | `.3g2`, `.3gp`, `.m4v`, `.mov`, `.mp4`, `.qt`, `.webm` | Yes | — | — | Chromium PNG | — | none |
-| `cad-2d` | [`cad-2d`](../viewer/plugins/cad-2d/README.md) | `.dxf` | Yes | — | — | Chromium PNG | — | none |
-| `cad-dwg` | [`cad-dwg`](../viewer/plugins/cad-dwg/README.md) | `.dwg` | Yes | — | — | Chromium PNG | — | none |
-| `cad-exchange` | [`cad-exchange`](../viewer/plugins/cad-exchange/README.md) | `.brep`, `.iges`, `.igs`, `.step`, `.stp` | Yes | — | — | Chromium PNG | — | none |
+| `cad-2d` | [`cad-2d`](../viewer/plugins/cad-2d/README.md) | `.dxf` | Yes | Yes | — | Chromium PNG | — | none |
+| `cad-dwg` | [`cad-dwg`](../viewer/plugins/cad-dwg/README.md) | `.dwg` | Yes | Yes | — | Chromium PNG | — | none |
+| `cad-exchange` | [`cad-exchange`](../viewer/plugins/cad-exchange/README.md) | `.brep`, `.iges`, `.igs`, `.step`, `.stp` | Yes | Yes | — | Chromium PNG | — | none |
 | `calendar-contacts` | [`calendar-contacts`](../viewer/plugins/calendar-contacts/README.md) | `.ics`, `.vcf` | Yes | Yes | — | Chromium PNG | — | none |
 | `camera-raw` | [`camera-raw`](../viewer/plugins/camera-raw/README.md) | `.arw`, `.cr2`, `.cr3`, `.crw`, `.dng`, `.nef`, `.nrw`, `.orf`, `.pef`, `.raf`, `.raw`, `.rw2`, `.rwl`, `.sr2`, `.srf` | Yes | Yes | — | Node PNG | — | none |
 | `chm-reader` | [`chm`](../viewer/plugins/chm/README.md) | `.chm` | Yes | Yes | — | Chromium PNG | — | none |
@@ -63,7 +63,7 @@ Browse the searchable online directory at [`/en/formats`](https://www.anyfile.to
 | `legacy-office` | [`legacy-office`](../viewer/plugins/legacy-office/README.md) | `.doc`, `.ppt`, `.rtf` | Yes | Yes | — | Chromium PNG | — | none |
 | `mbox-archive` | [`mbox`](../viewer/plugins/mbox/README.md) | `.mbox` | Yes | Yes | — | Chromium PNG | Yes | none |
 | `medical-volume` | [`medical-volume`](../viewer/plugins/medical-volume/README.md) | `.nhdr`, `.nii`, `.nii.gz`, `.nrrd` | Yes | Yes | — | Node PNG | — | optional |
-| `mesh-3d` | [`mesh-3d`](../viewer/plugins/mesh-3d/README.md) | `.dae`, `.fbx`, `.glb`, `.gltf`, `.obj`, `.off`, `.ply`, `.skp`, `.stl` | Yes | — | — | Chromium PNG | — | optional |
+| `mesh-3d` | [`mesh-3d`](../viewer/plugins/mesh-3d/README.md) | `.dae`, `.fbx`, `.glb`, `.gltf`, `.obj`, `.off`, `.ply`, `.skp`, `.stl` | Yes | Yes | — | Chromium PNG | — | optional |
 | `microsoft-project` | [`mpp`](../viewer/plugins/mpp/README.md) | `.mpp` | Yes | Yes | — | Chromium PNG | — | none |
 | `microsoft-publisher` | [`publisher`](../viewer/plugins/publisher/README.md) | `.pub` | Yes | Yes | — | Chromium PNG | — | none |
 | `mind-map` | [`mind-map`](../viewer/plugins/mind-map/README.md) | `.mm`, `.mmap`, `.xmind` | Yes | Yes | — | Chromium PNG | — | optional |
@@ -80,10 +80,10 @@ Browse the searchable online directory at [`/en/formats`](https://www.anyfile.to
 | `photoshop-document` | [`photoshop`](../viewer/plugins/photoshop/README.md) | `.psb`, `.psd` | Yes | Yes | — | Node PNG | — | none |
 | `pickle-inspector` | [`pickle-inspector`](../viewer/plugins/pickle-inspector/README.md) | `.pickle`, `.pkl`, `.pt`, `.pth` | Yes | Yes | — | Chromium PNG | — | none |
 | `pixelmator-pxd` | [`pixelmator-pxd`](../viewer/plugins/pixelmator-pxd/README.md) | `.pxd` | Yes | — | — | Chromium PNG | — | none |
-| `point-cloud` | [`point-cloud`](../viewer/plugins/point-cloud/README.md) | `.las`, `.laz`, `.pcd`, `.xyz` | Yes | — | — | Chromium PNG | — | none |
+| `point-cloud` | [`point-cloud`](../viewer/plugins/point-cloud/README.md) | `.las`, `.laz`, `.pcd`, `.xyz` | Yes | Yes | — | Chromium PNG | — | none |
 | `postscript-document` | [`postscript`](../viewer/plugins/postscript/README.md) | `.ai`, `.eps`, `.epsf`, `.epsi`, `.ps` | Yes | Yes | — | Chromium PNG | — | none |
 | `powerpoint-presentation` | [`powerpoint`](../viewer/plugins/powerpoint/README.md) | `.ppsx`, `.pptx` | Yes | Yes | — | Chromium PNG | — | none |
-| `print-3d` | [`print-3d`](../viewer/plugins/print-3d/README.md) | `.3mf`, `.amf` | Yes | — | — | Chromium PNG | — | none |
+| `print-3d` | [`print-3d`](../viewer/plugins/print-3d/README.md) | `.3mf`, `.amf` | Yes | Yes | — | Chromium PNG | — | none |
 | `safe-svg` | [`svg`](../viewer/plugins/svg/README.md) | `.svg`, `.svgz` | Yes | Yes | — | Chromium PNG | — | none |
 | `scene-3d` | [`scene-3d`](../viewer/plugins/scene-3d/README.md) | `.splat`, `.spz`, `.usd`, `.usda`, `.usdc`, `.usdz` | Yes | Yes | — | Chromium PNG | — | none |
 | `scientific-data` | [`scientific-data`](../viewer/plugins/scientific-data/README.md) | `.h5`, `.hdf5`, `.mat`, `.nc`, `.nc4` | Yes | Yes | — | Chromium PNG | — | none |

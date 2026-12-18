@@ -1153,6 +1153,9 @@ importers:
         specifier: 0.185.1
         version: 0.185.1(patch_hash=9abf482b844c21e6c31369dc265cf0997f57ede97a577a83fae7ad69a24c6bdc)
     devDependencies:
+      '@anyfile/viewer-test':
+        specifier: workspace:*
+        version: link:../../testing
       '@types/three':
         specifier: 0.185.4
         version: 0.185.4
@@ -1457,6 +1460,9 @@ importers:
         specifier: 0.185.1
         version: 0.185.1(patch_hash=9abf482b844c21e6c31369dc265cf0997f57ede97a577a83fae7ad69a24c6bdc)
     devDependencies:
+      '@anyfile/viewer-test':
+        specifier: workspace:*
+        version: link:../../testing
       '@types/three':
         specifier: 0.185.4
         version: 0.185.4
@@ -1511,6 +1517,9 @@ importers:
         specifier: 0.185.1
         version: 0.185.1(patch_hash=9abf482b844c21e6c31369dc265cf0997f57ede97a577a83fae7ad69a24c6bdc)
     devDependencies:
+      '@anyfile/viewer-test':
+        specifier: workspace:*
+        version: link:../../testing
       '@types/three':
         specifier: 0.185.4
         version: 0.185.4
