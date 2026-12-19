@@ -5,6 +5,7 @@ import { basename } from "node:path";
 import { viewerRegistryEntries } from "@anyfile/viewer-registry";
 import {
   AgentError,
+  isViewerAbortError,
   localizeText,
   resolveViewerRegistrations,
   type AgentCapability,
@@ -45,6 +46,10 @@ export interface WorkerRequest {
   readonly mtimeMs?: number;
   /** Optional chain of embedded entry ids (archive member paths or email attachment ids) to open recursively. */
   readonly entryChain?: readonly string[];
+  /** Optional plugin IDs to exclude when retrying routing after a candidate fails with `invalid-file`. */
+  readonly excludePluginIds?: readonly string[];
+  /** Optional capability required by the caller (`read` or `query`) so routing prefers capable candidates. */
+  readonly requiredCapability?: "read" | "query";
   /** Directory sibling files may be read from; omitted when it lies outside the allowed roots. */
   readonly workspaceRoot?: string;
   readonly readParams?: ReadParams;
@@ -198,18 +203,91 @@ async function capabilitiesOf(pluginId: string): Promise<AgentCapability[]> {
  */
 const agentRegistryEntries = viewerRegistryEntries.filter((entry) => entry.manifest.id !== "hex-viewer");
 
+interface RouteOptions {
+  readonly excludePluginIds?: readonly string[];
+  readonly requiredCapability?: "read" | "query";
+}
+
+/** Zero-copy File wrapper with an empty name so `resolveViewerRegistrations` probes purely by content bytes. */
+function withoutExtension(file: File): File {
+  return new Proxy(file, {
+    get(target, prop) {
+      if (prop === "name") return "";
+      const value = Reflect.get(target, prop, target);
+      return typeof value === "function" ? value.bind(target) : value;
+    },
+  });
+}
+
+async function probeMagicRegistrations(
+  file: File,
+  excludeIds: ReadonlySet<string>,
+  workspace: WorkspaceReader | undefined,
+  signal: AbortSignal,
+) {
+  const remaining = agentRegistryEntries.filter((entry) => !excludeIds.has(entry.manifest.id));
+  if (remaining.length === 0) return [];
+  return resolveViewerRegistrations(withoutExtension(file), remaining, {
+    signal,
+    workspace,
+    magicFallback: true,
+  });
+}
+
 /** Routing runs here, not in the host process: probes parse untrusted bytes under the worker's limits. */
-async function route(file: File, workspace: WorkspaceReader | undefined, signal: AbortSignal): Promise<RouteResult> {
-  const resolved = await resolveViewerRegistrations(file, agentRegistryEntries, { signal, workspace, magicFallback: true });
-  const primary = resolved[0];
-  if (!primary) throw new AgentError("invalid-file", "No viewer recognizes this file.");
-  const pluginId = primary.registration.manifest.id;
-  const capabilities = await capabilitiesOf(pluginId);
+async function route(
+  file: File,
+  workspace: WorkspaceReader | undefined,
+  signal: AbortSignal,
+  options: RouteOptions = {},
+): Promise<RouteResult> {
+  const excluded = options.excludePluginIds?.length ? new Set(options.excludePluginIds) : undefined;
+  const eligible = excluded
+    ? agentRegistryEntries.filter((entry) => !excluded.has(entry.manifest.id))
+    : agentRegistryEntries;
+  let resolved = await resolveViewerRegistrations(file, eligible, {
+    signal,
+    workspace,
+    magicFallback: true,
+  });
+  if (resolved.length === 0) throw new AgentError("invalid-file", "No viewer recognizes this file.");
+
+  let chosen = resolved[0];
+  let capabilities = await capabilitiesOf(chosen.registration.manifest.id);
+
+  if (options.requiredCapability && !capabilities.includes(options.requiredCapability)) {
+    let matchedCapability = false;
+    for (let index = 1; index < resolved.length; index += 1) {
+      const candidate = resolved[index];
+      const candidateCaps = await capabilitiesOf(candidate.registration.manifest.id);
+      if (candidateCaps.includes(options.requiredCapability)) {
+        chosen = candidate;
+        capabilities = candidateCaps;
+        matchedCapability = true;
+        break;
+      }
+    }
+    if (!matchedCapability && excluded && resolved.every((candidate) => candidate.matchedBy !== "magic")) {
+      const tried = new Set<string>([...excluded, ...resolved.map((c) => c.registration.manifest.id)]);
+      const magic = await probeMagicRegistrations(file, tried, workspace, signal);
+      for (const candidate of magic) {
+        const candidateCaps = await capabilitiesOf(candidate.registration.manifest.id);
+        if (candidateCaps.includes(options.requiredCapability)) {
+          chosen = candidate;
+          capabilities = candidateCaps;
+          resolved = [...magic, ...resolved];
+          break;
+        }
+      }
+    }
+  }
+
+  const pluginId = chosen.registration.manifest.id;
   return {
     pluginId,
-    formatName: localizeText(primary.registration.manifest.name, "en"),
-    supportLevel: primary.supportLevel,
-    matchedBy: primary.matchedBy ?? "extension",
+    formatName: localizeText(chosen.registration.manifest.name, "en"),
+    supportLevel: chosen.supportLevel,
+    matchedBy: chosen.matchedBy ?? "extension",
     candidates: resolved.map(({ registration, supportLevel }) => ({ pluginId: registration.manifest.id, supportLevel })),
     capabilities,
     renderEngines: ["chromium", ...(capabilities.includes("render") ? (["node-pixel"] as const) : [])],
@@ -225,6 +303,70 @@ interface ResolvedTarget {
   readonly source: BinarySource & { close(): void };
   readonly workspace?: WorkspaceReader;
   readonly extracted?: ExtractedEntryFile;
+}
+
+async function openContainerEntry(
+  current: ResolvedTarget,
+  entryId: string,
+  signal: AbortSignal,
+): Promise<ExtractedEntryFile> {
+  const resolved = await resolveViewerRegistrations(current.file, agentRegistryEntries, {
+    signal,
+    workspace: current.workspace,
+    magicFallback: true,
+  });
+  if (resolved.length === 0) throw new AgentError("invalid-file", "No viewer recognizes this file.");
+
+  const primaryPluginId = resolved[0].registration.manifest.id;
+  const tried = new Set<string>();
+  let lastInvalidError: AgentError | undefined;
+
+  const tryCandidates = async (candidates: typeof resolved): Promise<ExtractedEntryFile | undefined> => {
+    for (const candidate of candidates) {
+      const pluginId = candidate.registration.manifest.id;
+      if (tried.has(pluginId)) continue;
+      tried.add(pluginId);
+      if (!extractorLoaders[pluginId]) continue;
+      const extractor = await loadExtractor(pluginId);
+      if (typeof extractor.openEntry !== "function") continue;
+      try {
+        return await extractor.openEntry(
+          {
+            source: current.source,
+            file: current.file,
+            vendor,
+            ...(current.workspace ? { workspace: current.workspace, relativePath: current.file.name } : {}),
+            signal,
+          },
+          { entry: entryId, maxBytes: MAX_NESTED_ENTRY_BYTES },
+        );
+      } catch (error) {
+        if (isViewerAbortError(error)) throw error;
+        if (error instanceof AgentError && error.code === "invalid-file") {
+          lastInvalidError ??= error;
+          continue;
+        }
+        throw error;
+      }
+    }
+    return undefined;
+  };
+
+  const direct = await tryCandidates(resolved);
+  if (direct) return direct;
+
+  if (resolved.every((candidate) => candidate.matchedBy !== "magic")) {
+    const magic = await probeMagicRegistrations(current.file, tried, current.workspace, signal);
+    const recovered = await tryCandidates(magic);
+    if (recovered) return recovered;
+  }
+
+  if (lastInvalidError) throw lastInvalidError;
+  throw new AgentError(
+    "unsupported-capability",
+    `Plugin "${primaryPluginId}" does not support reading embedded entries.`,
+    { pluginId: primaryPluginId },
+  );
 }
 
 async function resolveEntryChain(
@@ -244,25 +386,7 @@ async function resolveEntryChain(
       if (!entryId.trim()) {
         throw new AgentError("invalid-argument", "Nested entry id must not be empty.");
       }
-      const containerRoute = await route(current.file, current.workspace, signal);
-      const extractor = await loadExtractor(containerRoute.pluginId);
-      if (typeof extractor.openEntry !== "function") {
-        throw new AgentError(
-          "unsupported-capability",
-          `Plugin "${containerRoute.pluginId}" does not support reading embedded entries.`,
-          { pluginId: containerRoute.pluginId },
-        );
-      }
-      const extracted = await extractor.openEntry(
-        {
-          source: current.source,
-          file: current.file,
-          vendor,
-          ...(current.workspace ? { workspace: current.workspace, relativePath: current.file.name } : {}),
-          signal,
-        },
-        { entry: entryId, maxBytes: MAX_NESTED_ENTRY_BYTES },
-      );
+      const extracted = await openContainerEntry(current, entryId, signal);
       current.source.close();
       const copied = new Uint8Array(extracted.bytes);
       current = {
@@ -292,8 +416,13 @@ async function handleRequest(req: WorkerRequest): Promise<unknown> {
     const workspace = workspaceOf(req);
     const entryChain = req.entryChain ?? [];
 
+    const routeOptions: RouteOptions = {
+      excludePluginIds: req.excludePluginIds,
+      requiredCapability: req.requiredCapability,
+    };
+
     if (entryChain.length === 0) {
-      if (req.op === "route") return await route(file, workspace, controller.signal);
+      if (req.op === "route") return await route(file, workspace, controller.signal, routeOptions);
       if (req.op === "extract-entry") {
         throw new AgentError("invalid-argument", "Missing entryChain for extract-entry operation.");
       }
@@ -319,7 +448,7 @@ async function handleRequest(req: WorkerRequest): Promise<unknown> {
       controller.signal,
     );
     try {
-      if (req.op === "route") return await route(resolved.file, resolved.workspace, controller.signal);
+      if (req.op === "route") return await route(resolved.file, resolved.workspace, controller.signal, routeOptions);
       if (req.op === "extract-entry") return resolved.extracted!;
 
       const extractor = await loadExtractor(pluginId);

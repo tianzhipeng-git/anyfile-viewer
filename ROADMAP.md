@@ -14,7 +14,7 @@
 ## 需求
 - [ ] 高 | 修复 `mesh-3d`（`viewer/plugins/mesh-3d`）`.skp` 大模型打开失败率高与加载耗时过长问题 | GA4 近 7 天真实用户 `.skp` 打开 6 次失败（4 次 `resource-limit` 含 `100mb_1gb` 124.5s 超时、2 次 `invalid-file`）对比 6 次成功，且 `10_100mb` 成功平均耗时 22.8s
 - [ ] 低 | 修复 `browser-video`（`viewer/plugins/browser-video`）、`non-native-video`（`viewer/plugins/non-native-video`）与 `gopro-max`（`viewer/plugins/gopro-max`）超过 1 GB 的 `.mov` / `.360` 大文件探测失败与慢探测问题 | GA4 近 7 天真实用户 `over_1gb` `.mov` 出现 1 次 `probe-rejected:isobmff` 回退，`over_1gb` `.360` 出现 1 次 `preview_error` 与 1 次耗时 7.0s 的取消加载
-- [ ] 中 | 修复 Agent `--entry` 递归路由（`resolveEntryChain`）仅按扩展名候选匹配导致内嵌附件读取失败的问题 | 提取出的内嵌文件（如 `invoice.xml`、`checklist.txt`）命中仅凭扩展名匹配的插件（`excel-workbook`/`ace-code-text`）后直接失败或报 `unsupported-capability`；应在候选失败后回退其他候选或按内容 probe 重新路由，并补齐 `mbox`/`iso`/`pdf` 的 `--entry` 链路单测
+- [x] 中 | 修复 Agent `--entry` 递归路由（`resolveEntryChain`）仅按扩展名候选匹配导致内嵌附件读取失败的问题 | `excel-workbook` 的 `.xml` probe 改为校验 SpreadsheetML 内容标记；`ace-code-text` 补齐 `./extract`；`worker.ts`/`agent-core.ts` 支持 `openEntry` 与叶节点多候选回退及内容 `magic` 重新路由，并补齐 `mbox`/`iso`/`pdf` 及误命名嵌套容器 `--entry` 单测
 - [ ] 中 | 为分层设计插件 `ora-krita`（`.ora`/`.kra`）与 `pixelmator-pxd`（`.pxd`）补齐 `./extract` 与 Node 侧 `renderImage` | 补齐图层树/画布元数据提取与免浏览器合图预览，与 `photoshop-document` 能力对齐
 - [ ] 中 | 为 `mesh-3d`（`viewer/plugins/mesh-3d`）补齐 glTF/GLB 的 Draco、Meshopt 与 KTX2 压缩扩展支持 | `docs/domains/3d.md` 与 `viewer/plugins/mesh-3d/README.md` 列为缺口，现代 glTF/GLB 普遍启用压缩
 - [ ] 中 | 为 `point-cloud`（`viewer/plugins/point-cloud`）补齐二进制 PCD（`binary` / `binary_compressed`）与颜色/强度属性着色 | `docs/domains/3d.md` 与 `viewer/plugins/point-cloud/README.md` 列为缺口，ROS/LiDAR 场景绝大多数 `.pcd` 为二进制格式

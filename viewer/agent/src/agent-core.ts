@@ -42,6 +42,7 @@ export interface ListDirectoryOptions {
 export const DEFAULT_LIST_LIMIT = 200;
 export const MAX_LIST_LIMIT = 1000;
 export const MAX_RENDER_BATCH_TARGETS = 50;
+const MAX_ROUTE_FALLBACK_ATTEMPTS = 5;
 const TARGET_RANGE = /^(.+):(\d+)-(\d+)$/;
 
 /**
@@ -141,6 +142,7 @@ export class AgentService {
   private async open(
     inputPath: string,
     entries?: readonly string[],
+    options?: Pick<WorkerRequest, "excludePluginIds" | "requiredCapability">,
   ): Promise<{ readonly file: FileRequest; readonly route: RouteResult }> {
     const { realPath, size, mtimeMs } = await resolveAllowedFile(inputPath, this.allowedRoots);
     const parent = dirname(realPath);
@@ -152,16 +154,62 @@ export class AgentService {
       ...(entryChain ? { entryChain } : {}),
       ...((await isWithinAllowedRoots(parent, this.allowedRoots)) ? { workspaceRoot: parent } : {}),
     };
-    return { file, route: await this.pool.call<RouteResult>({ op: "route", ...file }) };
+    return { file, route: await this.pool.call<RouteResult>({ op: "route", ...file, ...options }) };
   }
 
-  private async extractable(inputPath: string, capability: "read" | "query", entries?: readonly string[]) {
-    const opened = await this.open(inputPath, entries);
-    const { pluginId, capabilities } = opened.route;
-    if (!capabilities.includes(capability)) {
-      throw new AgentError("unsupported-capability", `Plugin "${pluginId}" does not support ${capability}.`, { pluginId });
+  /**
+   * Routes a file and runs `run` against the chosen plugin, falling back to remaining candidates
+   * (and content-based magic re-probing) if a candidate fails with `invalid-file`.
+   */
+  private async withCandidateFallback<T>(
+    inputPath: string,
+    entries: readonly string[] | undefined,
+    requiredCapability: "read" | "query" | undefined,
+    run: (opened: { readonly file: FileRequest; readonly route: RouteResult }) => Promise<T>,
+  ): Promise<T> {
+    const excluded: string[] = [];
+    let firstInvalidError: AgentError | undefined;
+
+    for (let attempt = 0; attempt < MAX_ROUTE_FALLBACK_ATTEMPTS; attempt += 1) {
+      let opened: { readonly file: FileRequest; readonly route: RouteResult };
+      try {
+        opened = await this.open(inputPath, entries, {
+          ...(excluded.length ? { excludePluginIds: excluded } : {}),
+          ...(requiredCapability ? { requiredCapability } : {}),
+        });
+      } catch (error) {
+        if (firstInvalidError && error instanceof AgentError && error.code === "invalid-file") {
+          throw firstInvalidError;
+        }
+        throw error;
+      }
+
+      if (requiredCapability && !opened.route.capabilities.includes(requiredCapability)) {
+        if (firstInvalidError) throw firstInvalidError;
+        throw new AgentError(
+          "unsupported-capability",
+          `Plugin "${opened.route.pluginId}" does not support ${requiredCapability}.`,
+          { pluginId: opened.route.pluginId },
+        );
+      }
+
+      try {
+        return await run(opened);
+      } catch (error) {
+        if (
+          error instanceof AgentError
+          && error.code === "invalid-file"
+          && !excluded.includes(opened.route.pluginId)
+        ) {
+          firstInvalidError ??= error;
+          excluded.push(opened.route.pluginId);
+          continue;
+        }
+        throw error;
+      }
     }
-    return opened;
+
+    throw firstInvalidError ?? new AgentError("invalid-file", "No viewer recognizes this file.");
   }
 
   /**
@@ -199,14 +247,15 @@ export class AgentService {
   }
 
   async inspectFile(inputPath: string, options: EntryOptions = {}): Promise<InspectResult> {
-    const { file, route } = await this.open(inputPath, options.entries);
-    const { targetSizeBytes, ...publicRoute } = route;
-    const payload: InspectPayload = publicRoute.capabilities.length
-      ? await this.pool.call<InspectPayload>({ op: "inspect", pluginId: publicRoute.pluginId, ...file })
-      : { metadata: { sizeBytes: targetSizeBytes }, targets: [] };
-    const routeOverhead = Buffer.byteLength(JSON.stringify(publicRoute), "utf8");
-    const bounded = trimInspectPayload(payload, Math.max(64, DEFAULT_INSPECT_MAX_BYTES - routeOverhead));
-    return { ...publicRoute, ...bounded };
+    return this.withCandidateFallback(inputPath, options.entries, undefined, async ({ file, route }) => {
+      const { targetSizeBytes, ...publicRoute } = route;
+      const payload: InspectPayload = publicRoute.capabilities.length
+        ? await this.pool.call<InspectPayload>({ op: "inspect", pluginId: publicRoute.pluginId, ...file })
+        : { metadata: { sizeBytes: targetSizeBytes }, targets: [] };
+      const routeOverhead = Buffer.byteLength(JSON.stringify(publicRoute), "utf8");
+      const bounded = trimInspectPayload(payload, Math.max(64, DEFAULT_INSPECT_MAX_BYTES - routeOverhead));
+      return { ...publicRoute, ...bounded };
+    });
   }
 
   async readFile(
@@ -214,10 +263,11 @@ export class AgentService {
     params: Partial<ReadParams> & EntryOptions = {},
   ): Promise<ReadResult & { readonly pluginId: string }> {
     const { entries, ...rest } = params;
-    const { file, route } = await this.extractable(inputPath, "read", entries);
     const readParams: ReadParams = { ...rest, maxBytes: normalizeMaxBytes(rest.maxBytes) };
-    const result = await this.pool.call<ReadResult>({ op: "read", pluginId: route.pluginId, ...file, readParams });
-    return { ...result, pluginId: route.pluginId };
+    return this.withCandidateFallback(inputPath, entries, "read", async ({ file, route }) => {
+      const result = await this.pool.call<ReadResult>({ op: "read", pluginId: route.pluginId, ...file, readParams });
+      return { ...result, pluginId: route.pluginId };
+    });
   }
 
   async searchFile(
@@ -226,11 +276,12 @@ export class AgentService {
   ): Promise<SearchResult> {
     const { entries, ...rest } = params;
     const searchParams = normalizeSearchParams(rest);
-    const { file, route } = await this.extractable(inputPath, "read", entries);
-    return await this.pool.call<SearchResult>(
-      { op: "search", pluginId: route.pluginId, ...file, searchParams },
-      { timeoutMs: DEFAULT_SEARCH_TIMEOUT_MS },
-    );
+    return this.withCandidateFallback(inputPath, entries, "read", async ({ file, route }) => (
+      this.pool.call<SearchResult>(
+        { op: "search", pluginId: route.pluginId, ...file, searchParams },
+        { timeoutMs: DEFAULT_SEARCH_TIMEOUT_MS },
+      )
+    ));
   }
 
   async queryFile(
@@ -238,10 +289,11 @@ export class AgentService {
     params: Omit<QueryParams, "maxBytes"> & { readonly maxBytes?: number } & EntryOptions,
   ): Promise<ReadResult & { readonly pluginId: string }> {
     const { entries, ...rest } = params;
-    const { file, route } = await this.extractable(inputPath, "query", entries);
     const queryParams: QueryParams = { ...rest, maxBytes: normalizeMaxBytes(rest.maxBytes) };
-    const result = await this.pool.call<ReadResult>({ op: "query", pluginId: route.pluginId, ...file, queryParams });
-    return { ...result, pluginId: route.pluginId };
+    return this.withCandidateFallback(inputPath, entries, "query", async ({ file, route }) => {
+      const result = await this.pool.call<ReadResult>({ op: "query", pluginId: route.pluginId, ...file, queryParams });
+      return { ...result, pluginId: route.pluginId };
+    });
   }
 
   async renderFile(inputPath: string, params: RenderParams = {}): Promise<RenderResult> {
