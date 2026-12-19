@@ -90,12 +90,13 @@ function extendedMdat(payloadBytes: number) {
   return result;
 }
 
-export function goProMaxVideoBytes(options: { width?: number; height?: number; padding?: number; videoTracks?: number; brand?: boolean } = {}) {
+export function goProMaxVideoBytes(options: { width?: number; height?: number; padding?: number; moovPadding?: number; videoTracks?: number; brand?: boolean } = {}) {
   const width = options.width ?? 4096;
   const height = options.height ?? 1344;
   const ftyp = box("ftyp", concatenate(encoder.encode("mp41"), new Uint8Array(4), encoder.encode("mp41")));
   const videos = Array.from({ length: options.videoTracks ?? 2 }, () => track("vide", videoEntry(width, height), options.brand === false ? "Other H.265" : "GoPro H.265"));
   const moov = box("moov", concatenate(
+    options.moovPadding ? box("free", new Uint8Array(options.moovPadding)) : new Uint8Array(),
     videos[0],
     track("soun", audioEntry("mp4a"), "GoPro AAC"),
     ...videos.slice(1),

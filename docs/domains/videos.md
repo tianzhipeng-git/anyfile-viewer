@@ -13,10 +13,10 @@
 
 | 插件 | 负责范围 | 关键预算与技术栈 |
 |---|---|---|
-| `browser-video` | 原生 MP4 / WebM / MOV / 3GPP | probe ≤256 KiB 头 + 256 KiB 尾（512 KiB 总量，不重读重叠区）、深度 ≤12、≤32 轨、≤4,096 项 |
-| `non-native-video` | Matroska / MPEG-TS / M2TS / MOV(PCM/HEVC) / Ogg Theora | MKV probe 512+256 KiB、TS probe 512 KiB（单 program）；Mediabunny 1.55.3（8 MiB Blob 缓存、2 Canvas 槽、~1 s 音频预排、≤8192 边 / 33,554,432 px）；Ogg Theora 独立按需加载 OGV.js 1.9.0 |
+| `browser-video` | 原生 MP4 / WebM / MOV / 3GPP | probe ≤256 KiB 头 + 256 KiB 尾（512 KiB 总量，不重读重叠区）、`moov` 超出尾窗时按 `@anyfile/media-extract/iso-bmff-sparse` 稀疏读取（≤64 个顶层盒头、≤512 KiB）、深度 ≤12、≤32 轨、≤4,096 项 |
+| `non-native-video` | Matroska / MPEG-TS / M2TS / MOV(PCM/HEVC) / Ogg Theora | MKV probe 512+256 KiB、TS probe 512 KiB（单 program）、MOV probe 512 KiB 头 + `moov`（≤256 KiB 整读，更大走稀疏读取）；Mediabunny 1.55.3（8 MiB Blob 缓存、2 Canvas 槽、~1 s 音频预排、≤8192 边 / 33,554,432 px）；Ogg Theora 独立按需加载 OGV.js 1.9.0 |
 | `ffmpeg-video` | AVI / MPEG-PS / VOB / ASF / WMV / FLV 等软件回退 | 共享 `@anyfile/ffmpeg-playback`，见第 2 节 |
-| 全景视频 | `insta360`（`.insv`/`.lrv`）、`dji-osmo`（`.osv`）、`gopro-max`（`.360`） | 按布局与 Insta360 机型元数据 probe；WebCodecs + WebGL 投影；Insta360 双轨 HEVC 支持 FFmpeg `openPanorama` 软件回退 |
+| 全景视频 | `insta360`（`.insv`/`.lrv`）、`dji-osmo`（`.osv`）、`gopro-max`（`.360`） | 按布局与 Insta360 机型元数据 probe；`gopro-max` 64 KiB 头 + `moov`（≤2 MiB 整读，更大走稀疏读取）；WebCodecs + WebGL 投影；Insta360 双轨 HEVC 支持 FFmpeg `openPanorama` 软件回退 |
 
 ## 2. 共享 `@anyfile/ffmpeg-playback` 运行时
 

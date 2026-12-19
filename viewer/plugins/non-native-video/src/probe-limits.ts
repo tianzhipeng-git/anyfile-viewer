@@ -1,6 +1,8 @@
 export const PROBE_HEAD_BYTES = 512 * 1024;
 export const PROBE_TAIL_BYTES = 256 * 1024;
 export const PROBE_TOTAL_BYTES = PROBE_HEAD_BYTES + PROBE_TAIL_BYTES;
+/** QuickTime `moov` boxes up to this size are read whole; larger sample tables are read sparsely. */
+export const MAX_FULL_MOOV_BYTES = 256 * 1024;
 export const MAX_EBML_DEPTH = 12;
 export const MAX_EBML_ELEMENTS = 4096;
 export const MAX_TRACKS = 32;

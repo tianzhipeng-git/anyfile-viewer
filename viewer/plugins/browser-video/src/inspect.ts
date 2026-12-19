@@ -1,11 +1,14 @@
-import type { ProbeViewerContext } from "@anyfile/viewer-protocol";
+import { locateIsoBmffMoov, readSparseIsoBmffMoov } from "@anyfile/media-extract/iso-bmff-sparse";
+import { readBlob, type ProbeViewerContext } from "@anyfile/viewer-protocol";
 
 import { inspectIsoBmff } from "./iso-bmff";
-import { readVideoProbeSlices } from "./read-blob";
+import { readVideoProbeSlices, VIDEO_PROBE_TAIL_BYTES, type VideoProbeSlices } from "./read-blob";
 import type { VideoContainer, VideoFileInspection } from "./types";
 import { inspectWebm } from "./webm";
 
 const ISO_EXTENSIONS = new Set(["mp4", "m4v", "mov", "qt", "3gp", "3g2"]);
+/** The probe reads a whole `moov` only when it fits the tail window; larger sample tables are read sparsely. */
+const MAX_FULL_MOOV_BYTES = VIDEO_PROBE_TAIL_BYTES;
 
 function extensionOf(fileName: string) {
   const index = fileName.lastIndexOf(".");
@@ -20,6 +23,22 @@ function expectedContainer(extension: string): VideoContainer | undefined {
   return undefined;
 }
 
+/** Long recordings keep a `moov` with multi-megabyte sample tables, so it never fits the fixed head/tail slices. */
+async function inspectLargeIsoBmff(
+  file: File,
+  slices: VideoProbeSlices,
+  signal: AbortSignal,
+): Promise<VideoFileInspection | undefined> {
+  const moov = await locateIsoBmffMoov(file, slices.head, signal);
+  if (!moov) return undefined;
+  const moovBytes = moov.end <= slices.head.length
+    ? slices.head.subarray(moov.start, moov.end)
+    : moov.size <= MAX_FULL_MOOV_BYTES
+      ? await readBlob(file.slice(moov.start, moov.end), signal)
+      : await readSparseIsoBmffMoov(file, moov, signal);
+  return moovBytes ? inspectIsoBmff({ head: slices.head, tail: moovBytes, tailOffset: moov.start }) : undefined;
+}
+
 export async function inspectVideoFile(
   { file, signal }: ProbeViewerContext,
 ): Promise<VideoFileInspection | undefined> {
@@ -31,7 +50,7 @@ export async function inspectVideoFile(
   const inspection = extension === "webm"
     ? inspectWebm(slices.head)
     : ISO_EXTENSIONS.has(extension)
-      ? inspectIsoBmff(slices)
+      ? inspectIsoBmff(slices) ?? await inspectLargeIsoBmff(file, slices, signal)
       : undefined;
   return inspection?.container === expected ? inspection : undefined;
 }

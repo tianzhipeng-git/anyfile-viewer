@@ -83,6 +83,27 @@ function largeTailMoovMp4() {
   return new File([result], "large-tail-moov.mp4");
 }
 
+function largeMoovMp4() {
+  const source = new Uint8Array(readFileSync(join(process.cwd(), "examples", "mp4-avc-aac-tail-moov.mp4")));
+  const sourceView = new DataView(source.buffer, source.byteOffset, source.byteLength);
+  let moovStart = -1;
+  for (let offset = 0; offset + 8 <= source.length;) {
+    const size = sourceView.getUint32(offset);
+    if (new TextDecoder().decode(source.subarray(offset + 4, offset + 8)) === "moov") {
+      moovStart = offset;
+      break;
+    }
+    if (size < 8) break;
+    offset += size;
+  }
+  if (moovStart < 0) throw new Error("fixture lacks a moov box");
+
+  const padding = isoBox("free", new Uint8Array(300 * 1024));
+  const result = concatenate(source.subarray(0, moovStart + 8), padding, source.subarray(moovStart + 8));
+  new DataView(result.buffer).setUint32(moovStart, sourceView.getUint32(moovStart) + padding.length);
+  return new File([result], "large-moov.mp4");
+}
+
 function ebmlElement(id: readonly number[], payload: Uint8Array) {
   if (payload.length > 126) throw new Error("test EBML payload is too large");
   return concatenate(new Uint8Array(id), new Uint8Array([0x80 | payload.length]), payload);
@@ -148,5 +169,17 @@ describe("browser video auxiliary tracks", () => {
 
     expect(await probeBrowserVideo(context(largeTailMoovMp4()))).toBe(3);
     expect(fromCharCode.mock.calls.length).toBeLessThan(500);
+  });
+
+  it("reads a moov larger than the probe window without loading the whole file", async () => {
+    const file = largeMoovMp4();
+    const directRead = vi.spyOn(file, "arrayBuffer");
+
+    await expect(inspectVideoFile(context(file))).resolves.toMatchObject({
+      mimeType: "video/mp4",
+      codecsSupported: true,
+    });
+    expect(await probeBrowserVideo(context(file))).toBe(3);
+    expect(directRead).not.toHaveBeenCalled();
   });
 });
