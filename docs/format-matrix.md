@@ -9,10 +9,10 @@ Browse the searchable online directory at [`/en/formats`](https://www.anyfile.to
 | --- | ---: |
 | Registered viewer plugins | 76 |
 | Unique declared extensions | 476 |
-| Agent structured extraction (`inspect` / `read`) | 69 |
+| Agent structured extraction (`inspect` / `read`) | 71 |
 | Agent read-only SQL (`query`) | 3 |
-| Agent fast Node PNG render (`renderImage`) | 9 |
-| Agent headless Chromium render (`render`) | 66 |
+| Agent fast Node PNG render (`renderImage`) | 11 |
+| Agent headless Chromium render (`render`) | 64 |
 
 ## Plugin Capability Matrix
 
@@ -74,12 +74,12 @@ Browse the searchable online directory at [`/en/formats`](https://www.anyfile.to
 | `non-native-video` | [`non-native-video`](../viewer/plugins/non-native-video/README.md) | `.m2t`, `.m2ts`, `.mk3d`, `.mkv`, `.mov`, `.mts`, `.ogg`, `.ogv`, `.qt`, `.ts` | Yes | Yes | — | Chromium PNG | — | none |
 | `ofd-reader` | [`ofd`](../viewer/plugins/ofd/README.md) | `.ofd` | Yes | Yes | — | Chromium PNG | — | none |
 | `ofx-statement` | [`ofx-statement`](../viewer/plugins/ofx-statement/README.md) | `.ofx`, `.qbo`, `.qfx` | Yes | Yes | — | Chromium PNG | — | none |
-| `ora-krita` | [`ora-krita`](../viewer/plugins/ora-krita/README.md) | `.kra`, `.ora` | Yes | — | — | Chromium PNG | — | none |
+| `ora-krita` | [`ora-krita`](../viewer/plugins/ora-krita/README.md) | `.kra`, `.ora` | Yes | Yes | — | Node PNG | — | none |
 | `outlook-pst` | [`pst`](../viewer/plugins/pst/README.md) | `.ost`, `.pst` | Yes | Yes | — | Chromium PNG | Yes | none |
 | `pdfjs-pdf` | [`pdf`](../viewer/plugins/pdf/README.md) | `.ai`, `.pdf` | Yes | Yes | — | Chromium PNG | Yes | none |
 | `photoshop-document` | [`photoshop`](../viewer/plugins/photoshop/README.md) | `.psb`, `.psd` | Yes | Yes | — | Node PNG | — | none |
 | `pickle-inspector` | [`pickle-inspector`](../viewer/plugins/pickle-inspector/README.md) | `.pickle`, `.pkl`, `.pt`, `.pth` | Yes | Yes | — | Chromium PNG | — | none |
-| `pixelmator-pxd` | [`pixelmator-pxd`](../viewer/plugins/pixelmator-pxd/README.md) | `.pxd` | Yes | — | — | Chromium PNG | — | none |
+| `pixelmator-pxd` | [`pixelmator-pxd`](../viewer/plugins/pixelmator-pxd/README.md) | `.pxd` | Yes | Yes | — | Node PNG | — | none |
 | `point-cloud` | [`point-cloud`](../viewer/plugins/point-cloud/README.md) | `.las`, `.laz`, `.pcd`, `.xyz` | Yes | Yes | — | Chromium PNG | — | none |
 | `postscript-document` | [`postscript`](../viewer/plugins/postscript/README.md) | `.ai`, `.eps`, `.epsf`, `.epsi`, `.ps` | Yes | Yes | — | Chromium PNG | — | none |
 | `powerpoint-presentation` | [`powerpoint`](../viewer/plugins/powerpoint/README.md) | `.ppsx`, `.pptx` | Yes | Yes | — | Chromium PNG | — | none |

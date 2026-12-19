@@ -7,6 +7,7 @@
 - **插件 ID**：`pixelmator-pxd`
 - **格式入口**：`.pxd`
 - **能力**：PXD 预览图、尺寸与编码信息，缩放、旋转和适应窗口。
+- **Agent 提取 (`./extract`)**：支持 `inspect`（画布尺寸、DPI、版本、内嵌预览信息与图层计数）、`read`（`summary` / `layers` / `composite` 的 Markdown 摘要与解析自 `metadata.info` 的图层树，支持关键词过滤与游标分页）以及 Node 侧 `renderImage`（免浏览器解码 WebP/PNG/JPEG/TIFF 内嵌预览并按 `maxDimension` 缩放）。
 - **数据处理**：文件在浏览器本地只读处理，不上传。
 
 ## 实现原理
@@ -21,8 +22,10 @@
 |---|---|
 | `@anyfile/general-raster-viewer` | 按需解码 TIFF 内嵌预览 |
 | `@anyfile/viewer-protocol` | 插件协议、错误类型与本地化辅助 |
-| `@anyfile/viewer-rendering` | 共享图片、音频或全景视口与资源管理 |
+| `@anyfile/viewer-rendering` | 共享图片视口、资源管理与 Node 侧 PNG 解码 |
 | `@zip.js/zip.js@2.8.60` | ZIP 目录读取与所需条目解压 |
+| `jpeg-js@0.4.4` | Node 侧 `renderImage` 的 JPEG 内嵌预览解码 |
+| `webp-wasm@1.0.6` | Node 侧 `renderImage` 的 WebP 内嵌预览解码 |
 
 TIFF 解码按需复用 `@anyfile/general-raster-viewer/tiff`，不为普通 PNG/JPEG 预览加载 TIFF 路径。
 

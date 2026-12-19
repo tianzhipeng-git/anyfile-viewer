@@ -144,10 +144,10 @@ describe("@anyfile/agent core guards", () => {
   });
 
   it("reports the embedded entry size when inspecting a nested file routed to a viewer without ./extract", async () => {
-    const oraPath = resolve(__dirname, "../../plugins/ora-krita/examples/smallimage.ora");
-    const oraBytes = new Uint8Array(await readFile(oraPath));
+    const pngPath = resolve(__dirname, "../../plugins/browser-image/examples/sample.png");
+    const pngBytes = new Uint8Array(await readFile(pngPath));
     const zipBytes = createTestZip([
-      { name: "art/smallimage.ora", data: oraBytes },
+      { name: "art/sample.png", data: pngBytes },
       { name: "padding.txt", data: new TextEncoder().encode("x".repeat(4096)) },
     ]);
     const zipPath = join(rootDir, "bundle.zip");
@@ -155,10 +155,10 @@ describe("@anyfile/agent core guards", () => {
 
     const service = new AgentService({ allowedRoots: [rootDir], persistent: false });
     try {
-      const inspected = await service.inspectFile(zipPath, { entries: ["art/smallimage.ora"] });
-      expect(inspected.pluginId).toBe("ora-krita");
+      const inspected = await service.inspectFile(zipPath, { entries: ["art/sample.png"] });
+      expect(inspected.pluginId).toBe("browser-image");
       expect(inspected.capabilities).toEqual([]);
-      expect(inspected.metadata.sizeBytes).toBe(oraBytes.byteLength);
+      expect(inspected.metadata.sizeBytes).toBe(pngBytes.byteLength);
       expect(inspected.metadata.sizeBytes).not.toBe(zipBytes.byteLength);
       expect("targetSizeBytes" in inspected).toBe(false);
     } finally {
