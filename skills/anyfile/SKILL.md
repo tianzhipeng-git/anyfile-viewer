@@ -104,9 +104,9 @@ anyfile render ./part.step --target top --target front --target iso --out-dir /t
 - Raster formats (PSD, EXR, HDR, HEIC, JXL, DICOM, camera RAW) render without a browser. Documents, CAD, Office, and 3D render through a local Chromium-based browser even when `capabilities` does not list `render`.
 - 3D models accept `--target top|front|right|iso`.
 
-### 6. Nested files inside archives and email attachments
+### 6. Nested files inside archives, attachments, and Office documents
 
-Pass `--entry <id>` to `inspect`, `read`, `search`, `query`, or `render` to read embedded files directly without extracting to disk. Repeat `--entry` for multi-level containers (up to 4 levels deep).
+Pass `--entry <id>` to `inspect`, `read`, `search`, `query`, or `render` to read embedded files directly without extracting to disk. Repeat `--entry` for multi-level containers (up to 4 levels deep). `inspect` lists every openable entry as a target with `kind: "entry"`.
 
 ```bash
 anyfile inspect ./bundle.zip --entry docs/report.pdf
@@ -114,6 +114,7 @@ anyfile read ./bundle.zip --entry docs/report.pdf --target page:1
 anyfile query ./bundle.zip --entry data.sqlite --sql "SELECT count(*) FROM items"
 anyfile read ./outer.zip --entry inner.zip --entry notes.docx
 anyfile inspect ./mail.pst --entry attachment:200024:6710
+anyfile read ./deck.pptx --entry entry:ppt/embeddings/Microsoft_Excel_Sheet1.xlsx --target sheet:Sheet1
 ```
 
 ## Errors

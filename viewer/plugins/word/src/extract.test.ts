@@ -233,4 +233,49 @@ describe("word ./extract", () => {
     const result = await extractor.read(ctx, { maxBytes: DEFAULT_READ_MAX_BYTES });
     expect(result.content).toContain("Hello with large video");
   });
+
+  it("lists embedded media and objects as targets and reads them via openEntry", async () => {
+    const W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+    const R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+    const REL = "http://schemas.openxmlformats.org/package/2006/relationships";
+    const image = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 1, 2, 3, 4]);
+    const sheet = strToU8("PK\x03\x04-embedded-workbook");
+    const bytes = zipSync({
+      "[Content_Types].xml": strToU8(
+        `<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/></Types>`,
+      ),
+      "_rels/.rels": strToU8(
+        `<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="${REL}"><Relationship Id="rId1" Type="${R}/officeDocument" Target="word/document.xml"/></Relationships>`,
+      ),
+      "word/document.xml": strToU8(
+        `<?xml version="1.0" encoding="UTF-8"?><w:document xmlns:w="${W}"><w:body><w:p><w:r><w:t>Embedded report</w:t></w:r></w:p></w:body></w:document>`,
+      ),
+      "word/media/image1.png": image,
+      "word/embeddings/oleObject1.bin": sheet,
+    });
+
+    const ctx = contextFromBytes(bytes, "embedded.docx");
+    const inspected = await extractor.inspect(ctx);
+    expect(inspected.metadata.embeddedFileCount).toBe(2);
+    expect(inspected.targets.filter((t) => t.kind === "entry")).toEqual([
+      { id: "entry:word/media/image1.png", title: "word/media/image1.png", kind: "entry", size: image.byteLength },
+      { id: "entry:word/embeddings/oleObject1.bin", title: "word/embeddings/oleObject1.bin", kind: "entry", size: sheet.byteLength },
+    ]);
+
+    const openedImage = await extractor.openEntry!(ctx, { entry: "entry:word/media/image1.png", maxBytes: 1024 });
+    expect(openedImage.name).toBe("image1.png");
+    expect(Array.from(openedImage.bytes)).toEqual(Array.from(image));
+
+    const byBarePath = await extractor.openEntry!(ctx, { entry: "word/embeddings/oleObject1.bin", maxBytes: 1024 });
+    expect(byBarePath.bytes.byteLength).toBe(sheet.byteLength);
+    const byBasename = await extractor.openEntry!(ctx, { entry: "oleObject1.bin", maxBytes: 1024 });
+    expect(byBasename.name).toBe("oleObject1.bin");
+
+    await expect(extractor.openEntry!(ctx, { entry: "entry:word/media/image1.png", maxBytes: 4 })).rejects.toMatchObject({
+      code: "resource-limit",
+    });
+    await expect(extractor.openEntry!(ctx, { entry: "entry:word/media/missing.png", maxBytes: 1024 })).rejects.toMatchObject({
+      code: "target-not-found",
+    });
+  });
 });

@@ -82,7 +82,7 @@ Browse the searchable online directory at [`/en/formats`](https://www.anyfile.to
 | `pixelmator-pxd` | [`pixelmator-pxd`](../viewer/plugins/pixelmator-pxd/README.md) | `.pxd` | Yes | Yes | — | Node PNG | — | none |
 | `point-cloud` | [`point-cloud`](../viewer/plugins/point-cloud/README.md) | `.las`, `.laz`, `.pcd`, `.xyz` | Yes | Yes | — | Chromium PNG | — | none |
 | `postscript-document` | [`postscript`](../viewer/plugins/postscript/README.md) | `.ai`, `.eps`, `.epsf`, `.epsi`, `.ps` | Yes | Yes | — | Chromium PNG | — | none |
-| `powerpoint-presentation` | [`powerpoint`](../viewer/plugins/powerpoint/README.md) | `.ppsx`, `.pptx` | Yes | Yes | — | Chromium PNG | — | none |
+| `powerpoint-presentation` | [`powerpoint`](../viewer/plugins/powerpoint/README.md) | `.ppsx`, `.pptx` | Yes | Yes | — | Chromium PNG | Yes | none |
 | `print-3d` | [`print-3d`](../viewer/plugins/print-3d/README.md) | `.3mf`, `.amf` | Yes | Yes | — | Chromium PNG | — | none |
 | `safe-svg` | [`svg`](../viewer/plugins/svg/README.md) | `.svg`, `.svgz` | Yes | Yes | — | Chromium PNG | — | none |
 | `scene-3d` | [`scene-3d`](../viewer/plugins/scene-3d/README.md) | `.splat`, `.spz`, `.usd`, `.usda`, `.usdc`, `.usdz` | Yes | Yes | — | Chromium PNG | — | none |
@@ -91,6 +91,6 @@ Browse the searchable online directory at [`/en/formats`](https://www.anyfile.to
 | `sqlite-database` | [`sqlite`](../viewer/plugins/sqlite/README.md) | `.db`, `.sqlite`, `.sqlite3` | Yes | Yes | Yes | Chromium PNG | — | none |
 | `statistical-data` | [`stat-data`](../viewer/plugins/stat-data/README.md) | `.dta`, `.por`, `.sas7bdat`, `.sav`, `.xpt`, `.zsav` | Yes | Yes | — | Chromium PNG | — | none |
 | `visio` | [`visio`](../viewer/plugins/visio/README.md) | `.vsd`, `.vsdx` | Yes | Yes | — | Chromium PNG | — | none |
-| `word-document` | [`word`](../viewer/plugins/word/README.md) | `.docx` | Yes | Yes | — | Chromium PNG | — | none |
+| `word-document` | [`word`](../viewer/plugins/word/README.md) | `.docx` | Yes | Yes | — | Chromium PNG | Yes | none |
 | `x509-certificate` | [`certificate`](../viewer/plugins/certificate/README.md) | `.cer`, `.crt`, `.csr`, `.der`, `.p7b`, `.p7c`, `.pem` | Yes | Yes | — | Chromium PNG | — | none |
 | `xps-reader` | [`xps`](../viewer/plugins/xps/README.md) | `.oxps`, `.xps` | Yes | Yes | — | Chromium PNG | — | none |

@@ -13,13 +13,16 @@ import {
   childElements,
   childrenByLocalName,
   descendantsByLocalName,
+  embeddedEntryTargets,
   firstChildByLocalName,
   formatMarkdownTable,
   isSafeLinkUrl,
   localNameOf,
   mapOoxmlError,
   openOoxmlPackage,
+  readEmbeddedEntry,
   relIdOf,
+  type OoxmlEmbeddedFile,
   type OoxmlPackage,
   type OoxmlProperties,
 } from "@anyfile/word-viewer/ooxml";
@@ -50,6 +53,7 @@ interface PresentationModel {
   readonly properties: OoxmlProperties;
   readonly slideSize: string | null;
   readonly slides: readonly SlideSummary[];
+  readonly embeddedFiles: readonly OoxmlEmbeddedFile[];
 }
 
 function formatSlideSize(presentationRoot: Element): string | null {
@@ -299,6 +303,7 @@ async function loadPresentation(context: ExtractContext): Promise<PresentationMo
       properties,
       slideSize: formatSlideSize(presRoot),
       slides,
+      embeddedFiles: pkg.embeddedFiles(),
     };
   } catch (error) {
     return mapOoxmlError(error, PLUGIN_ID, "PPTX");
@@ -330,6 +335,7 @@ function slideMarkdown(slide: SlideSummary): string {
 const powerpointExtractor: StructuredExtractor = {
   async inspect(context: ExtractContext): Promise<InspectPayload> {
     const deck = await loadPresentation(context);
+    const entryList = embeddedEntryTargets(deck.embeddedFiles);
     return {
       metadata: {
         title: deck.properties.title ?? null,
@@ -345,14 +351,19 @@ const powerpointExtractor: StructuredExtractor = {
         notesCount: deck.slides.filter((s) => s.notes.length > 0).length,
         tableCount: deck.slides.reduce((sum, s) => sum + s.tableCount, 0),
         commentCount: deck.slides.reduce((sum, s) => sum + s.comments.length, 0),
+        embeddedFileCount: deck.embeddedFiles.length,
         sizeBytes: context.source.size,
       },
-      targets: deck.slides.map((slide) => ({
-        id: `slide:${slide.index + 1}`,
-        title: slide.title ? `Slide ${slide.index + 1}: ${slide.title}` : `Slide ${slide.index + 1}`,
-        kind: "slide",
-        size: slide.blocks.length + slide.notes.length + slide.comments.length,
-      })),
+      targets: [
+        ...deck.slides.map((slide) => ({
+          id: `slide:${slide.index + 1}`,
+          title: slide.title ? `Slide ${slide.index + 1}: ${slide.title}` : `Slide ${slide.index + 1}`,
+          kind: "slide",
+          size: slide.blocks.length + slide.notes.length + slide.comments.length,
+        })),
+        ...entryList.targets,
+      ],
+      ...(entryList.truncated ? { targetsTruncated: true } : {}),
     };
   },
 
@@ -374,6 +385,10 @@ const powerpointExtractor: StructuredExtractor = {
       params,
       PLUGIN_ID,
     );
+  },
+
+  openEntry(context: ExtractContext, params: { readonly entry: string; readonly maxBytes: number }) {
+    return readEmbeddedEntry(context, params, PLUGIN_ID, "PPTX");
   },
 };
 
