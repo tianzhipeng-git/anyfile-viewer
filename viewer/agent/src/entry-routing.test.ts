@@ -121,4 +121,37 @@ describe("@anyfile/agent --entry routing and candidate fallback", { timeout: 60_
       pluginId: "excel-workbook",
     });
   });
+
+  it("reads embedded DOCX parts and media via entry ids", async () => {
+    const docxPath = join(tempDir, "with-embedding.docx");
+    const W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+    const R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+    const REL = "http://schemas.openxmlformats.org/package/2006/relationships";
+    await writeFile(
+      docxPath,
+      createTestZip([
+        {
+          name: "[Content_Types].xml",
+          data: `<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/></Types>`,
+        },
+        {
+          name: "_rels/.rels",
+          data: `<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="${REL}"><Relationship Id="rId1" Type="${R}/officeDocument" Target="word/document.xml"/></Relationships>`,
+        },
+        {
+          name: "word/document.xml",
+          data: `<?xml version="1.0" encoding="UTF-8"?><w:document xmlns:w="${W}"><w:body><w:p><w:r><w:t>Report with attachment</w:t></w:r></w:p></w:body></w:document>`,
+        },
+        { name: "word/embeddings/notes.txt", data: "Embedded notes body." },
+      ]),
+    );
+
+    const inspected = await service.inspectFile(docxPath);
+    expect(inspected.pluginId).toBe("word-document");
+    expect(inspected.targets.map((target) => target.id)).toContain("entry:word/embeddings/notes.txt");
+
+    const read = await service.readFile(docxPath, { entries: ["entry:word/embeddings/notes.txt"] });
+    expect(read.pluginId).toBe("ace-code-text");
+    expect(read.content).toContain("Embedded notes body.");
+  });
 });

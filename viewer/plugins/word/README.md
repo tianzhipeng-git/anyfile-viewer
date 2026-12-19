@@ -6,7 +6,7 @@
 
 - **插件 ID**：`word-document`
 - **支持格式**：`.docx`（`application/vnd.openxmlformats-officedocument.wordprocessingml.document`）
-- **能力**：将 DOCX 排版为 HTML 并在页面中只读展示；支持 Agent `./extract` 结构化读取（文档属性、标题大纲、按章节/表格/批注/脚注/尾注/页眉页脚读取）
+- **能力**：将 DOCX 排版为 HTML 并在页面中只读展示；支持 Agent `./extract` 结构化读取（文档属性、标题大纲、按章节/表格/批注/脚注/尾注/页眉页脚读取），并通过 `openEntry` 按 `entry:<包内路径>` 原样读取内嵌对象与媒体（如 `word/embeddings/oleObject1.bin`、`word/media/image1.png`）；`inspect` 把这些部件列为 `kind: "entry"` 目标
 - **示例文件**：`examples/demo.docx`
 - **不支持**：旧版 `.doc`（二进制）、`.odt`、宏文档
 
@@ -41,7 +41,7 @@
 
 - 仅 `.docx`，不支持 `.doc`、`.rtf`、`.odt`
 - 128 MiB 文件大小硬上限
-- 复杂排版（分栏、文本框、SmartArt、嵌入 OLE 对象）可能丢失或错位
+- 复杂排版（分栏、文本框、SmartArt、嵌入 OLE 对象）可能丢失或错位；内嵌对象与媒体不参与排版，只能经 Agent `--entry` 原样读取
 - 不渲染修订记录、批注、脚注/尾注的完整交互
 - 字体呈现依赖文档内嵌字体和浏览器可用字体；所需字体不可用时会发生字体回退
 - 整文件读入内存，大文档受浏览器内存限制
