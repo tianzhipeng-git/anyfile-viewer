@@ -7,6 +7,7 @@
 - **插件 ID**：`ora-krita`
 - **格式入口**：`.ora`、`.kra`
 - **能力**：显示文件内保存的合成图（`mergedimage.png`，回退到 `Thumbnails/thumbnail.png` / `preview.png`）；缩放、旋转、适应窗口；右侧列出图层树（名称、层级、可见性、不透明度与混合模式）。
+- **Agent 提取 (`./extract`)**：支持 `inspect`（画布尺寸、格式、图层计数、合成图条目）、`read`（`summary` / `layers` / `composite` 的 Markdown 摘要与分层列表，支持关键词过滤与游标分页）以及 Node 侧 `renderImage`（通过 `@anyfile/viewer-rendering/png-decode` 免浏览器解码合成 PNG 并按 `maxDimension` 缩放）。
 - **数据处理**：文件在浏览器本地只读处理，不上传。
 
 ## 实现原理

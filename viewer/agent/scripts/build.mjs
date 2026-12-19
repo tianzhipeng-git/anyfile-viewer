@@ -117,7 +117,7 @@ await esbuild.build({
       "const __dirname = __anyfileDirname(__filename);",
     ].join(" "),
   },
-  external: ["node:*", "happy-dom"],
+  external: ["node:*", "happy-dom", "webp-wasm"],
 });
 
 const cliEntryPath = join(distDir, "cli.mjs");
@@ -175,7 +175,10 @@ const distPkg = {
   type: "module",
   bin: { anyfile: "cli.mjs" },
   engines: { node: ">=24" },
-  dependencies: { "happy-dom": agentPkg.dependencies["happy-dom"] },
+  dependencies: {
+    "happy-dom": agentPkg.dependencies["happy-dom"],
+    "webp-wasm": agentPkg.dependencies["webp-wasm"],
+  },
 };
 writeFileSync(join(distDir, "package.json"), `${JSON.stringify(distPkg, null, 2)}\n`, "utf8");
 

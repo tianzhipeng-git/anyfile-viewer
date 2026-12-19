@@ -356,6 +356,9 @@ importers:
       happy-dom:
         specifier: 20.11.6
         version: 20.11.6
+      webp-wasm:
+        specifier: 1.0.6
+        version: 1.0.6
     devDependencies:
       '@anyfile/viewer-test':
         specifier: workspace:*
@@ -1455,6 +1458,12 @@ importers:
       '@zip.js/zip.js':
         specifier: 2.8.60
         version: 2.8.60
+      jpeg-js:
+        specifier: 0.4.4
+        version: 0.4.4
+      webp-wasm:
+        specifier: 1.0.6
+        version: 1.0.6
     devDependencies:
       '@anyfile/viewer-test':
         specifier: workspace:*
@@ -6127,6 +6136,9 @@ packages:
   web-worker@1.5.0:
     resolution: {integrity: sha512-RiMReJrTAiA+mBjGONMnjVDP2u3p9R1vkcGz6gDIrOMT3oGuYwX2WRMYI9ipkphSuE5XKEhydbhNEJh4NY9mlw==}
 
+  webp-wasm@1.0.6:
+    resolution: {integrity: sha512-RqBXDs/pwLc4dCChFfOw9FvBULRW6o/XGKMSbkWaPuTVtQ0oQx12A/k0rtiKF9fSsb9dxzOFGT7kE2R3jxMszA==}
+
   whatwg-mimetype@3.0.0:
     resolution: {integrity: sha512-nt+N2dzIutVRxARx1nghPKGv1xHikU7HKdfafKkLNLindmPU/ch3U31NOCGGA/dmPcmb1VlofO0vnKAcsm0o/Q==}
     engines: {node: '>=12'}
@@ -10263,6 +10275,8 @@ snapshots:
   web-ifc@0.0.78: {}
 
   web-worker@1.5.0: {}
+
+  webp-wasm@1.0.6: {}
 
   whatwg-mimetype@3.0.0: {}
 
