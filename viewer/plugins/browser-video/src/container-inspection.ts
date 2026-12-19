@@ -6,7 +6,7 @@ export {
   SPARSE_MOOV_MAX_BYTES,
   SPARSE_MOOV_MAX_TOP_LEVEL_BOXES,
   type IsoBmffBoxSpan,
-} from "./sparse-moov";
+} from "@anyfile/media-extract/iso-bmff-sparse";
 export { inspectWebm } from "./webm";
 export type { VideoProbeSlices } from "./read-blob";
 export type { VideoFileInspection } from "./types";

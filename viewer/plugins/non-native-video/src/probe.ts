@@ -35,7 +35,7 @@ export async function inspectNonNativeVideo(
     return inspection ? { softwareDecoded: false, hasAudio: inspection.audioCodec !== null } : null;
   }
   if ([".mov", ".qt"].includes(extension)) {
-    const inspection = inspectMov(await readProbeSlices(file, signal));
+    const inspection = await inspectMov(file, await readProbeHead(file, signal), signal);
     return inspection ? { softwareDecoded: false, hasAudio: inspection.audioCodec !== null } : null;
   }
   if ([".ogv", ".ogg"].includes(extension)) {

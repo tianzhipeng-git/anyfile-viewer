@@ -17,6 +17,32 @@ function context(file: File, signal = new AbortController().signal) {
   return { file, signal };
 }
 
+function largeMoovMov() {
+  const bytes = new Uint8Array(readFileSync(join(process.cwd(), "examples", "mov-avc-pcm.mov")));
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  let moovStart = -1;
+  for (let offset = 0; offset + 8 <= bytes.length;) {
+    const size = view.getUint32(offset);
+    if (new TextDecoder().decode(bytes.subarray(offset + 4, offset + 8)) === "moov") {
+      moovStart = offset;
+      break;
+    }
+    if (size < 8) break;
+    offset += size;
+  }
+  if (moovStart < 0) throw new Error("fixture lacks a moov box");
+
+  const padding = new Uint8Array(400 * 1024);
+  new DataView(padding.buffer).setUint32(0, padding.length);
+  padding.set(new TextEncoder().encode("free"), 4);
+  const result = new Uint8Array(bytes.length + padding.length);
+  result.set(bytes.subarray(0, moovStart + 8));
+  result.set(padding, moovStart + 8);
+  result.set(bytes.subarray(moovStart + 8), moovStart + 8 + padding.length);
+  new DataView(result.buffer).setUint32(moovStart, view.getUint32(moovStart) + padding.length);
+  return new File([result], "large-moov.mov");
+}
+
 beforeEach(() => {
   vi.stubGlobal("VideoDecoder", class VideoDecoder {});
   vi.stubGlobal("AudioDecoder", class AudioDecoder {});
@@ -170,6 +196,14 @@ describe("non-native video QuickTime probe", () => {
     vi.stubGlobal("AudioContext", undefined);
     expect(await probeNonNativeVideo(context(fixture("mov-hevc-video-only.qt")))).toBe(3);
     expect(await probeNonNativeVideo(context(fixture("mov-avc-pcm.mov")))).toBe(3);
+  });
+
+  it("accepts a moov larger than the probe window without loading the whole file", async () => {
+    const file = largeMoovMov();
+    const directRead = vi.spyOn(file, "arrayBuffer");
+
+    expect(await probeNonNativeVideo(context(file))).toBe(3);
+    expect(directRead).not.toHaveBeenCalled();
   });
 });
 
