@@ -10,6 +10,7 @@
   - `<= 4 MiB`：Ace Editor 语法高亮、行号、内置搜索框（`ext-searchbox`）
   - `4 MiB – 256 MiB`：按 256 KiB 有界分片读取的虚拟窗口预览（UTF-8 边界对齐、超长单行分段、顶部/上一屏/下一屏/末尾跳转与虚拟滚动，无需加载 Ace 或整文件入内存）
   - 两种模式均提供编码切换（UTF-8 / GBK / GB18030 / Big5 / Shift_JIS / EUC-JP / EUC-KR / Windows-1252 / UTF-16 LE / UTF-16 BE），默认按 BOM 嗅探，无 BOM 时按 UTF-8 解码；切换后重新解码当前内容
+  - Agent `./extract`：只读提取（上限 16 MiB），支持 `inspect`（编码/语言/行数元数据）与按行分页、关键字过滤的 `read`，用于直接读取归档/邮件/PDF 内嵌文本与代码附件
 - **MIME 声明（不参与路由）**：`text/*`、`application/json`、`application/xml`、`application/javascript`
 
 ## 实现原理
