@@ -1,6 +1,7 @@
 import { ObjectLoader, Texture, type Material, type Object3D } from "three";
 import { disposeObject, type Rendering3dDocument } from "@anyfile/rendering-3d";
 import { ViewerError, selectMessages, type OpenViewerContext } from "@anyfile/viewer-protocol";
+import { decodeKtx2ToRgba, isKtx2Bytes } from "./gltf-ktx2";
 import type { ParsedGltfResult } from "./gltf-parse";
 import { checkTexturePixelBudget, imagePixels } from "./image-budget";
 import { parseInMeshWorker } from "./mesh-client";
@@ -63,10 +64,27 @@ export async function buildGltfDocument(
         const blob = image.blob ?? await (await fetch(await resources.prepare(image.uri!, true), { signal: context.signal })).blob();
         pixels += await imagePixels(blob);
         checkTexturePixelBudget(pixels, context.locale);
-        const bitmap = await createImageBitmap(blob, { imageOrientation: texture.flipY ? "flipY" : "none", premultiplyAlpha: "none" });
-        if (context.signal.aborted) { bitmap.close(); context.signal.throwIfAborted(); }
-        texture.image = bitmap;
-        texture.needsUpdate = true;
+        const head = new Uint8Array(await blob.slice(0, 12).arrayBuffer());
+        if (isKtx2Bytes(head)) {
+          const decoded = await decodeKtx2ToRgba(new Uint8Array(await blob.arrayBuffer()));
+          context.signal.throwIfAborted();
+          const imageData = typeof ImageData === "function"
+            ? new ImageData(decoded.data, decoded.width, decoded.height)
+            : { data: decoded.data, width: decoded.width, height: decoded.height };
+          if (typeof createImageBitmap === "function" && imageData instanceof ImageData) {
+            const bitmap = await createImageBitmap(imageData, { imageOrientation: texture.flipY ? "flipY" : "none", premultiplyAlpha: "none" });
+            if (context.signal.aborted) { bitmap.close(); context.signal.throwIfAborted(); }
+            texture.image = bitmap;
+          } else {
+            texture.image = imageData;
+          }
+          texture.needsUpdate = true;
+        } else {
+          const bitmap = await createImageBitmap(blob, { imageOrientation: texture.flipY ? "flipY" : "none", premultiplyAlpha: "none" });
+          if (context.signal.aborted) { bitmap.close(); context.signal.throwIfAborted(); }
+          texture.image = bitmap;
+          texture.needsUpdate = true;
+        }
       } catch (error) {
         if (context.signal.aborted || error instanceof RangeError || (error instanceof ViewerError && error.code === "resource-limit")) throw error;
         missingImages++;

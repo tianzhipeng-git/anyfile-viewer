@@ -16,7 +16,10 @@ import {
   type Wrapping,
 } from "three";
 import { GLTFLoader, type GLTFParser } from "three/addons/loaders/GLTFLoader.js";
+import type { DRACOLoader } from "three/addons/loaders/DRACOLoader.js";
 import { disposeObject, inspectObject } from "@anyfile/rendering-3d";
+import type { VendorAssets } from "@anyfile/viewer-protocol";
+import { createGltfDracoLoader } from "./gltf-draco";
 import { validateNodeGraph } from "./gltf-structure";
 import { extractTransferableGeometries, type TransferableGeometry } from "./transfer-geometry";
 import { forEachChunk, readSlice, sourceByteLength, type StreamSource } from "./typed-buffers";
@@ -36,6 +39,22 @@ export interface ParsedGltfResult {
 }
 
 export type ExternalBufferResolver = (uri: string) => Promise<ArrayBuffer>;
+
+export interface ParseGltfOptions {
+  readonly vendor?: VendorAssets;
+}
+
+interface MeshoptBufferViewExt {
+  buffer: number;
+  byteOffset?: number;
+  byteLength: number;
+  byteStride: number;
+  count: number;
+  mode: "ATTRIBUTES" | "TRIANGLES" | "INDICES";
+  filter?: "NONE" | "OCTAHEDRAL" | "QUATERNION" | "EXPONENTIAL" | "COLOR";
+}
+
+const MAX_MESHOPT_DECODED_BYTES = 256 * 1024 * 1024;
 
 const WRAP_MAP: Record<number, Wrapping> = {
   33071: ClampToEdgeWrapping,
@@ -57,11 +76,20 @@ const MIN_FILTER_MAP: Record<number, MinificationTextureFilter> = {
   9987: LinearMipmapLinearFilter,
 };
 
-const UNSUPPORTED_EXTENSIONS = new Set([
-  "KHR_draco_mesh_compression",
-  "EXT_meshopt_compression",
-  "KHR_texture_basisu",
-]);
+function usesDracoCompression(json: {
+  extensionsUsed?: unknown;
+  extensionsRequired?: unknown;
+  meshes?: { primitives?: { extensions?: Record<string, unknown> }[] }[];
+}): boolean {
+  if (Array.isArray(json.extensionsUsed) && json.extensionsUsed.includes("KHR_draco_mesh_compression")) return true;
+  if (Array.isArray(json.extensionsRequired) && json.extensionsRequired.includes("KHR_draco_mesh_compression")) return true;
+  for (const mesh of json.meshes ?? []) {
+    for (const prim of mesh.primitives ?? []) {
+      if (prim.extensions?.KHR_draco_mesh_compression) return true;
+    }
+  }
+  return false;
+}
 
 function decodeDataUri(uri: string, allowedMime: RegExp): { bytes: Uint8Array; mime: string } {
   const comma = uri.indexOf(",");
@@ -91,6 +119,7 @@ async function decodeUtf8Chunked(source: StreamSource): Promise<string> {
 export async function parseGltfStreaming(
   source: StreamSource,
   resolveBuffer: ExternalBufferResolver,
+  options?: ParseGltfOptions,
 ): Promise<{ result: ParsedGltfResult; transferables: Transferable[] }> {
   const totalSize = sourceByteLength(source);
   const head = await readSlice(source, 0, Math.min(20, totalSize));
@@ -150,16 +179,16 @@ export async function parseGltfStreaming(
   }
   if (elements > 20_000_000) throw new RangeError("glTF accessor budget");
 
-  if (json.extensionsRequired?.some((name: string) => UNSUPPORTED_EXTENSIONS.has(name))) {
-    throw new Error("Compressed glTF requires an unavailable decoder");
-  }
-
   // Pre-resolve non-GLB buffers (data URIs decoded in Worker, relative URIs fetched via resolver).
   const resolvedBuffers = new Map<number, ArrayBuffer>();
   for (const [index, entry] of (json.buffers ?? []).entries()) {
+    const isMeshoptFallback = Boolean(
+      entry.extensions?.EXT_meshopt_compression?.fallback
+      || entry.extensions?.KHR_meshopt_compression?.fallback,
+    );
     if (entry.uri === undefined || (binary && index === 0 && entry.uri === "")) {
       if (binary && index === 0 && hasBinChunk) continue;
-      if (entry.byteLength === 0) {
+      if (isMeshoptFallback || entry.byteLength === 0) {
         resolvedBuffers.set(index, new ArrayBuffer(0));
         continue;
       }
@@ -180,7 +209,7 @@ export async function parseGltfStreaming(
     try {
       if (typeof entry.uri === "string" && entry.uri) {
         if (entry.uri.startsWith("data:")) {
-          const { bytes, mime } = decodeDataUri(entry.uri, /^image\/(?:png|jpe?g|webp)$/i);
+          const { bytes, mime } = decodeDataUri(entry.uri, /^image\/(?:png|jpe?g|webp|ktx2)$/i);
           imageRecords.set(imageIndex, { blob: new Blob([bytes.buffer as ArrayBuffer], { type: mime }) });
         } else {
           imageRecords.set(imageIndex, { uri: entry.uri });
@@ -213,33 +242,79 @@ export async function parseGltfStreaming(
     }
   }
 
+  // Intercept EXT_meshopt_compression / KHR_meshopt_compression bufferViews so we stream slices
+  // directly from the GLB binary chunk or resolved buffers without invoking GLTFLoader.loadBuffer().
+  const meshoptViews = new Map<number, MeshoptBufferViewExt>();
+  for (const [bvIndex, bv] of (json.bufferViews ?? []).entries()) {
+    const ext = bv.extensions?.EXT_meshopt_compression ?? bv.extensions?.KHR_meshopt_compression;
+    if (ext) {
+      meshoptViews.set(bvIndex, ext as MeshoptBufferViewExt);
+      delete bv.extensions.EXT_meshopt_compression;
+      delete bv.extensions.KHR_meshopt_compression;
+    }
+  }
+
+  async function readBufferSlice(bufferIndex: number, offset: number, length: number): Promise<Uint8Array> {
+    if (!Number.isSafeInteger(offset) || !Number.isSafeInteger(length) || offset < 0 || length < 0) {
+      throw new Error("Invalid bufferView range");
+    }
+    if (bufferIndex === 0 && binary && hasBinChunk && !resolvedBuffers.has(0)) {
+      if (offset + length > binDataLength) throw new Error("Invalid bufferView range");
+      return readSlice(source, binDataStart + offset, binDataStart + offset + length);
+    }
+    const buf = resolvedBuffers.get(bufferIndex);
+    if (!buf || offset + length > buf.byteLength) throw new Error("Invalid bufferView range");
+    return new Uint8Array(buf, offset, length);
+  }
+
+  let decodedMeshoptBytes = 0;
+  let meshoptPromise: Promise<typeof import("three/addons/libs/meshopt_decoder.module.js").MeshoptDecoder> | undefined;
+  function getMeshoptDecoder() {
+    meshoptPromise ??= import("three/addons/libs/meshopt_decoder.module.js").then(async ({ MeshoptDecoder }) => {
+      await MeshoptDecoder.ready;
+      return MeshoptDecoder;
+    });
+    return meshoptPromise;
+  }
+
   const manager = new LoadingManager();
   manager.setURLModifier(() => { throw new Error("Network blocked"); });
 
   const deferredImages: DeferredGltfImage[] = [];
   const loader = new GLTFLoader(manager);
+  if (usesDracoCompression(json)) {
+    loader.setDRACOLoader(createGltfDracoLoader(options?.vendor) as unknown as DRACOLoader);
+  }
   loader.register((parser: GLTFParser) => ({
     name: "ANYFILE_worker_io",
-    loadBufferView(bufferViewIndex: number) {
+    async loadBufferView(bufferViewIndex: number) {
+      const meshopt = meshoptViews.get(bufferViewIndex);
+      if (meshopt) {
+        const count = meshopt.count;
+        const stride = meshopt.byteStride;
+        const outBytes = count * stride;
+        if (!Number.isSafeInteger(count) || !Number.isSafeInteger(stride) || count < 0 || stride <= 0 || !Number.isSafeInteger(outBytes)) {
+          throw new Error("Invalid Meshopt bufferView");
+        }
+        decodedMeshoptBytes += outBytes;
+        if (outBytes > MAX_MESHOPT_DECODED_BYTES || decodedMeshoptBytes > MAX_MESHOPT_DECODED_BYTES) {
+          throw new RangeError("Meshopt buffer budget");
+        }
+        const compressed = await readBufferSlice(meshopt.buffer, meshopt.byteOffset ?? 0, meshopt.byteLength);
+        const decoder = await getMeshoptDecoder();
+        if (!decoder.supported) throw new Error("Meshopt decoder unavailable");
+        const target = new Uint8Array(outBytes);
+        decoder.decodeGltfBuffer(target, count, stride, compressed, meshopt.mode, meshopt.filter);
+        return target.buffer;
+      }
+
       const bv = parser.json.bufferViews?.[bufferViewIndex];
-      if (!bv) return Promise.reject(new Error("Missing bufferView"));
-      const offset = bv.byteOffset ?? 0;
-      const length = bv.byteLength;
-      if (!Number.isSafeInteger(offset) || !Number.isSafeInteger(length) || offset < 0 || length < 0) {
-        return Promise.reject(new Error("Invalid bufferView range"));
+      if (!bv) throw new Error("Missing bufferView");
+      const slice = await readBufferSlice(bv.buffer, bv.byteOffset ?? 0, bv.byteLength);
+      if (slice.byteOffset === 0 && slice.byteLength === slice.buffer.byteLength && bv.buffer === 0 && binary && hasBinChunk && !resolvedBuffers.has(0)) {
+        return slice.buffer as ArrayBuffer;
       }
-      if (bv.buffer === 0 && binary && hasBinChunk && !resolvedBuffers.has(0)) {
-        if (offset + length > binDataLength) return Promise.reject(new Error("Invalid bufferView range"));
-        return readSlice(source, binDataStart + offset, binDataStart + offset + length).then((slice) => {
-          if (slice.byteOffset === 0 && slice.byteLength === slice.buffer.byteLength) {
-            return slice.buffer as ArrayBuffer;
-          }
-          return slice.slice().buffer as ArrayBuffer;
-        });
-      }
-      const buf = resolvedBuffers.get(bv.buffer);
-      if (!buf || offset + length > buf.byteLength) return Promise.reject(new Error("Invalid bufferView range"));
-      return Promise.resolve(buf.slice(offset, offset + length));
+      return slice.slice().buffer as ArrayBuffer;
     },
     loadTexture(textureIndex: number) {
       const textureDef = parser.json.textures?.[textureIndex];
@@ -265,14 +340,18 @@ export async function parseGltfStreaming(
     },
   }));
 
-  // Promote EXT_texture_webp / EXT_texture_avif sources so built-in GLTFLoader plugins do not
-  // attempt Worker-side ImageBitmapLoader fetches against the blocked LoadingManager.
+  // Promote EXT_texture_webp / EXT_texture_avif / KHR_texture_basisu sources so built-in GLTFLoader
+  // plugins do not attempt Worker-side fetches against the blocked LoadingManager.
   for (const textureDef of json.textures ?? []) {
     const ext = textureDef.extensions;
     if (!ext) continue;
+    const basisuSource = ext.KHR_texture_basisu?.source;
     const webpSource = ext.EXT_texture_webp?.source;
     const avifSource = ext.EXT_texture_avif?.source;
-    if (webpSource !== undefined) {
+    if (basisuSource !== undefined) {
+      textureDef.source = basisuSource;
+      delete ext.KHR_texture_basisu;
+    } else if (webpSource !== undefined) {
       textureDef.source = webpSource;
       delete ext.EXT_texture_webp;
     } else if (avifSource !== undefined) {

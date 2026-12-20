@@ -2,13 +2,14 @@
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import type { ExtractContext, VendorAssets } from "@anyfile/viewer-protocol";
+import { createNodeVendorAssets } from "@anyfile/runtime-assets/node";
+import type { ExtractContext } from "@anyfile/viewer-protocol";
 import { assertExtractorCompliance, createBufferBinarySource } from "@anyfile/viewer-test";
 import mesh3dExtractor from "./extract";
 
 const EXAMPLES = resolve(__dirname, "../examples");
 const SCENES = resolve(__dirname, "../fixtures/scenes");
-const NOOP_VENDOR: VendorAssets = { url: async () => "", bytes: async () => new Uint8Array() };
+const NODE_VENDOR = createNodeVendorAssets();
 
 function makeWorkspace(dir: string): NonNullable<ExtractContext["workspace"]> {
   return {
@@ -31,7 +32,7 @@ function makeContext(dir: string, name: string, withWorkspace = false): ExtractC
     source: createBufferBinarySource(bytes, name, filePath),
     file: new File([bytes.slice()], name),
     ...(withWorkspace ? { workspace: makeWorkspace(dir) } : {}),
-    vendor: NOOP_VENDOR,
+    vendor: NODE_VENDOR,
     signal: new AbortController().signal,
   };
 }
@@ -191,6 +192,21 @@ describe("mesh-3d Agent extractor", () => {
 
       const hierarchy = await mesh3dExtractor.read(ctx, { target: "hierarchy", maxBytes: 8192 });
       expect(hierarchy.content).toContain("# Scene Hierarchy");
+    }
+  });
+
+  it("extracts Draco, Meshopt, and KTX2 compressed GLB scenes", async () => {
+    for (const [file, expectedTris, expectedExt] of [
+      ["tetra-draco.glb", 4, "KHR_draco_mesh_compression"],
+      ["tetra-meshopt.glb", 4, "EXT_meshopt_compression"],
+      ["textured-ktx2.glb", 1, "KHR_texture_basisu"],
+    ] as const) {
+      const ctx = makeContext(EXAMPLES, file);
+      const inspected = await mesh3dExtractor.inspect(ctx);
+      expect(inspected.metadata.format).toBe("glb");
+      expect(inspected.metadata.totalTriangles).toBe(expectedTris);
+      expect(inspected.metadata.extensionsUsed).toContain(expectedExt);
+      expect(inspected.metadata.bounds).toBeDefined();
     }
   });
 });

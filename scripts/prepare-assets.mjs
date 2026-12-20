@@ -23,6 +23,7 @@ const PARALLEL_SCRIPTS = [
   "prepare-h5wasm-assets.mjs",
   "prepare-duckdb-assets.mjs",
   "prepare-sqljs-assets.mjs",
+  "prepare-three-decoders-assets.mjs",
 ];
 // Both scripts write public/source/application.tar.gz via prepareGplApplicationSource().
 const GPL_SOURCE_SCRIPTS = ["prepare-dwg-assets.mjs", "prepare-djvu-assets.mjs"];

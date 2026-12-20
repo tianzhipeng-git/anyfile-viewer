@@ -49,7 +49,7 @@ export function localResources(context: OpenViewerContext) {
       if (disposed || context.signal.aborted) throw new DOMException("Aborted", "AbortError");
       let blob: Blob;
       if (uri.startsWith("data:")) {
-        const match = /^data:(application\/(?:octet-stream|gltf-buffer)|image\/(?:png|jpeg|webp));base64,([A-Za-z\d+/=\r\n]+)$/.exec(uri);
+        const match = /^data:(application\/(?:octet-stream|gltf-buffer)|image\/(?:png|jpeg|webp|ktx2));base64,([A-Za-z\d+/=\r\n]+)$/.exec(uri);
         if (!match) throw new Error("Unsupported data URI");
         if (match[2].length > 90_000_000) throw new RangeError();
         const decoded = atob(match[2]); blob = new Blob([Uint8Array.from(decoded, c => c.charCodeAt(0))], { type: match[1] });
