@@ -1,4 +1,3 @@
-import { buildInstancedScene } from "openskp";
 import {
   abortError,
   readBlob,
@@ -24,8 +23,7 @@ import { parseObjStreaming } from "./obj-parse";
 import { parseOffStreaming } from "./off-parse";
 import { parsePlyStreaming } from "./ply-parse";
 import { resourcePath } from "./resources";
-import { validateSkpInput, validateSkpScene } from "./skp";
-import { checkSkpLimit } from "./skp-limits";
+import { buildSkpInstancedScene, validateSkpInput, validateSkpScene } from "./skp";
 import { parseStl } from "./stl";
 import { readSlice } from "./typed-buffers";
 
@@ -307,14 +305,7 @@ async function analyzeSkp(context: ExtractContext): Promise<Mesh3dAnalysis> {
   const bytes = await readBlob(context.file, context.signal);
   validateSkpInput(bytes);
   const buffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
-  const scene = buildInstancedScene(buffer, {
-    respectEdgeVisibility: true,
-    includeCurveSets: false,
-    onProgress({ stage, current, total }) {
-      const limit = stage === "build_scene" || stage === "legacy_defs" ? 16_384 : 2_000_000;
-      checkSkpLimit("records", Math.max(current, total), limit);
-    },
-  });
+  const scene = buildSkpInstancedScene(buffer);
   validateSkpScene(scene);
 
   const materials: MaterialRecord[] = scene.gltfMaterials.map((raw, i) => {

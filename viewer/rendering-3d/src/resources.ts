@@ -1,8 +1,9 @@
-import { Box3, BufferGeometry, Material, Mesh, Object3D, Texture, Vector3 } from "three";
+import { Box3, BufferGeometry, InstancedMesh, Material, Mesh, Object3D, Texture, Vector3 } from "three";
 
 export function disposeObject(root: Object3D) {
   const resources = new Set<BufferGeometry | Material | Texture>();
   root.traverse((object) => {
+    if (object instanceof InstancedMesh) object.dispose();
     const renderable = object as Object3D & { geometry?: BufferGeometry; material?: Material | Material[] };
     if (renderable.geometry) resources.add(renderable.geometry);
     for (const material of [renderable.material].flat()) {
@@ -29,7 +30,10 @@ export function inspectObject(root: Object3D) {
     const position = geometry.getAttribute("position");
     if (!position || !position.count) return;
     draws += Math.max(1, geometry.groups.length);
-    if (object instanceof Mesh) triangles += (geometry.index?.count ?? position.count) / 3;
+    if (object instanceof Mesh) {
+      const tris = (geometry.index?.count ?? position.count) / 3;
+      triangles += object instanceof InstancedMesh ? tris * object.count : tris;
+    }
     if (geometries.has(geometry)) return;
     geometries.add(geometry);
     vertices += position.count;
