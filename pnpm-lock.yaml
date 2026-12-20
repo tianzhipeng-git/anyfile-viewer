@@ -1178,8 +1178,8 @@ importers:
         specifier: 0.18.13
         version: 0.18.13
       openskp:
-        specifier: 1.7.0
-        version: 1.7.0
+        specifier: 1.11.0
+        version: 1.11.0
       three:
         specifier: 0.185.1
         version: 0.185.1(patch_hash=9abf482b844c21e6c31369dc265cf0997f57ede97a577a83fae7ad69a24c6bdc)
@@ -5370,9 +5370,10 @@ packages:
     resolution: {integrity: sha512-7x81NCL719oNbsq/3mh+hVrAWmFuEYUqrq/Iw3kUzH8ReypT9QQ0BLoJS7/G9k6N81XjW4qHWtjWwe/9eLy1EQ==}
     engines: {node: '>=12'}
 
-  openskp@1.7.0:
-    resolution: {integrity: sha512-QZTZBP/4+kZ7cAqG4aN84HBlv8l4u+B3sS/E3WbkUJcv1hgdw0jao4aMCHk+0P0c3qImOj4DfWeEAsZVyTua6Q==}
+  openskp@1.11.0:
+    resolution: {integrity: sha512-/IuWuQ1fFVP0JI2eLgMqVT3PxhSWnPoNd2XF57zUf52U3/5sr2xKa4ydh6bXFtA0jzVCimBGy7Nyvd288N7smA==}
     engines: {node: '>=22.12.0'}
+    hasBin: true
 
   optionator@0.9.4:
     resolution: {integrity: sha512-6IpQ7mKUxRcZNLIObR0hz7lxsapSSIYNZJwXPGeF0mTVqGKFIXj1DQcMoT22S3ROcLyY/rz0PWaWZ9ayWmad9g==}
@@ -9393,7 +9394,7 @@ snapshots:
       is-docker: 2.2.1
       is-wsl: 2.2.0
 
-  openskp@1.7.0:
+  openskp@1.11.0:
     dependencies:
       earcut: 3.2.4
       fflate: 0.8.3

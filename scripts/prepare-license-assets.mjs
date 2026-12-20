@@ -21,9 +21,9 @@ const jpegJsLicenseTarget = join(root, "public/vendor/licenses/jpeg-js/0.4.4");
 await mkdir(jpegJsLicenseTarget, { recursive: true });
 await cp(join(root, "licenses/jpeg-js/0.4.4/LICENSE"), join(jpegJsLicenseTarget, "LICENSE"));
 
-const skpLicenseTarget = join(root, "public/vendor/licenses/openskp/1.7.0");
+const skpLicenseTarget = join(root, "public/vendor/licenses/openskp/1.11.0");
 await mkdir(skpLicenseTarget, { recursive: true });
-await cp(join(root, "licenses/openskp/1.7.0/LICENSE"), join(skpLicenseTarget, "LICENSE"));
+await cp(join(root, "licenses/openskp/1.11.0/LICENSE"), join(skpLicenseTarget, "LICENSE"));
 
 const linkedomLicenseTarget = join(root, "public/vendor/licenses/linkedom/0.18.13");
 await mkdir(linkedomLicenseTarget, { recursive: true });

@@ -1,12 +1,27 @@
-import { parseSkpForViewer } from "./skp";
+import { collectSkpTransferables, isSkpLimitErrorMessage, parseSkpForViewer } from "./skp";
 import { SkpLimitError } from "./skp-limits";
+
+const PROGRESS_THROTTLE_MS = 150;
 
 self.onmessage = async ({ data }: MessageEvent<Blob | ArrayBuffer>) => {
   try {
     const buffer = data instanceof Blob ? await data.arrayBuffer() : data;
-    const { glb, texturesOmitted } = parseSkpForViewer(buffer);
-    self.postMessage({ result: glb, texturesOmitted }, { transfer: [glb] });
+    let lastProgressAt = 0;
+    const scene = parseSkpForViewer(buffer, (info) => {
+      const now = Date.now();
+      if (now - lastProgressAt < PROGRESS_THROTTLE_MS) return;
+      lastProgressAt = now;
+      self.postMessage({ type: "progress", stage: info.stage, current: info.current, total: info.total });
+    });
+    const transfer = collectSkpTransferables(scene);
+    self.postMessage({ type: "done", scene }, { transfer });
   } catch (error) {
-    self.postMessage({ error: error instanceof RangeError ? "resource-limit" : "invalid-file", detail: error instanceof SkpLimitError ? error.detail : undefined });
+    const isLimit = error instanceof RangeError
+      || (error instanceof Error && isSkpLimitErrorMessage(error.message));
+    self.postMessage({
+      type: "error",
+      error: isLimit ? "resource-limit" : "invalid-file",
+      detail: error instanceof SkpLimitError ? error.detail : undefined,
+    });
   }
 };
