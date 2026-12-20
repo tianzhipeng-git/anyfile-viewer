@@ -87,6 +87,7 @@ export const PWA_FILE_HANDLER_GROUPS: readonly PwaFileHandlerGroup[] = [
       "application/x-dbf": [".dbf"],
       "application/x-numpy": [".npy", ".npz"],
       "application/x-ofx": [".ofx", ".qfx", ".qbo"],
+      "application/vnd.garmin.fit": [".fit"],
     },
   },
   {
