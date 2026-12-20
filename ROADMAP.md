@@ -47,7 +47,7 @@
 - [ ] 中 | 新增 ONNX 神经网络模型查看器（`.onnx`） | 扩展 `ml-weights` 覆盖跨框架模型标准，免安装 Python/Netron 即可查看网络拓扑、opset、输入输出张量与参数统计（涉密模型免上传）
 - [ ] 中 | 新增 GIMP 原生图像查看器（`.xcf`） | `docs/domains/images.md` 已记录；`open xcf without gimp` 搜索需求高，补齐与 PSD/Krita/PXD 对齐的图层图像覆盖
 - [ ] 中 | 新增 PCB 制造 Gerber 与钻孔查看器及 `./extract`（`.gbr` / `.gtl` / `.gbl` / `.gts` / `.gbs` / `.gto` / `.gbo` / `.drl`） | Web 与 Agent 双端高价值；`gerber viewer online` 搜索需求强，商业电路板设计高度涉密不愿上传云端，常规依赖 KiCad/Altium/CAM350 等重型 EDA 软件，支持本地检视各铜层/丝印/钻孔摘要与渲染预览
-- [ ] 低 | 新增 Garmin FIT 运动与生理记录查看器及 `./extract`（`.fit`） | Web 与 Agent 双端高价值；`open fit file online` / `garmin fit viewer` 搜索痛点强，文件含住址 GPS 轨迹与心率健康数据隐私极高，专有二进制协议无法被 AI Agent 直接读取
+- [x] 低 | 新增 Garmin FIT 运动与生理记录查看器及 `./extract`（`.fit`） | 新增 `garmin-fit` 插件：自研 FIT 解码器（定义/数据消息、压缩时间戳、CRC 校验）按 profile 缩放生成文件标识、设备、运动摘要、圈段与记录点视图，Agent `./extract` 提供 `summary`/`sessions`/`laps`/`records`/`events`/`devices`/`messages` 分页表；样例为用 `fit_tool` 生成并经官方 Garmin FIT SDK 验证的跑步活动文件
 - [ ] 中 | 新增 Microsoft OneNote 笔记查看器及 `./extract`（`.one` / `.onepkg`） | Web 与 Agent 双端高价值；macOS/Linux 用户 `open .one file without onenote` 搜索需求强，个人与企业笔记高度私密不愿上传在线转换器，专有二进制格式无法被 Agent 原生解析
 - [ ] 低 | 新增应用程序崩溃转储 Minidump 查看器及 `./extract`（`.dmp` / `.mdmp`） | Agent 与研发高频刚需；macOS/Linux 排查 Windows/Breakpad/Crashpad 崩溃缺乏免装 WinDbg 的只读工具，转储含敏感进程与内存信息严禁上传，适合提取异常、线程、模块清单与系统摘要
 - [ ] 中 | 新增机器人与具身智能录包查看器及 `./extract`（`.mcap` / `.bag`） | Agent 与机器人工程高价值；ROS 1 `.bag` 与 ROS 2/Foxglove `.mcap` 为标准二进制遥测录包，常规依赖重型 ROS/Foxglove 环境且采集数据涉密不便上传，支持本地检视 Topic/Schema 与消息抽样

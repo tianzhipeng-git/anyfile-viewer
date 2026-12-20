@@ -7,12 +7,12 @@ Browse the searchable online directory at [`/en/formats`](https://www.anyfile.to
 
 | Metric | Count |
 | --- | ---: |
-| Registered viewer plugins | 76 |
-| Unique declared extensions | 476 |
-| Agent structured extraction (`inspect` / `read`) | 71 |
+| Registered viewer plugins | 77 |
+| Unique declared extensions | 477 |
+| Agent structured extraction (`inspect` / `read`) | 72 |
 | Agent read-only SQL (`query`) | 3 |
 | Agent fast Node PNG render (`renderImage`) | 11 |
-| Agent headless Chromium render (`render`) | 64 |
+| Agent headless Chromium render (`render`) | 65 |
 
 ## Plugin Capability Matrix
 
@@ -48,6 +48,7 @@ Browse the searchable online directory at [`/en/formats`](https://www.anyfile.to
 | `ffmpeg-video` | [`ffmpeg-video`](../viewer/plugins/ffmpeg-video/README.md) | `.asf`, `.avi`, `.flv`, `.mpeg`, `.mpg`, `.vob`, `.wmv` | Yes | Yes | — | Chromium PNG | — | none |
 | `fictionbook-reader` | [`fictionbook`](../viewer/plugins/fictionbook/README.md) | `.fb2`, `.fb2.zip`, `.zip` | Yes | Yes | — | Chromium PNG | — | none |
 | `font-viewer` | [`font`](../viewer/plugins/font/README.md) | `.otf`, `.ttf`, `.woff`, `.woff2` | Yes | Yes | — | Chromium PNG | — | none |
+| `garmin-fit` | [`garmin-fit`](../viewer/plugins/garmin-fit/README.md) | `.fit` | Yes | Yes | — | Chromium PNG | — | none |
 | `general-raster` | [`general-raster`](../viewer/plugins/general-raster/README.md) | `.btf`, `.btiff`, `.geotif`, `.geotiff`, `.gtif`, `.gtiff`, `.icb`, `.ome.btf`, `.ome.tf2`, `.ome.tf8`, `.ome.tif`, `.ome.tiff`, `.pam`, `.pbm`, `.pgm`, `.pnm`, `.ppm`, `.ptif`, `.ptiff`, `.tf8`, `.tga`, `.tif`, `.tiff`, `.vda`, `.vst` | Yes | Yes | — | Node PNG | — | none |
 | `gopro-max` | [`gopro-max`](../viewer/plugins/gopro-max/README.md) | `.360`, `.36p`, `.jpeg`, `.jpg` | Yes | — | — | Chromium PNG | — | none |
 | `gpu-texture` | [`gpu-texture`](../viewer/plugins/gpu-texture/README.md) | `.dds`, `.ktx`, `.ktx2` | Yes | Yes | — | Node PNG | — | none |

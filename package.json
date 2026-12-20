@@ -74,6 +74,7 @@
     "@anyfile/general-raster-viewer": "workspace:*",
     "@anyfile/gopro-max-viewer": "workspace:*",
     "@anyfile/gpu-texture-viewer": "workspace:*",
+    "@anyfile/garmin-fit-viewer": "workspace:*",
     "@anyfile/har-viewer": "workspace:*",
     "@anyfile/mbox-viewer": "workspace:*",
     "@anyfile/hex-viewer": "workspace:*",

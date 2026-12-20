@@ -162,13 +162,20 @@ describe("developer, data and archive routing", () => {
     expect(hugeResolved[0].supportLevel).toBe(4);
   });
 
-  it("orders developer, structured data and archive candidates ahead of hex fallback", () => {
+  it("orders developer, structured data and archive candidates ahead of hex fallback", async () => {
     expect(findViewerRegistrations("rows.csv.gz", viewerRegistrations).map(({ manifest }) => manifest.id))
       .toEqual(["duckdb-data", "archive-metadata-viewer", "hex-viewer"]);
     expect(findViewerRegistrations("network.har", viewerRegistrations).map(({ manifest }) => manifest.id))
       .toEqual(["http-archive", "hex-viewer"]);
     expect(findViewerRegistrations("movie.torrent", viewerRegistrations).map(({ manifest }) => manifest.id))
       .toEqual(["bittorrent-metadata", "hex-viewer"]);
+    const fit = await resolveViewerRegistrations(
+      new File([readFileSync(join(process.cwd(), "viewer/plugins/garmin-fit/examples/running-45min.fit"))], "running-45min.fit"),
+      viewerRegistrations,
+      { signal: new AbortController().signal },
+    );
+    expect(fit.map(({ registration, supportLevel }) => [registration.manifest.id, supportLevel]))
+      .toEqual([["garmin-fit", 3], ["hex-viewer", 1]]);
     for (const extension of ["safetensors", "gguf"]) {
       expect(findViewerRegistrations(`model.${extension}`, viewerRegistrations).map(({ manifest }) => manifest.id))
         .toEqual(["ml-weights", "hex-viewer"]);

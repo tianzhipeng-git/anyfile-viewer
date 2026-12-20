@@ -100,6 +100,9 @@ importers:
       '@anyfile/font-viewer':
         specifier: workspace:*
         version: link:viewer/plugins/font
+      '@anyfile/garmin-fit-viewer':
+        specifier: workspace:*
+        version: link:viewer/plugins/garmin-fit
       '@anyfile/general-raster-viewer':
         specifier: workspace:*
         version: link:viewer/plugins/general-raster
@@ -897,6 +900,19 @@ importers:
       '@anyfile/viewer-protocol':
         specifier: workspace:*
         version: link:../../protocol
+    devDependencies:
+      '@anyfile/viewer-test':
+        specifier: workspace:*
+        version: link:../../testing
+
+  viewer/plugins/garmin-fit:
+    dependencies:
+      '@anyfile/viewer-protocol':
+        specifier: workspace:*
+        version: link:../../protocol
+      '@anyfile/viewer-ui':
+        specifier: workspace:*
+        version: link:../../ui
     devDependencies:
       '@anyfile/viewer-test':
         specifier: workspace:*
@@ -1896,6 +1912,9 @@ importers:
       '@anyfile/font-viewer':
         specifier: workspace:*
         version: link:../plugins/font
+      '@anyfile/garmin-fit-viewer':
+        specifier: workspace:*
+        version: link:../plugins/garmin-fit
       '@anyfile/general-raster-viewer':
         specifier: workspace:*
         version: link:../plugins/general-raster
