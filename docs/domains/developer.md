@@ -30,6 +30,7 @@
 | Apple 属性列表 (`.plist`) | `apple-plist` | 3 | verified | 自研二进制 `bplist00`（trailer+对象表）与 XML 分词器解码为可展开树；字典/数组/字符串/整数/实数/布尔/日期/data/UID；深度 2048、对象 50 万、文件 64 MiB 上限，只读不写回 |
 | Outlook 邮箱归档（`.pst` `.ost`） | `outlook-pst` | 3 | verified | 自研 MS-PST NDB/LTP/消息层，`Blob.slice` 随机读取索引页与数据块；ANSI/Unicode/2013+ 4K 压缩 OST；文件夹树、内容表分页、正文（HTML 沙箱 + 远程引用拦截 / LZFu RTF / 纯文本）、收件人、邮件头与附件保存；不支持 cyclic 加密，日历/联系人仅通用字段，ANSI 待真实样例验证 |
 | Python pickle / PyTorch 检查点（`.pkl` `.pickle` `.pt` `.pth`） | `pickle-inspector` | 2 | verified | 只读 pickle 协议 0–5 操作码流与 `GLOBAL`/`STACK_GLOBAL` 全局引用并标记可疑名；PyTorch ZIP 检查点读 `data.pkl` 与归档条目、统计张量重建调用；不执行、不重建对象；256 MiB / 20,000 操作码上限 |
+| Minidump 崩溃转储（`.dmp` `.mdmp`） | `minidump` | 3 | implemented | 自研 MDMP 解析器按字节范围读取流目录与 ThreadList/ModuleList/Exception/SystemInfo/MiscInfo/MemoryList/MemoryInfoList 诊断流：异常、线程、模块、已捕获内存范围、系统与进程摘要及流目录；单流上限 4 MiB、输入上限 512 MiB；不解析符号、不还原调用栈，不支持内核转储与全内存转储 |
 
 ## 3. 未实现候选族
 

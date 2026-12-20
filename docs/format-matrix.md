@@ -7,12 +7,12 @@ Browse the searchable online directory at [`/en/formats`](https://www.anyfile.to
 
 | Metric | Count |
 | --- | ---: |
-| Registered viewer plugins | 77 |
-| Unique declared extensions | 477 |
-| Agent structured extraction (`inspect` / `read`) | 72 |
+| Registered viewer plugins | 78 |
+| Unique declared extensions | 479 |
+| Agent structured extraction (`inspect` / `read`) | 73 |
 | Agent read-only SQL (`query`) | 3 |
 | Agent fast Node PNG render (`renderImage`) | 11 |
-| Agent headless Chromium render (`render`) | 65 |
+| Agent headless Chromium render (`render`) | 66 |
 
 ## Plugin Capability Matrix
 
@@ -68,6 +68,7 @@ Browse the searchable online directory at [`/en/formats`](https://www.anyfile.to
 | `microsoft-project` | [`mpp`](../viewer/plugins/mpp/README.md) | `.mpp` | Yes | Yes | — | Chromium PNG | — | none |
 | `microsoft-publisher` | [`publisher`](../viewer/plugins/publisher/README.md) | `.pub` | Yes | Yes | — | Chromium PNG | — | none |
 | `mind-map` | [`mind-map`](../viewer/plugins/mind-map/README.md) | `.mm`, `.mmap`, `.xmind` | Yes | Yes | — | Chromium PNG | — | optional |
+| `minidump` | [`minidump`](../viewer/plugins/minidump/README.md) | `.dmp`, `.mdmp` | Yes | Yes | — | Chromium PNG | — | none |
 | `ml-weights` | [`ml-weights`](../viewer/plugins/ml-weights/README.md) | `.gguf`, `.safetensors` | Yes | Yes | — | Chromium PNG | — | none |
 | `mobi-reader` | [`mobi`](../viewer/plugins/mobi/README.md) | `.azw`, `.azw3`, `.mobi`, `.pdb`, `.prc` | Yes | Yes | — | Chromium PNG | — | none |
 | `modern-raster` | [`modern-raster`](../viewer/plugins/modern-raster/README.md) | `.heic`, `.heif`, `.heifs`, `.hif`, `.jxl` | Yes | Yes | — | Node PNG | — | none |

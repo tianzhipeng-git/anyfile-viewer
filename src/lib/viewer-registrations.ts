@@ -58,6 +58,7 @@ const browserViewerLoaders: Readonly<Record<string, () => Promise<FileViewerPlug
   "bittorrent-metadata": async () => (await import("@anyfile/bittorrent-viewer")).bittorrentViewer,
   "ml-weights": async () => (await import("@anyfile/ml-weights-viewer")).mlWeightsViewer,
   "garmin-fit": async () => (await import("@anyfile/garmin-fit-viewer")).garminFitViewer,
+  minidump: async () => (await import("@anyfile/minidump-viewer")).minidumpViewer,
   "pickle-inspector": async () => (await import("@anyfile/pickle-inspector-viewer")).pickleInspectorViewer,
   "apple-plist": async () => (await import("@anyfile/plist-viewer")).plistViewer,
   "x509-certificate": async () => (await import("@anyfile/x509-certificate-viewer")).certificateViewer,
