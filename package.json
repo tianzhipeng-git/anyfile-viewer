@@ -47,7 +47,8 @@
     "prepare:readstat": "node scripts/prepare-readstat-assets.mjs",
     "prepare:h5wasm": "node scripts/prepare-h5wasm-assets.mjs",
     "prepare:duckdb": "node scripts/prepare-duckdb-assets.mjs",
-    "prepare:sqljs": "node scripts/prepare-sqljs-assets.mjs"
+    "prepare:sqljs": "node scripts/prepare-sqljs-assets.mjs",
+    "prepare:three-decoders": "node scripts/prepare-three-decoders-assets.mjs"
   },
   "dependencies": {
     "@anyfile/i18n": "workspace:*",

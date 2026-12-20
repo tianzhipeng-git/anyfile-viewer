@@ -46,6 +46,7 @@ const eslintConfig = defineConfig([
     "public/vendor/djvulibre/**",
     "public/vendor/duckdb/**",
     "public/vendor/sqljs/**",
+    "public/vendor/three/**",
     "next-env.d.ts",
     "services/feedback/dist/**",
     "services/feedback/worker-configuration.d.ts",

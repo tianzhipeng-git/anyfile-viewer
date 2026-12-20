@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "@anyfile/rendering-3d": "workspace:*",
+    "@anyfile/runtime-assets": "workspace:*",
     "@anyfile/viewer-protocol": "workspace:*",
     "fflate": "0.8.3",
     "linkedom": "0.18.13",

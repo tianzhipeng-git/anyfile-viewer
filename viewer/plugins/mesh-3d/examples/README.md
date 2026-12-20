@@ -6,7 +6,7 @@ The same four faces are encoded as ASCII/binary STL, OBJ, OFF, ASCII PLY,
 GLB and glTF with an external buffer. Tests generate malformed and nonfinite variants.
 These fixtures establish geometry and loading behavior, not advanced format fidelity.
 
-Additional authored fixtures: animated.gltf (translation animation), missing-texture.gltf (optional-resource degradation), material.obj/material.mtl (local material association), binary-little.ply and binary-big.ply (indexed RGB mesh). These are reproducible through the same generator.
+Additional authored fixtures: animated.gltf (translation animation), missing-texture.gltf (optional-resource degradation), material.obj/material.mtl (local material association), binary-little.ply and binary-big.ply (indexed RGB mesh), tetra-draco.glb (`KHR_draco_mesh_compression`), tetra-meshopt.glb (`EXT_meshopt_compression` with fallback buffer), and textured-ktx2.glb (`KHR_texture_basisu` 4×4 UASTC KTX2 texture).
 
 ## SketchUp samples
 

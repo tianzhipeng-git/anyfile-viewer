@@ -1,4 +1,5 @@
 import { ViewerError, selectMessages, type Locale } from "@anyfile/viewer-protocol";
+import { ktx2DimensionsFromBytes } from "./gltf-ktx2";
 
 export const MAX_TEXTURE_PIXELS = 64 * 1024 * 1024;
 
@@ -54,8 +55,14 @@ export function imagePixelsFromBytes(bytes: Uint8Array) {
       width = view.getUint16(26, true) & 0x3fff;
       height = view.getUint16(28, true) & 0x3fff;
     }
+  } else {
+    const ktx2 = ktx2DimensionsFromBytes(bytes);
+    if (ktx2) {
+      width = ktx2.width;
+      height = ktx2.height;
+    }
   }
-  if (!width || !height) throw new Error("Only bounded PNG/JPEG/WebP textures are supported");
+  if (!width || !height) throw new Error("Only bounded PNG/JPEG/WebP/KTX2 textures are supported");
   if (width > 8192 || height > 8192 || width * height > 16_777_216) throw new RangeError("Texture pixel budget");
   return width * height;
 }
