@@ -176,6 +176,13 @@ describe("developer, data and archive routing", () => {
     );
     expect(fit.map(({ registration, supportLevel }) => [registration.manifest.id, supportLevel]))
       .toEqual([["garmin-fit", 3], ["hex-viewer", 1]]);
+    const minidump = await resolveViewerRegistrations(
+      new File([readFileSync(join(process.cwd(), "viewer/plugins/minidump/examples/windows-x86-crash.dmp"))], "windows-x86-crash.dmp"),
+      viewerRegistrations,
+      { signal: new AbortController().signal },
+    );
+    expect(minidump.map(({ registration, supportLevel }) => [registration.manifest.id, supportLevel]))
+      .toEqual([["minidump", 3], ["hex-viewer", 1]]);
     for (const extension of ["safetensors", "gguf"]) {
       expect(findViewerRegistrations(`model.${extension}`, viewerRegistrations).map(({ manifest }) => manifest.id))
         .toEqual(["ml-weights", "hex-viewer"]);

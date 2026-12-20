@@ -12,6 +12,7 @@ import { duckdbManifest } from "@anyfile/duckdb-viewer/manifest";
 import { harManifest } from "@anyfile/har-viewer/manifest";
 import { largeLogManifest } from "@anyfile/large-log-viewer/manifest";
 import { garminFitManifest } from "@anyfile/garmin-fit-viewer/manifest";
+import { minidumpManifest } from "@anyfile/minidump-viewer/manifest";
 import { mlWeightsManifest } from "@anyfile/ml-weights-viewer/manifest";
 import { pickleInspectorManifest } from "@anyfile/pickle-inspector-viewer/manifest";
 import { plistManifest } from "@anyfile/plist-viewer/manifest";
@@ -33,6 +34,10 @@ export const developerRegistryEntries: readonly ViewerRegistryEntry[] = [
   {
     manifest: garminFitManifest,
     async probe(context) { return (await import("@anyfile/garmin-fit-viewer/probe")).probeGarminFit(context); },
+  },
+  {
+    manifest: minidumpManifest,
+    async probe(context) { return (await import("@anyfile/minidump-viewer/probe")).probeMinidump(context); },
   },
   {
     manifest: mlWeightsManifest,

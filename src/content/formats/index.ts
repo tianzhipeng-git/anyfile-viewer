@@ -78,6 +78,7 @@ import { torrentFormat } from "./torrent";
 import { plistFormat } from "./plist";
 import { safetensorsFormat } from "./safetensors";
 import { fitFormat } from "./fit";
+import { minidumpFormat } from "./minidump";
 import { ggufFormat } from "./gguf";
 import { certificateFormat } from "./certificates";
 import { icsFormat, vcfFormat } from "./calendar";
@@ -256,6 +257,7 @@ export const formatContents: readonly FormatContent[] = [
   safetensorsFormat,
   ggufFormat,
   fitFormat,
+  minidumpFormat,
   certificateFormat,
   icsFormat, vcfFormat, pstFormat, ostFormat,
   heicFormat,

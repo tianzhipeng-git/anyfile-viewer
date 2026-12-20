@@ -157,6 +157,9 @@ importers:
       '@anyfile/mind-map-viewer':
         specifier: workspace:*
         version: link:viewer/plugins/mind-map
+      '@anyfile/minidump-viewer':
+        specifier: workspace:*
+        version: link:viewer/plugins/minidump
       '@anyfile/ml-weights-viewer':
         specifier: workspace:*
         version: link:viewer/plugins/ml-weights
@@ -1232,6 +1235,19 @@ importers:
         specifier: 0.8.3
         version: 0.8.3
 
+  viewer/plugins/minidump:
+    dependencies:
+      '@anyfile/viewer-protocol':
+        specifier: workspace:*
+        version: link:../../protocol
+      '@anyfile/viewer-ui':
+        specifier: workspace:*
+        version: link:../../ui
+    devDependencies:
+      '@anyfile/viewer-test':
+        specifier: workspace:*
+        version: link:../../testing
+
   viewer/plugins/ml-weights:
     dependencies:
       '@anyfile/viewer-protocol':
@@ -1966,6 +1982,9 @@ importers:
       '@anyfile/mind-map-viewer':
         specifier: workspace:*
         version: link:../plugins/mind-map
+      '@anyfile/minidump-viewer':
+        specifier: workspace:*
+        version: link:../plugins/minidump
       '@anyfile/ml-weights-viewer':
         specifier: workspace:*
         version: link:../plugins/ml-weights

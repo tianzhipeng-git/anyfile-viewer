@@ -97,6 +97,7 @@ export const PLUGIN_FILE_KINDS: readonly PluginFileKind[] = [
   { id: "bittorrent-metadata", kind: "developer" },
   { id: "ml-weights", kind: "developer" },
   { id: "garmin-fit", kind: "developer" },
+  { id: "minidump", kind: "developer" },
   { id: "pickle-inspector", kind: "developer" },
   { id: "apple-plist", kind: "developer" },
 
