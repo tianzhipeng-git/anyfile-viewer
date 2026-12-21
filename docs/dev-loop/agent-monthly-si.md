@@ -8,7 +8,7 @@
 
 开始前先执行 `date` 确认实际系统日期以界定最近 1 个月窗口，并排除当前复盘会话及其子 Agent。
 
-1. **Antigravity 会话**：通过内置 `conversations` skill 列出本项目（及关联定时任务项目）最近 1 个月会话，用脚本批量扫描 `transcript.jsonl`（存在 `truncated_fields` 时按需查 `transcript_full.jsonl`），提取人类回复/纠偏、高频失败命令与卡点。
+1. **Antigravity 会话**：通过内置 `conversations` skill 列出本项目(anyfile-viewer)及关联定时任务项目('daily-high-difficulty-dev'）最近 1 个月会话，用脚本批量扫描 `transcript.jsonl`（存在 `truncated_fields` 时按需查 `transcript_full.jsonl`），提取人类回复/纠偏、高频失败命令与卡点。
 2. **DeepSeek Harness (`dsh`) 会话**：扫描 `~/.dsh/sessions/--Users-tianzhipeng-Documents-private-cnm-vibe_projects-anyfile-viewer--/` 下最近 1 个月的会话目录，提取人类纠偏、重复报错与工作流冲突。
 3. **仓库现状基线**：盘点当前 `AGENTS.md`、`docs/`、`scripts/check-repo.mjs` 及近 1 个月 `git log`（集中修复、回退与高频改动文件），核对文档路由与过期引用。
 
