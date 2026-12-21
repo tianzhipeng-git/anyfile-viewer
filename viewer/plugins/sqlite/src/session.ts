@@ -1,10 +1,10 @@
 import initSqlJs from "sql.js";
-import { readStreamBounded } from "@anyfile/viewer-protocol";
+import { assertReadOnlySqliteSql, quoteSqliteIdent, readStreamBounded } from "@anyfile/viewer-protocol";
 
 const MAX_FILE_BYTES = 256 * 1024 * 1024;
 
 export type SQLitePage = {
-  readonly columns: readonly { name: string; type: string }[];
+  readonly columns: readonly { name: string; type?: string }[];
   readonly rows: readonly (readonly string[])[];
   readonly hasMore: boolean;
 };
@@ -12,11 +12,8 @@ export type SQLitePage = {
 export interface SQLiteSession {
   readonly tables: readonly string[];
   query(table: string, offset: number, limit: number): Promise<SQLitePage>;
+  executeSql(sql: string, offset: number, limit: number): Promise<SQLitePage>;
   dispose(): Promise<void>;
-}
-
-function quoteIdentifier(value: string) {
-  return `"${value.replaceAll('"', '""')}"`;
 }
 
 function formatValue(value: unknown): string {
@@ -40,6 +37,7 @@ export async function createSQLiteSession(file: File, signal: AbortSignal): Prom
   });
   if (signal.aborted) throw new DOMException("Viewer operation aborted.", "AbortError");
   const database = new SQL.Database(await readFileBytes(file, signal));
+  database.run("PRAGMA query_only = ON;");
   let disposed = false;
   const tables = database.exec(`
     SELECT name
@@ -57,7 +55,7 @@ export async function createSQLiteSession(file: File, signal: AbortSignal): Prom
     async query(table, offset, limit) {
       if (disposed || signal.aborted) throw new DOMException("Viewer operation aborted.", "AbortError");
       if (!tables.includes(table)) throw new Error("Unknown SQLite table");
-      const identifier = quoteIdentifier(table);
+      const identifier = quoteSqliteIdent(table);
       const typeRows = database.exec(`PRAGMA table_info(${identifier})`)[0]?.values ?? [];
       const result = database.exec(
         `SELECT * FROM ${identifier} LIMIT ${limit + 1} OFFSET ${offset}`,
@@ -71,6 +69,29 @@ export async function createSQLiteSession(file: File, signal: AbortSignal): Prom
         rows: rows.slice(0, limit).map((row) => row.map(formatValue)),
         hasMore: rows.length > limit,
       };
+    },
+    async executeSql(rawSql, offset, limit) {
+      if (disposed || signal.aborted) throw new DOMException("Viewer operation aborted.", "AbortError");
+      const sql = assertReadOnlySqliteSql(rawSql, "sqlite-database");
+      const statement = database.prepare(sql);
+      try {
+        const columns = statement.getColumnNames().map((name) => ({ name }));
+        for (let skipped = 0; skipped < offset; skipped += 1) {
+          if (disposed || signal.aborted) throw new DOMException("Viewer operation aborted.", "AbortError");
+          if (!statement.step()) {
+            return { columns, rows: [], hasMore: false };
+          }
+        }
+        const rows: string[][] = [];
+        while (rows.length < limit && statement.step()) {
+          if (disposed || signal.aborted) throw new DOMException("Viewer operation aborted.", "AbortError");
+          rows.push(statement.get().map(formatValue));
+        }
+        const hasMore = statement.step();
+        return { columns, rows, hasMore };
+      } finally {
+        statement.free();
+      }
     },
     async dispose() {
       if (disposed) return;

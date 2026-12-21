@@ -6,7 +6,7 @@
 
 - **插件 ID**：`sqlite-database`
 - **支持格式**：`.sqlite`、`.sqlite3`、`.db`
-- **能力**：枚举用户表/视图、分页浏览表数据（每页 100 行）、显示列类型
+- **能力**：枚举用户表/视图、分页浏览表数据（每页 100 行）、显示列类型、只读 SQL 查询控制台（支持单条 `SELECT`/`WITH`/`VALUES`/`EXPLAIN` 与白名单只读 `PRAGMA` 并分页展示结果）
 - **示例文件**：`examples/products.sqlite`
 
 ## 实现原理
@@ -40,8 +40,7 @@
 
 - 需要浏览器支持 **WebAssembly**
 - 256 MiB 文件大小硬上限；整库加载到内存
-- 只读：不支持写入、VACUUM、ATTACH 其他库
-- 不支持 SQL 控制台或自定义查询
+- 只读：打开后即启用 `PRAGMA query_only = ON` 并校验单条只读语句，不支持写入、DDL、VACUUM 或 ATTACH 其他库
 - 加密/SQLCipher 数据库无法打开
 - 外键约束、触发器不影响只读 SELECT，但不执行
 - WAL 模式下若仅拷贝 `.db` 而未合并 `-wal`，可能看到过期数据

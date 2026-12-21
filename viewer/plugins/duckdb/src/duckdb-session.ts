@@ -5,7 +5,10 @@ import { RecordBatchReader, Table } from "apache-arrow";
 import { formatValue } from "./format-value";
 import { createDuckDBRuntime } from "./duckdb-runtime";
 import { findDataFileFormat, type DataFileKind } from "./formats";
+import { assertReadOnlySql } from "./sql-guard";
 import type { DataPage, DataSession, DataSet } from "./types";
+
+const WRAPPABLE_FIRST_WORDS = new Set(["SELECT", "WITH", "FROM", "VALUES"]);
 
 const SOURCE_NAME = "source";
 const MAX_FILE_BYTES = 2 * 1024 * 1024 * 1024;
@@ -31,7 +34,7 @@ async function tryLoadVendorExtension(connection: AsyncDuckDBConnection, name: "
   await connection.query("SET custom_extension_repository = ''").catch(() => undefined);
 }
 
-type QuerySource = DataSet & { readonly sql: string };
+type QuerySource = DataSet & { readonly sql: string; readonly displaySql: string };
 
 function quoteIdentifier(value: string) {
   return `"${value.replaceAll('"', '""')}"`;
@@ -40,13 +43,13 @@ function quoteIdentifier(value: string) {
 function fileSource(kind: DataFileKind, path: string): QuerySource {
   switch (kind) {
     case "csv":
-      return { id: "source", label: "CSV 数据", sql: `read_csv_auto('${path}', header=true)` };
+      return { id: "source", label: "CSV 数据", sql: `read_csv_auto('${path}', header=true)`, displaySql: "data" };
     case "tsv":
-      return { id: "source", label: "TSV 数据", sql: `read_csv_auto('${path}', header=true, delim='\\t')` };
+      return { id: "source", label: "TSV 数据", sql: `read_csv_auto('${path}', header=true, delim='\\t')`, displaySql: "data" };
     case "json":
-      return { id: "source", label: "JSON 数据", sql: `read_json_auto('${path}')` };
+      return { id: "source", label: "JSON 数据", sql: `read_json_auto('${path}')`, displaySql: "data" };
     case "parquet":
-      return { id: "source", label: "Parquet 数据", sql: `read_parquet('${path}')` };
+      return { id: "source", label: "Parquet 数据", sql: `read_parquet('${path}')`, displaySql: "data" };
     default:
       throw new Error("Unsupported data file extension");
   }
@@ -65,18 +68,18 @@ async function importArrow(
     for await (const batch of reader) {
       if (signal.aborted) throw new DOMException("Viewer operation aborted.", "AbortError");
       await connection.insertArrowTable(new Table(batch), {
-        name: "arrow_data",
+        name: "data",
         create: !created,
       });
       created = true;
     }
     if (!created) {
       await connection.insertArrowTable(new Table(reader.schema, []), {
-        name: "arrow_data",
+        name: "data",
         create: true,
       });
     }
-    return { id: "arrow_data", label: "Arrow IPC 数据", sql: '"main"."arrow_data"' };
+    return { id: "data", label: "Arrow IPC 数据", sql: '"main"."data"', displaySql: "data" };
   } finally {
     signal.removeEventListener("abort", cancel);
   }
@@ -95,8 +98,26 @@ function tableSources(table: Awaited<ReturnType<AsyncDuckDBConnection["query"]>>
       id: `${catalog}.${schema}.${name}`,
       label: schema === "main" ? name : `${schema}.${name}`,
       sql: `${quoteIdentifier(catalog)}.${quoteIdentifier(schema)}.${quoteIdentifier(name)}`,
+      displaySql: schema === "main" ? quoteIdentifier(name) : `${quoteIdentifier(schema)}.${quoteIdentifier(name)}`,
     };
   });
+}
+
+function formatArrowPage(
+  result: Awaited<ReturnType<AsyncDuckDBConnection["query"]>>,
+  startRow: number,
+  limit: number,
+): DataPage {
+  const endRow = Math.min(result.numRows, startRow + limit);
+  const rowCount = Math.max(0, endRow - startRow);
+  const vectors = result.schema.fields.map((_, index) => result.getChildAt(index));
+  return {
+    columns: result.schema.fields.map((field) => ({ name: field.name, type: String(field.type) })),
+    rows: Array.from({ length: rowCount }, (_, row) =>
+      vectors.map((vector) => formatValue(vector?.get(startRow + row))),
+    ),
+    hasMore: result.numRows > startRow + limit,
+  };
 }
 
 async function openDatabaseSources(connection: AsyncDuckDBConnection) {
@@ -154,12 +175,20 @@ export async function createDuckDBSession(file: File, signal: AbortSignal): Prom
       if (match.format.kind === "parquet" || match.format.kind === "json") {
         await tryLoadVendorExtension(connection, match.format.kind);
       }
-      sources = [fileSource(match.format.kind, registeredName)];
+      const source = fileSource(match.format.kind, registeredName);
+      await connection.query(`CREATE OR REPLACE VIEW "data" AS SELECT * FROM ${source.sql}`);
+      sources = [source];
     }
     if (sources.length === 0) throw new Error("The DuckDB database contains no tables");
+    await connection.query("SET autoinstall_known_extensions = false").catch(() => undefined);
+    await connection.query("SET autoload_known_extensions = false").catch(() => undefined);
 
     return {
       dataSets: sources.map(({ id, label }) => ({ id, label })),
+      defaultQuery(dataSetId, limit) {
+        const source = sources.find(({ id }) => id === dataSetId) ?? sources[0];
+        return `SELECT * FROM ${source.displaySql} LIMIT ${limit};`;
+      },
       async query(dataSetId, offset, limit) {
         if (disposed || signal.aborted) throw new DOMException("Viewer operation aborted.", "AbortError");
         const source = sources.find(({ id }) => id === dataSetId);
@@ -167,15 +196,19 @@ export async function createDuckDBSession(file: File, signal: AbortSignal): Prom
         const result = await connection!.query(
           `SELECT * FROM ${source.sql} LIMIT ${limit + 1} OFFSET ${offset}`,
         );
-        const rowCount = Math.min(result.numRows, limit);
-        const vectors = result.schema.fields.map((_, index) => result.getChildAt(index));
-        return {
-          columns: result.schema.fields.map((field) => ({ name: field.name, type: String(field.type) })),
-          rows: Array.from({ length: rowCount }, (_, row) =>
-            vectors.map((vector) => formatValue(vector?.get(row))),
-          ),
-          hasMore: result.numRows > limit,
-        } satisfies DataPage;
+        return formatArrowPage(result, 0, limit);
+      },
+      async executeSql(rawSql, offset, limit) {
+        if (disposed || signal.aborted) throw new DOMException("Viewer operation aborted.", "AbortError");
+        const { sql, firstWord } = assertReadOnlySql(rawSql);
+        if (WRAPPABLE_FIRST_WORDS.has(firstWord)) {
+          const result = await connection!.query(
+            `SELECT * FROM (${sql}) AS __anyfile_q LIMIT ${limit + 1} OFFSET ${offset}`,
+          );
+          return formatArrowPage(result, 0, limit);
+        }
+        const result = await connection!.query(sql);
+        return formatArrowPage(result, offset, limit);
       },
       dispose,
     };
