@@ -26,6 +26,13 @@ type Copy = {
   invalid: string;
   tooLarge: string;
   unsupported: string;
+  sqlToggle: string;
+  sqlInput: string;
+  sqlPlaceholder: string;
+  sqlRun: string;
+  sqlReset: string;
+  sqlHint: string;
+  sqlEmpty: string;
 };
 
 function getCopy(locale: OpenViewerContext["locale"]): Copy {
@@ -42,6 +49,13 @@ function getCopy(locale: OpenViewerContext["locale"]): Copy {
       invalid: "The file is damaged or is not a supported data file.",
       tooLarge: "The data file exceeds this format's browser-safe resource limit.",
       unsupported: "This browser does not support DuckDB-Wasm.",
+      sqlToggle: "SQL",
+      sqlInput: "Read-only SQL query",
+      sqlPlaceholder: "Enter a read-only SELECT, WITH, FROM, DESCRIBE, SHOW, SUMMARIZE, or EXPLAIN query…",
+      sqlRun: "Run",
+      sqlReset: "Table View",
+      sqlHint: "Read-only · Cmd/Ctrl+Enter to run",
+      sqlEmpty: "The query returned no rows.",
     }, "zh-CN": {
     dataSet: "选择数据表或数据集",
     previous: "上一页",
@@ -55,6 +69,13 @@ function getCopy(locale: OpenViewerContext["locale"]): Copy {
     invalid: "文件已损坏，或内容不是受支持的数据格式。",
     tooLarge: "数据文件超过该格式在浏览器中的安全资源上限。",
     unsupported: "当前浏览器不支持 DuckDB-Wasm。",
+    sqlToggle: "SQL 查询",
+    sqlInput: "只读 SQL 查询",
+    sqlPlaceholder: "输入只读 SELECT、WITH、FROM、DESCRIBE、SHOW、SUMMARIZE 或 EXPLAIN 查询…",
+    sqlRun: "运行",
+    sqlReset: "返回表视图",
+    sqlHint: "只读模式 · Cmd/Ctrl+Enter 运行",
+    sqlEmpty: "该查询没有返回任何行。",
     } });
 }
 
@@ -87,6 +108,29 @@ async function mountDataViewer(
           : copy.page(offset + 1, offset + page.rows.length, page.hasMore),
         emptyMessage: copy.empty,
       };
+    },
+    sqlConsole: {
+      toggleLabel: copy.sqlToggle,
+      inputLabel: copy.sqlInput,
+      placeholder: copy.sqlPlaceholder,
+      runLabel: copy.sqlRun,
+      resetLabel: copy.sqlReset,
+      hintLabel: copy.sqlHint,
+      defaultQuery: (dataSetId) => session.defaultQuery(dataSetId, PAGE_SIZE),
+      async runQuery(sql, pageIndex) {
+        const offset = pageIndex * PAGE_SIZE;
+        const page = await session.executeSql(sql, offset, PAGE_SIZE);
+        return {
+          columns: page.columns.map((column) => ({ label: column.name, type: column.type })),
+          rows: page.rows,
+          rowOffset: offset,
+          hasMore: page.hasMore,
+          meta: page.rows.length === 0
+            ? "0"
+            : copy.page(offset + 1, offset + page.rows.length, page.hasMore),
+          emptyMessage: copy.sqlEmpty,
+        };
+      },
     },
   });
 }

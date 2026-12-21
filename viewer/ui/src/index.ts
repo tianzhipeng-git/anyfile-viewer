@@ -1,4 +1,12 @@
+import {
+  createSqlConsoleElements,
+  formatSqlErrorMessage,
+  type SqlConsoleElements,
+  type SqlConsoleOptions,
+} from "./sql-console";
 import { tableViewerStyles } from "./styles";
+
+export type { SqlConsoleOptions } from "./sql-console";
 
 export {
   VIEWER_THEME_TOKEN_NAMES,
@@ -81,6 +89,7 @@ export type PagedTableViewerOptions = {
     optionId: string,
     pageIndex: number,
   ) => TableViewerPage | Promise<TableViewerPage>;
+  readonly sqlConsole?: SqlConsoleOptions;
 };
 
 export type PagedTableViewer = {
@@ -175,15 +184,18 @@ function createRoot(options: PagedTableViewerOptions) {
   next.type = "button";
   next.dataset.next = "";
   next.textContent = options.nextLabel;
+  const sql: SqlConsoleElements | undefined = options.sqlConsole
+    ? createSqlConsoleElements(options.sqlConsole, select.value)
+    : undefined;
   const meta = document.createElement("span");
   meta.className = "anyfile-table-viewer__meta";
   meta.dataset.meta = "";
   const viewport = document.createElement("div");
   viewport.className = "anyfile-table-viewer__viewport";
   viewport.dataset.viewport = "";
-  toolbar.append(title, select, previous, next, meta);
-  root.append(style, toolbar, viewport);
-  return { root, select, previous, next, meta, viewport };
+  toolbar.append(title, select, previous, next, ...(sql ? [sql.toggleButton] : []), meta);
+  root.append(style, toolbar, ...(sql ? [sql.panel] : []), viewport);
+  return { root, select, previous, next, meta, viewport, sql };
 }
 
 export async function createPagedTableViewer(
@@ -191,71 +203,203 @@ export async function createPagedTableViewer(
 ): Promise<PagedTableViewer> {
   const elements = createRoot(options);
   let pageIndex = 0;
+  let mode: "table" | "sql" = "table";
+  let activeSql = "";
+  let userEditedSql = false;
   let currentPage: TableViewerPage | undefined;
   let requestId = 0;
   let active = true;
 
-  const applyPage = (page: TableViewerPage, currentRequest: number) => {
+  const setSqlError = (message: string | null) => {
+    if (!elements.sql) return;
+    elements.sql.errorBox.textContent = message ?? "";
+    elements.sql.errorBox.hidden = !message;
+  };
+  const setControlsBusy = (busy: boolean) => {
+    elements.select.disabled = busy;
+    elements.previous.disabled = busy || pageIndex === 0;
+    elements.next.disabled = busy || !currentPage?.hasMore;
+    if (elements.sql) {
+      elements.sql.runButton.disabled = busy;
+      elements.sql.resetButton.disabled = busy;
+    }
+  };
+  const applyPage = (
+    page: TableViewerPage,
+    currentRequest: number,
+    nextMode: "table" | "sql",
+    targetPage: number,
+    sqlText?: string,
+  ) => {
     if (!active || options.signal.aborted || currentRequest !== requestId) return;
+    mode = nextMode;
+    pageIndex = targetPage;
+    if (nextMode === "sql" && sqlText !== undefined) {
+      activeSql = sqlText;
+    } else if (nextMode === "table") {
+      activeSql = "";
+    }
     currentPage = page;
+    setSqlError(null);
+    if (elements.sql) {
+      elements.sql.resetButton.hidden = mode !== "sql";
+    }
     renderTable(elements.viewport, page);
     elements.meta.textContent = page.meta;
   };
   const finishRequest = (currentRequest: number) => {
     if (active && currentRequest === requestId) {
-      elements.select.disabled = false;
-      elements.previous.disabled = pageIndex === 0;
-      elements.next.disabled = !currentPage?.hasMore;
+      setControlsBusy(false);
     }
   };
-  const handleError = (error: unknown, showError: boolean) => {
+  const handleTableError = (error: unknown, showError: boolean) => {
     if (!showError) throw error;
     if (!active || options.signal.aborted) return;
     renderMessage(elements.viewport, options.queryFailedMessage, "alert");
   };
-  const loadPage = (showError: boolean): void | Promise<void> => {
+  const handleSqlError = (error: unknown) => {
+    if (!active || options.signal.aborted) return;
+    const message = formatSqlErrorMessage(error, options.queryFailedMessage);
+    if (elements.sql && !elements.sql.panel.hidden) {
+      setSqlError(message);
+    } else {
+      renderMessage(elements.viewport, message, "alert");
+    }
+  };
+  const loadTablePage = (targetPage: number, showError: boolean): void | Promise<void> => {
     const currentRequest = ++requestId;
-    elements.previous.disabled = true;
-    elements.next.disabled = true;
-    elements.select.disabled = true;
+    setControlsBusy(true);
     try {
-      const result = options.loadPage(elements.select.value, pageIndex);
+      const result = options.loadPage(elements.select.value, targetPage);
       if (result instanceof Promise) {
-        return result
-          .then((page) => applyPage(page, currentRequest))
-          .catch((error: unknown) => handleError(error, showError))
-          .finally(() => finishRequest(currentRequest));
+        return result.then(
+          (page) => {
+            applyPage(page, currentRequest, "table", targetPage);
+            finishRequest(currentRequest);
+          },
+          (error: unknown) => {
+            try {
+              handleTableError(error, showError);
+            } finally {
+              finishRequest(currentRequest);
+            }
+          },
+        );
       }
-      applyPage(result, currentRequest);
+      applyPage(result, currentRequest, "table", targetPage);
     } catch (error) {
-      handleError(error, showError);
+      handleTableError(error, showError);
+    }
+    finishRequest(currentRequest);
+  };
+  const loadSqlPage = (sqlText: string, targetPage: number): void | Promise<void> => {
+    if (!options.sqlConsole) return;
+    const currentRequest = ++requestId;
+    setControlsBusy(true);
+    try {
+      const result = options.sqlConsole.runQuery(sqlText, targetPage);
+      if (result instanceof Promise) {
+        return result.then(
+          (page) => {
+            applyPage(page, currentRequest, "sql", targetPage, sqlText);
+            finishRequest(currentRequest);
+          },
+          (error: unknown) => {
+            handleSqlError(error);
+            finishRequest(currentRequest);
+          },
+        );
+      }
+      applyPage(result, currentRequest, "sql", targetPage, sqlText);
+    } catch (error) {
+      handleSqlError(error);
     }
     finishRequest(currentRequest);
   };
   const changeOption = () => {
     pageIndex = 0;
     currentPage = undefined;
-    void loadPage(true);
+    if (elements.sql && options.sqlConsole && (!userEditedSql || !elements.sql.input.value.trim())) {
+      elements.sql.input.value = options.sqlConsole.defaultQuery(elements.select.value);
+    }
+    void loadTablePage(0, true);
   };
   const previousPage = () => {
-    pageIndex -= 1;
-    void loadPage(true);
+    const targetPage = Math.max(0, pageIndex - 1);
+    if (mode === "sql") {
+      void loadSqlPage(activeSql, targetPage);
+    } else {
+      void loadTablePage(targetPage, true);
+    }
   };
   const nextPage = () => {
-    pageIndex += 1;
-    void loadPage(true);
+    const targetPage = pageIndex + 1;
+    if (mode === "sql") {
+      void loadSqlPage(activeSql, targetPage);
+    } else {
+      void loadTablePage(targetPage, true);
+    }
   };
+  const toggleSqlPanel = () => {
+    if (!elements.sql || !options.sqlConsole) return;
+    const opening = elements.sql.panel.hidden;
+    elements.sql.panel.hidden = !opening;
+    elements.sql.toggleButton.setAttribute("aria-expanded", String(opening));
+    if (opening) {
+      if (!elements.sql.input.value.trim()) {
+        elements.sql.input.value = options.sqlConsole.defaultQuery(elements.select.value);
+      }
+      elements.sql.input.focus();
+    }
+  };
+  const runSql = () => {
+    if (!elements.sql) return;
+    void loadSqlPage(elements.sql.input.value, 0);
+  };
+  const resetToTable = () => {
+    pageIndex = 0;
+    currentPage = undefined;
+    void loadTablePage(0, true);
+  };
+  const markSqlEdited = () => {
+    userEditedSql = true;
+  };
+  const handleSqlKeydown = (event: KeyboardEvent) => {
+    if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
+      event.preventDefault();
+      runSql();
+    }
+  };
+
   elements.select.addEventListener("change", changeOption);
   elements.previous.addEventListener("click", previousPage);
   elements.next.addEventListener("click", nextPage);
+  if (elements.sql) {
+    elements.sql.toggleButton.addEventListener("click", toggleSqlPanel);
+    elements.sql.runButton.addEventListener("click", runSql);
+    elements.sql.resetButton.addEventListener("click", resetToTable);
+    elements.sql.input.addEventListener("input", markSqlEdited);
+    elements.sql.input.addEventListener("keydown", handleSqlKeydown);
+  }
 
-  try {
-    await loadPage(false);
-  } catch (error) {
-    active = false;
+  const removeListeners = () => {
     elements.select.removeEventListener("change", changeOption);
     elements.previous.removeEventListener("click", previousPage);
     elements.next.removeEventListener("click", nextPage);
+    if (elements.sql) {
+      elements.sql.toggleButton.removeEventListener("click", toggleSqlPanel);
+      elements.sql.runButton.removeEventListener("click", runSql);
+      elements.sql.resetButton.removeEventListener("click", resetToTable);
+      elements.sql.input.removeEventListener("input", markSqlEdited);
+      elements.sql.input.removeEventListener("keydown", handleSqlKeydown);
+    }
+  };
+
+  try {
+    await loadTablePage(0, false);
+  } catch (error) {
+    active = false;
+    removeListeners();
     throw error;
   }
 
@@ -265,9 +409,7 @@ export async function createPagedTableViewer(
       if (!active) return;
       active = false;
       requestId += 1;
-      elements.select.removeEventListener("change", changeOption);
-      elements.previous.removeEventListener("click", previousPage);
-      elements.next.removeEventListener("click", nextPage);
+      removeListeners();
       elements.root.remove();
     },
   };

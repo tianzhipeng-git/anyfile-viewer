@@ -30,6 +30,11 @@ describe("SQLite viewer", () => {
         rows: [[offset === 0 ? "Ada" : "Grace"]],
         hasMore: offset === 0,
       })),
+      executeSql: vi.fn(async (_sql, offset) => ({
+        columns: [{ name: "total" }],
+        rows: [[offset === 0 ? "sql-row-0" : "sql-row-1"]],
+        hasMore: offset === 0,
+      })),
       dispose: vi.fn(async () => undefined),
     };
     mockedCreateSession.mockResolvedValue(session);
@@ -41,6 +46,23 @@ describe("SQLite viewer", () => {
     context.container.querySelector<HTMLButtonElement>("[data-next]")!.click();
     await vi.waitFor(() => expect(context.container.textContent).toContain("Grace"));
     expect(session.query).toHaveBeenLastCalledWith("people", 100, 100);
+
+    // Open SQL console, execute a custom read-only query, paginate, and return to table view.
+    context.container.querySelector<HTMLButtonElement>("[data-sql-toggle]")!.click();
+    const sqlInput = context.container.querySelector<HTMLTextAreaElement>("[data-sql-input]")!;
+    expect(sqlInput.value).toBe('SELECT * FROM "people" LIMIT 100;');
+    sqlInput.value = "SELECT COUNT(*) AS total FROM people";
+    context.container.querySelector<HTMLButtonElement>("[data-sql-run]")!.click();
+    await vi.waitFor(() => expect(context.container.querySelector("[data-viewport]")?.textContent).toContain("sql-row-0"));
+    expect(session.executeSql).toHaveBeenLastCalledWith("SELECT COUNT(*) AS total FROM people", 0, 100);
+
+    context.container.querySelector<HTMLButtonElement>("[data-next]")!.click();
+    await vi.waitFor(() => expect(context.container.querySelector("[data-viewport]")?.textContent).toContain("sql-row-1"));
+    expect(session.executeSql).toHaveBeenLastCalledWith("SELECT COUNT(*) AS total FROM people", 100, 100);
+
+    context.container.querySelector<HTMLButtonElement>("[data-sql-reset]")!.click();
+    await vi.waitFor(() => expect(context.container.textContent).toContain("Ada"));
+
     await controller.dispose();
     await controller.dispose();
     expect(session.dispose).toHaveBeenCalledOnce();
