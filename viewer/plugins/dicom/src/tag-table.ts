@@ -62,7 +62,11 @@ export function isIdentifying(tag: string, vr: string | undefined): boolean {
 const formatTag = (tag: string) => `(${tag.slice(1, 5)},${tag.slice(5)})`.toUpperCase();
 
 function formatValue(data: DataSet, element: Element, vr: string | undefined, bigEndian: boolean): string {
-  if (element.tag === "x7fe00010") return `<pixel data, ${element.length} bytes, not read>`;
+  if (element.tag === "x7fe00010") {
+    return element.hadUndefinedLength || element.length === 0xffffffff
+      ? "<pixel data, encapsulated, not read>"
+      : `<pixel data, ${element.length} bytes, not read>`;
+  }
   if (vr === "SQ" || element.items) return `<sequence, ${element.items?.length ?? 0} items>`;
   if (element.hadUndefinedLength || element.length === 0xffffffff) return "<undefined length>";
   if (vr && BINARY.has(vr)) return `<binary ${element.length} bytes>`;

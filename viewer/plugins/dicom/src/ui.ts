@@ -53,7 +53,7 @@ export function createUI(info: DicomInfo, copy: Copy) {
   const center = number(copy.center, 0), width = number(copy.width, 1);
   width.min = "1";
   const apply = button(copy.apply), reset = button(copy.auto);
-  if (info.photometric === "RGB") {
+  if (info.photometric !== "MONOCHROME1" && info.photometric !== "MONOCHROME2") {
     center.parentElement!.hidden = true; width.parentElement!.hidden = true;
     apply.hidden = true; reset.hidden = true;
   }

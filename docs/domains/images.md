@@ -30,7 +30,7 @@
 | Figma / Sketch | `.fig` `.sketch` | `design-source` | 2–3 | implemented | 纯 TS Kiwi（Deflate/Zstd）与 Sketch 43+ JSON 解析器；支持多页面/画板切换、交互式 2D 画布、可搜索图层树、尺寸/文字/色值/CSS 检查与内置缩略图切换；≤128 MiB / ≤60,000 节点 |
 | OpenRaster / Krita | `.ora` `.kra` | `ora-krita` | 3 / 2 | implemented | 只读 ZIP 容器：解析 `stack.xml`（OpenRaster）或 `maindoc.xml`（Krita）图层树，展示已保存合成图（`mergedimage.png`，回退缩略图）；不重新合成层内像素（Krita 分块 / ORA 图层）；≤512 MiB 归档 |
 | Pixelmator PXD | `.pxd` | `pixelmator-pxd` | 2 | implemented | 查看包内合成预览与元数据 |
-| DICOM | `.dcm` `.dicom` | `dicom` | 1 / 3 | implemented | Part 10 原生 8/16-bit 灰度、8-bit RGB、多帧与窗宽窗位；压缩传输语法/LUT 仅元数据 |
+| DICOM | `.dcm` `.dicom` | `dicom` | 1 / 3 | implemented | Part 10 原生、RLE Lossless、JPEG Baseline/8-bit Extended 与 JPEG Lossless（`.57`/`.70`）的 8/16-bit 灰度、8-bit RGB/`YBR_FULL`/`YBR_FULL_422`、多帧与窗宽窗位；JPEG-LS/JPEG 2000/12-bit JPEG Extended/LUT 仅元数据 |
 | NIfTI / NRRD 体数据 | `.nii` `.nii.gz` `.nrrd` `.nhdr` | `medical-volume` | 4 | implemented | 纯 TS 解码 NIfTI-1/2（含 gzip）与 NRRD（raw/gzip/ascii）；三视图 MPR 同步切片、十字线、窗宽窗位、伪彩、4D 时相与物理坐标读数；256 MiB 输入 / 512 MiB 解压 / 1.28 亿体素 |
 | 全景照片 | DJI OQ001 `.jpg` / GoPro MAX `.jpg` / GoPro MAX2 `.36p` / Insta360 `.insp` `.dng` | `dji-osmo` / `gopro-max` / `insta360` | 3–5 | verified / implemented | 按机型与元数据精确 probe，WebGL 球面查看 |
 

@@ -1,10 +1,25 @@
 import { parseDicom, type DataSet } from "./dicom-parser";
 import { ViewerError } from "@anyfile/viewer-protocol";
+import type { EncapsulatedIndex } from "./encapsulated";
 import { readFileMeta } from "./file-meta";
 import { isPart10 } from "./signature";
 import { MAX_FRAME_PIXELS, MAX_HEADER_BYTES, type DicomInfo, type WindowSettings } from "./types";
 
+export type DicomCompression = "none" | "rle" | "jpeg-baseline" | "jpeg-lossless";
+
 const NATIVE_SYNTAXES = ["1.2.840.10008.1.2", "1.2.840.10008.1.2.1", "1.2.840.10008.1.2.2"];
+const RLE_SYNTAX = "1.2.840.10008.1.2.5";
+const JPEG_BASELINE_SYNTAXES = ["1.2.840.10008.1.2.4.50", "1.2.840.10008.1.2.4.51"];
+const JPEG_LOSSLESS_SYNTAXES = ["1.2.840.10008.1.2.4.57", "1.2.840.10008.1.2.4.70"];
+
+function syntaxCompression(syntax: string): DicomCompression | undefined {
+  if (NATIVE_SYNTAXES.includes(syntax)) return "none";
+  if (syntax === RLE_SYNTAX) return "rle";
+  if (JPEG_BASELINE_SYNTAXES.includes(syntax)) return "jpeg-baseline";
+  if (JPEG_LOSSLESS_SYNTAXES.includes(syntax)) return "jpeg-lossless";
+  return undefined;
+}
+
 const invalid = () => new ViewerError("invalid-file", "Invalid DICOM data.");
 const limit = () => new ViewerError("resource-limit", "DICOM resource limit exceeded.");
 // Deflated/unknown data sets must never reach the parser's unbounded inflater.
@@ -13,6 +28,8 @@ export const isParseableSyntax = (syntax: string) =>
 
 export interface DicomSource {
   info: DicomInfo;
+  compression: DicomCompression;
+  samples: number;
   offset: number;
   frameBytes: number;
   stored: number;
@@ -24,6 +41,7 @@ export interface DicomSource {
   voi: string;
   window?: WindowSettings;
   padding?: [number, number];
+  encapsulated?: EncapsulatedIndex;
 }
 
 export function inspectDicom(bytes: Uint8Array, fileSize: number): DicomSource {
@@ -31,8 +49,11 @@ export function inspectDicom(bytes: Uint8Array, fileSize: number): DicomSource {
   const meta = readFileMeta(bytes);
   const syntax = meta.syntax;
   if (!syntax) throw invalid();
+  const compression = syntaxCompression(syntax);
   const source: DicomSource = {
     info: { syntax, sopClass: meta.sopClass, modality: "", date: "", width: 0, height: 0, frames: 1, bits: 0, photometric: "" },
+    compression: compression ?? "none",
+    samples: 1,
     offset: 0, frameBytes: 0, stored: 0, highBit: 0, signed: false, planar: false, slope: 1, intercept: 0, voi: "LINEAR",
   };
   if (!isParseableSyntax(syntax)) {
@@ -61,13 +82,19 @@ export function inspectDicom(bytes: Uint8Array, fileSize: number): DicomSource {
     info.reason = "noImage";
     return source;
   }
-  if (!NATIVE_SYNTAXES.includes(syntax)) {
+  if (!compression) {
+    info.reason = "syntax";
+    return source;
+  }
+  // JPEG Baseline / Extended (.50 / .51) decoder supports 8-bit DCT only; 12-bit Extended stays metadata-only.
+  if (compression === "jpeg-baseline" && info.bits !== 8) {
     info.reason = "syntax";
     return source;
   }
   if (!info.width || !info.height || !Number.isSafeInteger(info.frames) || info.frames < 1) throw invalid();
   if (info.width * info.height > MAX_FRAME_PIXELS) throw limit();
   const samples = data.uint16("x00280002") ?? 1;
+  source.samples = samples;
   source.stored = data.uint16("x00280101") ?? info.bits;
   source.highBit = data.uint16("x00280102") ?? source.stored - 1;
   const representation = data.uint16("x00280103") ?? 0;
@@ -75,16 +102,21 @@ export function inspectDicom(bytes: Uint8Array, fileSize: number): DicomSource {
   source.signed = representation === 1;
   source.planar = planar === 1;
   const mono = samples === 1 && ["MONOCHROME1", "MONOCHROME2"].includes(info.photometric);
-  const rgb = samples === 3 && info.photometric === "RGB" && info.bits === 8 && source.stored === 8 && !source.signed && [0, 1].includes(planar);
-  if (![8, 16].includes(info.bits) || (!mono && !rgb) || ![0, 1].includes(representation)) {
+  const colorPhotometrics = compression === "jpeg-baseline" ? ["RGB", "YBR_FULL", "YBR_FULL_422"] : ["RGB", "YBR_FULL"];
+  const color = samples === 3 && colorPhotometrics.includes(info.photometric) && info.bits === 8 && source.stored === 8 && !source.signed && [0, 1].includes(planar);
+  if (![8, 16].includes(info.bits) || (!mono && !color) || ![0, 1].includes(representation)) {
     info.reason = "pixels";
     return source;
   }
   if (source.stored < 1 || source.stored > info.bits || source.highBit < source.stored - 1 || source.highBit >= info.bits) throw invalid();
   source.offset = pixel.dataOffset;
   source.frameBytes = info.width * info.height * samples * info.bits / 8;
-  const total = source.frameBytes * info.frames;
-  if (!Number.isSafeInteger(total) || pixel.length < total || pixel.length === 0xffffffff || pixel.dataOffset + pixel.length > fileSize) throw invalid();
+  if (compression === "none") {
+    const total = source.frameBytes * info.frames;
+    if (!Number.isSafeInteger(total) || pixel.length < total || pixel.length === 0xffffffff || pixel.dataOffset + pixel.length > fileSize) throw invalid();
+  } else {
+    if (!Number.isSafeInteger(source.frameBytes) || (!pixel.hadUndefinedLength && pixel.length !== 0xffffffff) || pixel.dataOffset + 8 > fileSize) throw invalid();
+  }
   source.slope = data.floatString("x00281053") ?? 1;
   source.intercept = data.floatString("x00281052") ?? 0;
   if (!Number.isFinite(source.slope) || source.slope === 0 || !Number.isFinite(source.intercept)) throw invalid();

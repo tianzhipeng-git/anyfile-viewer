@@ -20,7 +20,8 @@ import {
   type TargetEntry,
 } from "@anyfile/viewer-protocol";
 
-import { renderFrame } from "./decoder";
+import { readFrameFromReader } from "./decoder";
+import { indexEncapsulatedFrames, type RangeReader } from "./encapsulated";
 import { inspectDicom, isParseableSyntax, type DicomSource } from "./header";
 import { dicomTagRows, type TagRow } from "./tag-table";
 import { MAX_HEADER_BYTES } from "./types";
@@ -34,6 +35,7 @@ const SYNTAX_NAMES: Record<string, string> = {
   "1.2.840.10008.1.2.1.99": "Deflated Explicit VR Little Endian",
   "1.2.840.10008.1.2.2": "Explicit VR Big Endian",
   "1.2.840.10008.1.2.4.50": "JPEG Baseline",
+  "1.2.840.10008.1.2.4.51": "JPEG Extended",
   "1.2.840.10008.1.2.4.57": "JPEG Lossless",
   "1.2.840.10008.1.2.4.70": "JPEG Lossless SV1",
   "1.2.840.10008.1.2.4.80": "JPEG-LS Lossless",
@@ -83,10 +85,23 @@ async function guarded<T>(context: ExtractContext, run: () => Promise<T>): Promi
   }
 }
 
-async function load(context: ExtractContext): Promise<Loaded> {
+function sourceRangeReader(context: ExtractContext): RangeReader {
+  return (offset, length) => context.source.read(offset, length, context.signal);
+}
+
+async function load(context: ExtractContext, indexEncapsulated = false): Promise<Loaded> {
   const { source, signal } = context;
   const bytes = await source.read(0, Math.min(source.size, MAX_HEADER_BYTES), signal);
   const dicom = inspectDicom(bytes, source.size);
+  if (indexEncapsulated && !dicom.info.reason && dicom.compression !== "none") {
+    dicom.encapsulated = await indexEncapsulatedFrames(
+      sourceRangeReader(context),
+      source.size,
+      dicom.offset,
+      dicom.info.frames,
+      dicom.compression !== "rle",
+    );
+  }
   // Deflated/unknown data sets: only the file meta group is parsed.
   const data = isParseableSyntax(dicom.info.syntax)
     ? parseDicom(bytes, { untilTag: "x7fe00010" })
@@ -107,7 +122,7 @@ function frameLines({ dicom }: Loaded, index: number): string[] {
     `- **Bits allocated / stored**: ${info.bits} / ${dicom.stored}`,
     `- **Rescale**: slope ${dicom.slope}, intercept ${dicom.intercept}`,
     `- **Default window**: ${window} (${dicom.voi})`,
-    `- **Pixel data offset**: ${dicom.offset + index * dicom.frameBytes} (${dicom.frameBytes} bytes)`,
+    `- **Pixel data**: ${dicom.compression === "none" ? `${dicom.offset + index * dicom.frameBytes} (${dicom.frameBytes} bytes)` : `encapsulated (${SYNTAX_NAMES[info.syntax] ?? info.syntax})`}`,
   ];
 }
 
@@ -184,15 +199,13 @@ const dicomExtractor: StructuredExtractor = {
       if (!Number.isFinite(params.maxDimension) || params.maxDimension < 1) {
         throw new AgentError("invalid-argument", `maxDimension must be a positive number, received ${params.maxDimension}.`, { pluginId: PLUGIN_ID });
       }
-      const loaded = await load(context);
+      const loaded = await load(context, true);
       const { dicom } = loaded;
       if (dicom.info.reason) {
         throw new AgentError("unsupported-capability", `Metadata only: ${REASONS[dicom.info.reason]}.`, { pluginId: PLUGIN_ID });
       }
       const index = params.target === undefined ? 0 : parsePageTarget(params.target, frameCount(loaded), PLUGIN_ID, "frame");
-      const offset = dicom.offset + index * dicom.frameBytes;
-      const bytes = await context.source.read(offset, dicom.frameBytes, context.signal);
-      const { rgba } = renderFrame(dicom, bytes);
+      const { rgba } = await readFrameFromReader(sourceRangeReader(context), dicom, index);
       return downscaleRgba({ width: dicom.info.width, height: dicom.info.height, data: rgba }, params.maxDimension, PLUGIN_ID);
     });
   },
