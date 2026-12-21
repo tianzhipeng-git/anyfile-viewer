@@ -104,6 +104,20 @@ describe("point-cloud Agent extractor", () => {
         smallMaxBytes: 180,
       },
       {
+        name: "helix-binary.pcd",
+        filePath: resolve(EXAMPLES, "helix-binary.pcd"),
+        invalidBytes: new TextEncoder().encode("not a pcd file"),
+        filter: "binary",
+        smallMaxBytes: 180,
+      },
+      {
+        name: "helix-compressed.pcd",
+        filePath: resolve(EXAMPLES, "helix-compressed.pcd"),
+        invalidBytes: new TextEncoder().encode("not a pcd file"),
+        filter: "binary_compressed",
+        smallMaxBytes: 180,
+      },
+      {
         name: "helix.xyz",
         filePath: resolve(EXAMPLES, "helix.xyz"),
         invalidBytes: new TextEncoder().encode("a b c\n"),
@@ -144,6 +158,28 @@ describe("point-cloud Agent extractor", () => {
 
       const sample = await pointCloudExtractor.read(ctx, { target: "sample", maxBytes: 8192 });
       expect(sample.content).toContain("# Sample Points");
+    }
+  });
+
+  it("extracts binary and binary_compressed PCD metadata, attributes, and RGB/intensity samples", async () => {
+    for (const [file, encoding] of [
+      ["helix-binary.pcd", "binary"],
+      ["helix-compressed.pcd", "binary_compressed"],
+    ] as const) {
+      const ctx = makeContextFromFile(file);
+      const inspected = await pointCloudExtractor.inspect(ctx);
+      expect(inspected.metadata.format).toBe("pcd");
+      expect(inspected.metadata.dataFormat).toBe(encoding);
+      expect(inspected.metadata.pointCount).toBe(2000);
+      expect(inspected.metadata.hasColor).toBe(true);
+      expect(inspected.metadata.hasIntensity).toBe(true);
+
+      const summary = await pointCloudExtractor.read(ctx, { target: "summary", maxBytes: 4096 });
+      expect(summary.content).toContain(`Data Encoding**: ${encoding}`);
+      expect(summary.content).toContain("RGB, Intensity");
+
+      const sample = await pointCloudExtractor.read(ctx, { target: "sample", maxBytes: 8192 });
+      expect(sample.content).toContain("| R | G | B | Intensity |");
     }
   });
 

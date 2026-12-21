@@ -1,4 +1,10 @@
 import { PointSampler } from "./sampler";
+
+export function lasRgbOffset(format: number, recordLength: number): number {
+  const offset = format === 2 ? 20 : format === 3 || format === 5 ? 28 : format === 7 || format === 8 || format === 10 ? 30 : -1;
+  return offset >= 0 && offset + 6 <= recordLength ? offset : -1;
+}
+
 export function lasHeader(bytes: ArrayBuffer, fileSize: number, compressed = false) {
   if (bytes.byteLength < 227) throw new Error("Truncated LAS header");
   const view = new DataView(bytes);
@@ -23,15 +29,24 @@ export function lasHeader(bytes: ArrayBuffer, fileSize: number, compressed = fal
   if (scales.some(n => !Number.isFinite(n) || n <= 0) || offsets.some(n => !Number.isFinite(n))) throw new Error("Invalid LAS coordinates");
   return { count, offset, length, format, scales, offsets };
 }
+
 export async function readLas(file: File, emit: (sampler: PointSampler, done: boolean) => void) {
   const header = lasHeader(await file.slice(0, 375).arrayBuffer(), file.size);
+  const rgbOff = lasRgbOffset(header.format, header.length);
   const sampler = new PointSampler(); let lastSent = 0;
   for (let start = 0; start < header.count; start += 4096) {
     const count = Math.min(4096, header.count - start);
     const view = new DataView(await file.slice(header.offset + start * header.length, header.offset + (start + count) * header.length).arrayBuffer());
     for (let index = 0; index < count; index++) {
-      const coordinates = header.scales.map((scale, axis) => view.getInt32(index * header.length + axis * 4, true) * scale + header.offsets[axis]);
-      sampler.add(...coordinates as [number, number, number]);
+      const base = index * header.length;
+      const x = view.getInt32(base, true) * header.scales[0] + header.offsets[0];
+      const y = view.getInt32(base + 4, true) * header.scales[1] + header.offsets[1];
+      const z = view.getInt32(base + 8, true) * header.scales[2] + header.offsets[2];
+      const intensity = view.getUint16(base + 12, true);
+      const rgb: [number, number, number] | undefined = rgbOff >= 0
+        ? [view.getUint16(base + rgbOff, true), view.getUint16(base + rgbOff + 2, true), view.getUint16(base + rgbOff + 4, true)]
+        : undefined;
+      sampler.add(x, y, z, rgb, intensity);
     }
     if (start === 0 || sampler.count - lastSent >= 200_000) { emit(sampler, false); lastSent = sampler.count; }
   }

@@ -1,7 +1,7 @@
 import { importRuntime } from "@anyfile/runtime-assets";
 import { AgentError, abortError, type ExtractContext } from "@anyfile/viewer-protocol";
-import { lasHeader } from "./las";
-import { PointSampler } from "./sampler";
+import { lasHeader, lasRgbOffset } from "./las";
+import { PointSampler, type PointSampleRecord } from "./sampler";
 import type { Bounds3D, PointFieldInfo } from "./text-parse";
 
 const PLUGIN_ID = "point-cloud";
@@ -178,13 +178,13 @@ export async function analyzeLasOrLaz(context: ExtractContext, format: "las" | "
 export async function sampleLasPoints(
   context: ExtractContext,
   header: LasHeaderDetails,
-): Promise<[number, number, number][]> {
+): Promise<PointSampleRecord[]> {
   const [sx, sy, sz] = header.scales;
   const [ox, oy, oz] = header.offsets;
-  const points: [number, number, number][] = [];
+  const rgbOff = lasRgbOffset(header.pointFormat, header.pointRecordLength);
+  const sampler = new PointSampler(SAMPLE_ROWS);
 
   if (header.pointCount <= MAX_SAMPLE_SCAN) {
-    const sampler = new PointSampler(SAMPLE_ROWS);
     for (let start = 0; start < header.pointCount; start += LAS_CHUNK_POINTS) {
       if (context.signal.aborted) throw abortError();
       const count = Math.min(LAS_CHUNK_POINTS, header.pointCount - start);
@@ -193,19 +193,20 @@ export async function sampleLasPoints(
       const view = new DataView(chunk.buffer, chunk.byteOffset, chunk.byteLength);
       for (let i = 0; i < count; i++) {
         const off = i * header.pointRecordLength;
+        const intensity = view.getUint16(off + 12, true);
+        const rgb: [number, number, number] | undefined = rgbOff >= 0
+          ? [view.getUint16(off + rgbOff, true), view.getUint16(off + rgbOff + 2, true), view.getUint16(off + rgbOff + 4, true)]
+          : undefined;
         sampler.add(
           view.getInt32(off, true) * sx + ox,
           view.getInt32(off + 4, true) * sy + oy,
           view.getInt32(off + 8, true) * sz + oz,
+          rgb,
+          intensity,
         );
       }
     }
-    const n = Math.min(sampler.count, sampler.capacity);
-    for (let i = 0; i < n; i++) {
-      const off = i * 3;
-      points.push([sampler.positions[off], sampler.positions[off + 1], sampler.positions[off + 2]]);
-    }
-    return points;
+    return sampler.sampleRecords();
   }
 
   const step = Math.max(1, Math.floor(header.pointCount / SAMPLE_ROWS));
@@ -213,21 +214,27 @@ export async function sampleLasPoints(
     if (context.signal.aborted) throw abortError();
     const idx = Math.min(header.pointCount - 1, i * step);
     const byteStart = header.offsetToPointData + idx * header.pointRecordLength;
-    const chunk = await context.source.read(byteStart, 12, context.signal);
+    const chunk = await context.source.read(byteStart, header.pointRecordLength, context.signal);
     const view = new DataView(chunk.buffer, chunk.byteOffset, chunk.byteLength);
-    points.push([
+    const intensity = view.getUint16(12, true);
+    const rgb: [number, number, number] | undefined = rgbOff >= 0
+      ? [view.getUint16(rgbOff, true), view.getUint16(rgbOff + 2, true), view.getUint16(rgbOff + 4, true)]
+      : undefined;
+    sampler.add(
       view.getInt32(0, true) * sx + ox,
       view.getInt32(4, true) * sy + oy,
       view.getInt32(8, true) * sz + oz,
-    ]);
+      rgb,
+      intensity,
+    );
   }
-  return points;
+  return sampler.sampleRecords();
 }
 
 export async function sampleLazPoints(
   context: ExtractContext,
   header: LasHeaderDetails,
-): Promise<[number, number, number][]> {
+): Promise<PointSampleRecord[]> {
   if (context.source.size > MAX_LAZ_DECODE_BYTES) {
     throw new AgentError("resource-limit", "LAZ file exceeds the 128 MiB decode limit for point sampling.", {
       pluginId: PLUGIN_ID,
@@ -288,25 +295,26 @@ export async function sampleLazPoints(
     }
     const [sx, sy, sz] = header.scales;
     const [ox, oy, oz] = header.offsets;
+    const rgbOff = lasRgbOffset(header.pointFormat, header.pointRecordLength);
     const sampler = new PointSampler(SAMPLE_ROWS);
     const limit = Math.min(header.pointCount, MAX_SAMPLE_SCAN);
     for (let i = 0; i < limit; i++) {
       if ((i & 4095) === 0 && context.signal.aborted) throw abortError();
       reader.getPoint(ptPtr);
       const view = new DataView(runtime.HEAPU8.buffer, ptPtr, header.pointRecordLength);
+      const intensity = view.getUint16(12, true);
+      const rgb: [number, number, number] | undefined = rgbOff >= 0
+        ? [view.getUint16(rgbOff, true), view.getUint16(rgbOff + 2, true), view.getUint16(rgbOff + 4, true)]
+        : undefined;
       sampler.add(
         view.getInt32(0, true) * sx + ox,
         view.getInt32(4, true) * sy + oy,
         view.getInt32(8, true) * sz + oz,
+        rgb,
+        intensity,
       );
     }
-    const points: [number, number, number][] = [];
-    const n = Math.min(sampler.count, sampler.capacity);
-    for (let i = 0; i < n; i++) {
-      const off = i * 3;
-      points.push([sampler.positions[off], sampler.positions[off + 1], sampler.positions[off + 2]]);
-    }
-    return points;
+    return sampler.sampleRecords();
   } finally {
     reader.delete();
     if (ptPtr) runtime._free(ptPtr);

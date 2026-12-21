@@ -22,18 +22,26 @@ import {
   type LasAnalysis,
   type LasVlrRecord,
 } from "./las-extract";
-import { parseTextPointCloud, type ParsedTextCloud, type PointFieldInfo } from "./text-parse";
+import { readPcd, type ParsedPcdResult } from "./pcd";
+import type { PointSampleRecord } from "./sampler";
+import { parseXyzPointCloud, type ParsedXyzCloud, type PointFieldInfo } from "./text-parse";
 
 export { parseLasHeaderDetails, parseLasVlrs, type LasHeaderDetails, type LasVlrRecord } from "./las-extract";
 
 const PLUGIN_ID = "point-cloud";
 
-interface TextAnalysis {
-  kind: "text";
-  parsed: ParsedTextCloud;
+interface PcdAnalysis {
+  kind: "pcd";
+  parsed: ParsedPcdResult;
+  fields: PointFieldInfo[];
 }
 
-type CloudAnalysis = LasAnalysis | TextAnalysis;
+interface XyzAnalysis {
+  kind: "xyz";
+  parsed: ParsedXyzCloud;
+}
+
+type CloudAnalysis = LasAnalysis | PcdAnalysis | XyzAnalysis;
 
 function mapError(error: unknown): never {
   if (error instanceof AgentError) throw error;
@@ -74,16 +82,43 @@ async function analyzeCloud(context: ExtractContext): Promise<CloudAnalysis> {
   if (ext === "las" || ext === "laz") {
     return analyzeLasOrLaz(context, ext);
   }
-  if (ext === "pcd" || ext === "xyz") {
-    const parsed = await parseTextPointCloud(context.source, ext, context.signal, SAMPLE_ROWS);
-    return { kind: "text", parsed };
+  if (ext === "pcd") {
+    const parsed = await readPcd(
+      {
+        size: context.source.size,
+        read: (offset, length) => context.source.read(offset, length, context.signal),
+      },
+      { signal: context.signal, sampleCapacity: SAMPLE_ROWS },
+    );
+    const fields: PointFieldInfo[] = parsed.header.layouts.map((l) => ({
+      name: l.name,
+      type: l.type,
+      size: l.size,
+      count: l.count,
+    }));
+    return { kind: "pcd", parsed, fields };
+  }
+  if (ext === "xyz") {
+    const parsed = await parseXyzPointCloud(context.source, context.signal, SAMPLE_ROWS);
+    return { kind: "xyz", parsed };
   }
   throw new ViewerError("invalid-file", `Unsupported point cloud format: "${ext || context.source.name}".`);
 }
 
+function getFields(analysis: CloudAnalysis): PointFieldInfo[] {
+  if (analysis.kind === "las") return analysis.fields;
+  if (analysis.kind === "pcd") return analysis.fields;
+  return analysis.parsed.fields;
+}
+
+function getPointCount(analysis: CloudAnalysis): number {
+  if (analysis.kind === "las") return analysis.header.pointCount;
+  return analysis.parsed.pointCount;
+}
+
 function buildTargets(analysis: CloudAnalysis): TargetEntry[] {
-  const fields = analysis.kind === "las" ? analysis.fields : analysis.parsed.fields;
-  const pointCount = analysis.kind === "las" ? analysis.header.pointCount : analysis.parsed.pointCount;
+  const fields = getFields(analysis);
+  const pointCount = getPointCount(analysis);
   const targets: TargetEntry[] = [
     { id: "summary", title: "Point Cloud Summary", kind: "entry" },
     { id: "fields", title: "Point Fields", kind: "table", size: fields.length },
@@ -120,17 +155,41 @@ function buildSummaryLines(analysis: CloudAnalysis, sizeBytes: number): string[]
     return lines;
   }
 
+  if (analysis.kind === "pcd") {
+    const { parsed } = analysis;
+    const { header } = parsed;
+    const attrs: string[] = [];
+    if (parsed.hasColor) attrs.push("RGB");
+    if (parsed.hasIntensity) attrs.push("Intensity");
+    return [
+      "# Point Cloud Summary (PCD)",
+      "",
+      "- **Format**: PCD",
+      `- **Size**: ${sizeBytes.toLocaleString("en")} bytes`,
+      `- **Points**: ${parsed.pointCount.toLocaleString("en")}`,
+      `- **Columns**: ${header.fields.length}`,
+      ...(header.version ? [`- **PCD Version**: ${header.version}`] : []),
+      `- **Data Encoding**: ${header.dataFormat}`,
+      ...(header.width !== undefined ? [`- **Dimensions (W × H)**: ${header.width} × ${header.height ?? 1}`] : []),
+      ...(attrs.length > 0 ? [`- **Attributes**: ${attrs.join(", ")}`] : []),
+      `- **Bounding box min**: ${fmtVec3(parsed.bounds.min)}`,
+      `- **Bounding box max**: ${fmtVec3(parsed.bounds.max)}`,
+      `- **Dimensions**: ${fmtVec3(parsed.bounds.size)}`,
+    ];
+  }
+
   const { parsed } = analysis;
+  const attrs: string[] = [];
+  if (parsed.hasColor) attrs.push("RGB");
+  if (parsed.hasIntensity) attrs.push("Intensity");
   return [
-    `# Point Cloud Summary (${parsed.format.toUpperCase()})`,
+    "# Point Cloud Summary (XYZ)",
     "",
-    `- **Format**: ${parsed.format.toUpperCase()}`,
+    "- **Format**: XYZ",
     `- **Size**: ${sizeBytes.toLocaleString("en")} bytes`,
     `- **Points**: ${parsed.pointCount.toLocaleString("en")}`,
     `- **Columns**: ${parsed.columns}`,
-    ...(parsed.pcdHeader?.version ? [`- **PCD Version**: ${parsed.pcdHeader.version}`] : []),
-    ...(parsed.pcdHeader?.dataFormat ? [`- **Data Encoding**: ${parsed.pcdHeader.dataFormat}`] : []),
-    ...(parsed.pcdHeader?.width !== undefined ? [`- **Dimensions (W × H)**: ${parsed.pcdHeader.width} × ${parsed.pcdHeader.height ?? 1}`] : []),
+    ...(attrs.length > 0 ? [`- **Attributes**: ${attrs.join(", ")}`] : []),
     `- **Bounding box min**: ${fmtVec3(parsed.bounds.min)}`,
     `- **Bounding box max**: ${fmtVec3(parsed.bounds.max)}`,
     `- **Dimensions**: ${fmtVec3(parsed.bounds.size)}`,
@@ -153,11 +212,34 @@ function buildVlrsLines(vlrs: LasVlrRecord[]): string[] {
   return lines;
 }
 
-function buildSampleLines(points: [number, number, number][]): string[] {
-  const lines = ["# Sample Points", "", "| # | X | Y | Z |", "| ---: | ---: | ---: | ---: |"];
+function buildSampleLines(points: PointSampleRecord[]): string[] {
+  const hasRgb = points.some((p) => p.rgb !== undefined);
+  const hasIntensity = points.some((p) => p.intensity !== undefined);
+  const headerCols = ["#", "X", "Y", "Z"];
+  const alignCols = ["---:", "---:", "---:", "---:"];
+  if (hasRgb) {
+    headerCols.push("R", "G", "B");
+    alignCols.push("---:", "---:", "---:");
+  }
+  if (hasIntensity) {
+    headerCols.push("Intensity");
+    alignCols.push("---:");
+  }
+  const lines = ["# Sample Points", "", `| ${headerCols.join(" | ")} |`, `| ${alignCols.join(" | ")} |`];
   for (let i = 0; i < points.length; i++) {
-    const [x, y, z] = points[i];
-    lines.push(`| ${i} | ${fmtNum(x)} | ${fmtNum(y)} | ${fmtNum(z)} |`);
+    const p = points[i];
+    const row = [String(i), fmtNum(p.x), fmtNum(p.y), fmtNum(p.z)];
+    if (hasRgb) {
+      row.push(
+        p.rgb ? String(p.rgb[0]) : "—",
+        p.rgb ? String(p.rgb[1]) : "—",
+        p.rgb ? String(p.rgb[2]) : "—",
+      );
+    }
+    if (hasIntensity) {
+      row.push(p.intensity !== undefined ? fmtNum(p.intensity) : "—");
+    }
+    lines.push(`| ${row.join(" | ")} |`);
   }
   return lines;
 }
@@ -195,19 +277,37 @@ const pointCloudExtractor: StructuredExtractor = {
                 }
               : {}),
           }
-        : {
-            format: analysis.parsed.format,
-            sizeBytes: context.source.size,
-            pointCount: analysis.parsed.pointCount,
-            columns: analysis.parsed.columns,
-            fields: analysis.parsed.fields.map((f) => f.name),
-            ...(analysis.parsed.pcdHeader?.version ? { version: analysis.parsed.pcdHeader.version } : {}),
-            bounds: {
-              min: analysis.parsed.bounds.min,
-              max: analysis.parsed.bounds.max,
-              size: analysis.parsed.bounds.size,
-            },
-          };
+        : analysis.kind === "pcd"
+          ? {
+              format: "pcd",
+              sizeBytes: context.source.size,
+              pointCount: analysis.parsed.pointCount,
+              columns: analysis.parsed.header.fields.length,
+              dataFormat: analysis.parsed.header.dataFormat,
+              fields: analysis.fields.map((f) => f.name),
+              hasColor: analysis.parsed.hasColor,
+              hasIntensity: analysis.parsed.hasIntensity,
+              ...(analysis.parsed.header.version ? { version: analysis.parsed.header.version } : {}),
+              bounds: {
+                min: analysis.parsed.bounds.min,
+                max: analysis.parsed.bounds.max,
+                size: analysis.parsed.bounds.size,
+              },
+            }
+          : {
+              format: "xyz",
+              sizeBytes: context.source.size,
+              pointCount: analysis.parsed.pointCount,
+              columns: analysis.parsed.columns,
+              fields: analysis.parsed.fields.map((f) => f.name),
+              hasColor: analysis.parsed.hasColor,
+              hasIntensity: analysis.parsed.hasIntensity,
+              bounds: {
+                min: analysis.parsed.bounds.min,
+                max: analysis.parsed.bounds.max,
+                size: analysis.parsed.bounds.size,
+              },
+            };
 
     return { metadata, targets: buildTargets(analysis) };
   },
@@ -235,16 +335,18 @@ const pointCloudExtractor: StructuredExtractor = {
       if (target === "summary") {
         lines = buildSummaryLines(analysis, context.source.size);
       } else if (target === "fields") {
-        lines = buildFieldsLines(analysis.kind === "las" ? analysis.fields : analysis.parsed.fields);
+        lines = buildFieldsLines(getFields(analysis));
       } else if (target === "vlrs" && analysis.kind === "las") {
         lines = buildVlrsLines(analysis.vlrs);
       } else if (target === "sample") {
         const points =
-          analysis.kind === "text"
+          analysis.kind === "pcd"
             ? analysis.parsed.samplePoints
-            : analysis.format === "laz"
-              ? await sampleLazPoints(context, analysis.header)
-              : await sampleLasPoints(context, analysis.header);
+            : analysis.kind === "xyz"
+              ? analysis.parsed.samplePoints
+              : analysis.format === "laz"
+                ? await sampleLazPoints(context, analysis.header)
+                : await sampleLasPoints(context, analysis.header);
         lines = buildSampleLines(points);
       } else {
         throw new AgentError("target-not-found", `Unknown target "${target}".`, { pluginId: PLUGIN_ID });
