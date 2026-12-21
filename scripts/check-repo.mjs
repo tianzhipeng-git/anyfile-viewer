@@ -16,6 +16,8 @@ const UNPUBLISHED_PLUGINS = new Set([]);
 const SAMPLE_DIRECTORIES = ["examples", "fixtures"];
 const NON_SAMPLE = /^(readme|license|notice|sources?)(\.|$)|\.(md|json|txt|py|mjs|ts)$/i;
 const PROBE_BROWSER_GLOBALS = /\b(VideoDecoder|AudioDecoder|AudioContext|Worker|window|document|navigator|DOMParser|createImageBitmap|OffscreenCanvas|HTMLElement)\b/;
+// Heavy runtimes must not be reachable from a probe entry; they belong in the deferred viewer chunk.
+const PROBE_HEAVY_RUNTIME = /^(?:@zip\.js\/zip\.js|three|mediabunny|xlsx|@e965\/xlsx|pdfjs-dist|apache-arrow|@duckdb\/duckdb-wasm|web-ifc|sql\.js|h5wasm|ace-builds|geotiff|ag-psd|docx-preview|openskp|jxl-oxide-wasm|webp-wasm|ogv)(?:\/|$)/;
 const INLINE_WASM_URL = /new\s+URL\s*\([^)]*\.wasm["'`][^)]*import\.meta\.url/;
 const BUNDLER_IGNORE_COMMENT = /webpackIgnore|turbopackIgnore|@vite-ignore/;
 const RAW_DOM_PARSER = /\bnew\s+DOMParser\s*\(/;
@@ -87,6 +89,28 @@ function walk(directory) {
   });
 }
 
+// Every file reachable from a probe entry through relative imports, with any heavy package it imports.
+function probeHeavyImports(entryPath) {
+  const seen = new Set();
+  const found = [];
+  const pending = [entryPath];
+  while (pending.length > 0) {
+    const path = pending.pop();
+    if (seen.has(path)) continue;
+    seen.add(path);
+    for (const [, specifier] of read(path).matchAll(/(?:from|import\s*\()\s*["']([^"']+)["']/g)) {
+      if (specifier.startsWith(".")) {
+        const base = join(dirname(path), specifier);
+        const resolved = [`${base}.ts`, `${base}.tsx`, join(base, "index.ts")].find((candidate) => existsSync(candidate));
+        if (resolved) pending.push(resolved);
+      } else if (PROBE_HEAVY_RUNTIME.test(specifier)) {
+        found.push([path, specifier]);
+      }
+    }
+  }
+  return found;
+}
+
 for (const name of pluginDirectories) {
   const root = join("viewer/plugins", name);
   const pkg = readJson(join(root, "package.json"));
@@ -144,6 +168,14 @@ for (const name of pluginDirectories) {
     const probeMatch = stripCommentsAndStrings(read(probePath)).match(PROBE_BROWSER_GLOBALS);
     if (probeMatch) {
       fail(`${probePath}: probes must not access browser-only global "${probeMatch[1]}"`);
+    }
+  }
+
+  for (const probeEntry of ["probe.ts", "browser-probe.ts"]) {
+    const probeEntryPath = join(root, "src", probeEntry);
+    if (!existsSync(probeEntryPath)) continue;
+    for (const [file, specifier] of probeHeavyImports(probeEntryPath)) {
+      fail(`${file}: probe entry (${probeEntry}) statically imports heavy runtime "${specifier}"; load it from the deferred viewer entry`);
     }
   }
 

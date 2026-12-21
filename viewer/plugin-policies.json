@@ -2,7 +2,7 @@
   "schemaVersion": 2,
   "budgets": {
     "manifestGzipKiB": 16,
-    "probeGzipKiB": 96,
+    "probeGzipKiB": 20,
     "viewerGzipKiB": 512,
     "singleRuntimeAssetGzipMiB": 2,
     "coldStartRuntimeGzipMiB": 4
