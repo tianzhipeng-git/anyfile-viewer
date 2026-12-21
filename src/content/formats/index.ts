@@ -79,6 +79,7 @@ import { plistFormat } from "./plist";
 import { safetensorsFormat } from "./safetensors";
 import { fitFormat } from "./fit";
 import { minidumpFormat } from "./minidump";
+import { fitsFormat } from "./fits";
 import { ggufFormat } from "./gguf";
 import { certificateFormat } from "./certificates";
 import { icsFormat, vcfFormat } from "./calendar";
@@ -258,6 +259,7 @@ export const formatContents: readonly FormatContent[] = [
   ggufFormat,
   fitFormat,
   minidumpFormat,
+  fitsFormat,
   certificateFormat,
   icsFormat, vcfFormat, pstFormat, ostFormat,
   heicFormat,

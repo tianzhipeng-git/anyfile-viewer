@@ -156,4 +156,15 @@ describe("image and font routing", () => {
     });
     expect(fakeCdr.map(({ registration }) => registration.manifest.id)).toEqual(["hex-viewer"]);
   });
+
+  it("routes valid FITS files to fits and falls back to hex when disguised", async () => {
+    for (const name of ["orion-nebula.fits", "star-catalog.fits"] as const) {
+      const file = new File([readFileSync(join(process.cwd(), "viewer/plugins/fits/examples", name))], name);
+      const resolved = await resolveViewerRegistrations(file, viewerRegistrations, { signal: new AbortController().signal });
+      expect(resolved.map(({ registration, supportLevel }) => [registration.manifest.id, supportLevel]))
+        .toEqual([["fits", 3], ["hex-viewer", 1]]);
+    }
+    const bad = await resolveViewerRegistrations(new File(["not a fits file"], "disguised.fits"), viewerRegistrations, { signal: new AbortController().signal });
+    expect(bad.map(({ registration }) => registration.manifest.id)).toEqual(["hex-viewer"]);
+  });
 });

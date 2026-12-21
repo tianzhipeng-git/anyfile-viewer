@@ -7,11 +7,11 @@ Browse the searchable online directory at [`/en/formats`](https://www.anyfile.to
 
 | Metric | Count |
 | --- | ---: |
-| Registered viewer plugins | 78 |
-| Unique declared extensions | 479 |
-| Agent structured extraction (`inspect` / `read`) | 73 |
+| Registered viewer plugins | 79 |
+| Unique declared extensions | 481 |
+| Agent structured extraction (`inspect` / `read`) | 74 |
 | Agent read-only SQL (`query`) | 3 |
-| Agent fast Node PNG render (`renderImage`) | 11 |
+| Agent fast Node PNG render (`renderImage`) | 12 |
 | Agent headless Chromium render (`render`) | 66 |
 
 ## Plugin Capability Matrix
@@ -47,6 +47,7 @@ Browse the searchable online directory at [`/en/formats`](https://www.anyfile.to
 | `ffmpeg-audio` | [`ffmpeg-audio`](../viewer/plugins/ffmpeg-audio/README.md) | `.aif`, `.aifc`, `.aiff`, `.m4a`, `.wav`, `.wma` | Yes | Yes | — | Chromium PNG | — | none |
 | `ffmpeg-video` | [`ffmpeg-video`](../viewer/plugins/ffmpeg-video/README.md) | `.asf`, `.avi`, `.flv`, `.mpeg`, `.mpg`, `.vob`, `.wmv` | Yes | Yes | — | Chromium PNG | — | none |
 | `fictionbook-reader` | [`fictionbook`](../viewer/plugins/fictionbook/README.md) | `.fb2`, `.fb2.zip`, `.zip` | Yes | Yes | — | Chromium PNG | — | none |
+| `fits` | [`fits`](../viewer/plugins/fits/README.md) | `.fits`, `.fts` | Yes | Yes | — | Node PNG | — | none |
 | `font-viewer` | [`font`](../viewer/plugins/font/README.md) | `.otf`, `.ttf`, `.woff`, `.woff2` | Yes | Yes | — | Chromium PNG | — | none |
 | `garmin-fit` | [`garmin-fit`](../viewer/plugins/garmin-fit/README.md) | `.fit` | Yes | Yes | — | Chromium PNG | — | none |
 | `general-raster` | [`general-raster`](../viewer/plugins/general-raster/README.md) | `.btf`, `.btiff`, `.geotif`, `.geotiff`, `.gtif`, `.gtiff`, `.icb`, `.ome.btf`, `.ome.tf2`, `.ome.tf8`, `.ome.tif`, `.ome.tiff`, `.pam`, `.pbm`, `.pgm`, `.pnm`, `.ppm`, `.ptif`, `.ptiff`, `.tf8`, `.tga`, `.tif`, `.tiff`, `.vda`, `.vst` | Yes | Yes | — | Node PNG | — | none |

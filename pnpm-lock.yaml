@@ -97,6 +97,9 @@ importers:
       '@anyfile/fictionbook-reader':
         specifier: workspace:*
         version: link:viewer/plugins/fictionbook
+      '@anyfile/fits-viewer':
+        specifier: workspace:*
+        version: link:viewer/plugins/fits
       '@anyfile/font-viewer':
         specifier: workspace:*
         version: link:viewer/plugins/font
@@ -896,6 +899,25 @@ importers:
       '@anyfile/viewer-protocol':
         specifier: workspace:*
         version: link:../../protocol
+    devDependencies:
+      '@anyfile/viewer-test':
+        specifier: workspace:*
+        version: link:../../testing
+
+  viewer/plugins/fits:
+    dependencies:
+      '@anyfile/runtime-assets':
+        specifier: workspace:*
+        version: link:../../runtime-assets
+      '@anyfile/viewer-protocol':
+        specifier: workspace:*
+        version: link:../../protocol
+      '@anyfile/viewer-rendering':
+        specifier: workspace:*
+        version: link:../../rendering
+      '@anyfile/viewer-ui':
+        specifier: workspace:*
+        version: link:../../ui
     devDependencies:
       '@anyfile/viewer-test':
         specifier: workspace:*
@@ -1928,6 +1950,9 @@ importers:
       '@anyfile/fictionbook-reader':
         specifier: workspace:*
         version: link:../plugins/fictionbook
+      '@anyfile/fits-viewer':
+        specifier: workspace:*
+        version: link:../plugins/fits
       '@anyfile/font-viewer':
         specifier: workspace:*
         version: link:../plugins/font

@@ -98,6 +98,7 @@ export const PLUGIN_FILE_KINDS: readonly PluginFileKind[] = [
   { id: "ml-weights", kind: "developer" },
   { id: "garmin-fit", kind: "developer" },
   { id: "minidump", kind: "developer" },
+  { id: "fits", kind: "image" },
   { id: "pickle-inspector", kind: "developer" },
   { id: "apple-plist", kind: "developer" },
 
