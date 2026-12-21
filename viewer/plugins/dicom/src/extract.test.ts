@@ -29,6 +29,9 @@ describe("dicom ./extract", () => {
     await assertExtractorCompliance(extractor, [
       { name: "synthetic-multiframe.dcm", filePath: resolve(EXAMPLES, "synthetic-multiframe.dcm"), targetId: "frame:2", filter: "window", smallMaxBytes: 80, invalidBytes: new TextEncoder().encode("not dicom") },
       { name: "synthetic-rgb.dicom", filePath: resolve(EXAMPLES, "synthetic-rgb.dicom"), targetId: "frame:1", filter: "dimensions", smallMaxBytes: 60, invalidBytes },
+      { name: "synthetic-rle.dcm", filePath: resolve(EXAMPLES, "synthetic-rle.dcm"), targetId: "frame:2", filter: "window", smallMaxBytes: 80, invalidBytes },
+      { name: "synthetic-jpeg-lossless.dcm", filePath: resolve(EXAMPLES, "synthetic-jpeg-lossless.dcm"), targetId: "frame:1", filter: "window", smallMaxBytes: 80, invalidBytes },
+      { name: "synthetic-jpeg-baseline.dcm", filePath: resolve(EXAMPLES, "synthetic-jpeg-baseline.dcm"), targetId: "frame:1", filter: "dimensions", smallMaxBytes: 80, invalidBytes },
     ]);
   }, 30_000);
 
@@ -104,6 +107,35 @@ describe("dicom ./extract", () => {
       .rejects.toMatchObject({ code: "invalid-argument" });
   });
 
+  it("renders compressed RLE, JPEG Lossless and JPEG Baseline examples", async () => {
+    const nativeFrame1 = await extractor.renderImage!(context("synthetic-multiframe.dcm"), { target: "frame:1", maxDimension: 512 });
+    const nativeFrame2 = await extractor.renderImage!(context("synthetic-multiframe.dcm"), { target: "frame:2", maxDimension: 512 });
+
+    const rleInspect = await extractor.inspect(context("synthetic-rle.dcm"));
+    expect(rleInspect.metadata).toMatchObject({ transferSyntaxName: "RLE Lossless", frames: 2, renderable: true });
+    expect((await extractor.read(context("synthetic-rle.dcm"), { target: "tags", maxBytes: 48 * 1024 })).content)
+      .toContain("<pixel data, encapsulated, not read>");
+    const rleFrame1 = await extractor.renderImage!(context("synthetic-rle.dcm"), { target: "frame:1", maxDimension: 512 });
+    const rleFrame2 = await extractor.renderImage!(context("synthetic-rle.dcm"), { target: "frame:2", maxDimension: 512 });
+    expect(Array.from(rleFrame1.data)).toEqual(Array.from(nativeFrame1.data));
+    expect(Array.from(rleFrame2.data)).toEqual(Array.from(nativeFrame2.data));
+
+    const jllInspect = await extractor.inspect(context("synthetic-jpeg-lossless.dcm"));
+    expect(jllInspect.metadata).toMatchObject({ transferSyntaxName: "JPEG Lossless SV1", renderable: true });
+    const jllFrame = await extractor.renderImage!(context("synthetic-jpeg-lossless.dcm"), { maxDimension: 512 });
+    expect(Array.from(jllFrame.data)).toEqual(Array.from(nativeFrame1.data));
+
+    const jpgInspect = await extractor.inspect(context("synthetic-jpeg-baseline.dcm"));
+    expect(jpgInspect.metadata).toMatchObject({ transferSyntaxName: "JPEG Baseline", photometricInterpretation: "YBR_FULL_422", renderable: true });
+    const jpgFrame = await extractor.renderImage!(context("synthetic-jpeg-baseline.dcm"), { maxDimension: 512 });
+    expect(jpgFrame).toMatchObject({ width: 128, height: 128 });
+    const [r, g, b, a] = pixel(jpgFrame, 10, 5);
+    expect(Math.abs(r - 20)).toBeLessThan(8);
+    expect(Math.abs(g - 10)).toBeLessThan(8);
+    expect(Math.abs(b - 235)).toBeLessThan(8);
+    expect(a).toBe(255);
+  });
+
   it("keeps metadata-only files readable and reports unsupported rendering", async () => {
     const ctx = context("synthetic-metadata-only.dcm");
     const inspected = await extractor.inspect(ctx);
@@ -112,9 +144,9 @@ describe("dicom ./extract", () => {
     expect((await extractor.read(ctx, { maxBytes: 4096 })).content).toContain("PALETTE COLOR");
     await expect(extractor.renderImage!(ctx, { maxDimension: 64 })).rejects.toMatchObject({ code: "unsupported-capability" });
 
-    const jpeg = context("jpeg.dcm", dicomFixture({ syntax: "1.2.840.10008.1.2.4.50" }));
-    expect((await extractor.inspect(jpeg)).metadata).toMatchObject({ transferSyntaxName: "JPEG Baseline", renderable: false });
-    await expect(extractor.renderImage!(jpeg, { maxDimension: 64 })).rejects.toMatchObject({ code: "unsupported-capability" });
+    const jp2 = context("jp2.dcm", dicomFixture({ syntax: "1.2.840.10008.1.2.4.90" }));
+    expect((await extractor.inspect(jp2)).metadata).toMatchObject({ transferSyntaxName: "JPEG 2000 Lossless", renderable: false });
+    await expect(extractor.renderImage!(jp2, { maxDimension: 64 })).rejects.toMatchObject({ code: "unsupported-capability" });
 
     const deflated = context("deflated.dcm", dicomFixture({ syntax: "1.2.840.10008.1.2.1.99" }));
     expect((await extractor.read(deflated, { maxBytes: 4096 })).content).toContain("TransferSyntaxUID");

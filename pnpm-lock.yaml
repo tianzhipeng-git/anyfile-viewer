@@ -738,6 +738,9 @@ importers:
       dicom-parser:
         specifier: 1.8.21
         version: 1.8.21
+      jpeg-js:
+        specifier: 0.4.4
+        version: 0.4.4
     devDependencies:
       '@anyfile/viewer-test':
         specifier: workspace:*
