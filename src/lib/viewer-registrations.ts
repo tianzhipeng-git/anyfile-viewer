@@ -59,6 +59,7 @@ const browserViewerLoaders: Readonly<Record<string, () => Promise<FileViewerPlug
   "ml-weights": async () => (await import("@anyfile/ml-weights-viewer")).mlWeightsViewer,
   "garmin-fit": async () => (await import("@anyfile/garmin-fit-viewer")).garminFitViewer,
   minidump: async () => (await import("@anyfile/minidump-viewer")).minidumpViewer,
+  fits: async () => (await import("@anyfile/fits-viewer")).fitsViewer,
   "pickle-inspector": async () => (await import("@anyfile/pickle-inspector-viewer")).pickleInspectorViewer,
   "apple-plist": async () => (await import("@anyfile/plist-viewer")).plistViewer,
   "x509-certificate": async () => (await import("@anyfile/x509-certificate-viewer")).certificateViewer,

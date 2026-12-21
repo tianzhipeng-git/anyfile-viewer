@@ -89,6 +89,7 @@ export const PWA_FILE_HANDLER_GROUPS: readonly PwaFileHandlerGroup[] = [
       "application/x-ofx": [".ofx", ".qfx", ".qbo"],
       "application/vnd.garmin.fit": [".fit"],
       "application/x-minidump": [".dmp", ".mdmp"],
+      "image/fits": [".fits", ".fts"],
     },
   },
   {

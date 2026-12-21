@@ -43,6 +43,7 @@
     "@anyfile/gpu-texture-viewer": "workspace:*",
     "@anyfile/garmin-fit-viewer": "workspace:*",
     "@anyfile/minidump-viewer": "workspace:*",
+    "@anyfile/fits-viewer": "workspace:*",
     "@anyfile/har-viewer": "workspace:*",
     "@anyfile/mbox-viewer": "workspace:*",
     "@anyfile/hdr-image-viewer": "workspace:*",

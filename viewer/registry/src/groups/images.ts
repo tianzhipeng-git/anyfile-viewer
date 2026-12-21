@@ -7,6 +7,7 @@ import { fontManifest } from "@anyfile/font-viewer/manifest";
 import { generalRasterManifest } from "@anyfile/general-raster-viewer/manifest";
 import { gpuTextureManifest } from "@anyfile/gpu-texture-viewer/manifest";
 import { hdrImageManifest } from "@anyfile/hdr-image-viewer/manifest";
+import { fitsManifest } from "@anyfile/fits-viewer/manifest";
 import { medicalVolumeManifest } from "@anyfile/medical-volume-viewer/manifest";
 import { modernRasterManifest } from "@anyfile/modern-raster-viewer/manifest";
 import { oraKritaManifest } from "@anyfile/ora-krita-viewer/manifest";
@@ -75,5 +76,9 @@ export const imageRegistryEntries: readonly ViewerRegistryEntry[] = [
   {
     manifest: coreldrawManifest,
     async probe(context) { return (await import("@anyfile/coreldraw-viewer/probe")).probeCorelDraw(context); },
+  },
+  {
+    manifest: fitsManifest,
+    async probe(context) { return (await import("@anyfile/fits-viewer/probe")).probeFits(context); },
   },
 ];

@@ -43,6 +43,7 @@ import { hdrImageManifest } from "@anyfile/hdr-image-viewer/manifest";
 import { goProMaxManifest } from "@anyfile/gopro-max-viewer/manifest";
 import { garminFitManifest } from "@anyfile/garmin-fit-viewer/manifest";
 import { minidumpManifest } from "@anyfile/minidump-viewer/manifest";
+import { fitsManifest } from "@anyfile/fits-viewer/manifest";
 import { harManifest } from "@anyfile/har-viewer/manifest";
 import { mboxManifest } from "@anyfile/mbox-viewer/manifest";
 import { bittorrentManifest } from "@anyfile/bittorrent-viewer/manifest";
@@ -84,7 +85,7 @@ export const viewerManifests: readonly ViewerPluginManifest[] = [
   mindMapManifest,
   visioManifest, djiOsmoManifest, goProMaxManifest, insta360Manifest, browserVideoManifest, nonNativeVideoManifest, ffmpegVideoManifest, browserAudioManifest, nonNativeAudioManifest, ffmpegAudioManifest,
   browserImageManifest, modernRasterManifest, cameraRawManifest, generalRasterManifest, hdrImageManifest, gpuTextureManifest, pixelmatorPxdManifest,
-  dwgManifest, cadExchangeManifest, pointCloudManifest, print3dManifest, mesh3dManifest, scene3dManifest, safeSvgManifest, fontManifest, photoshopManifest, oraKritaManifest, designSourceManifest, coreldrawManifest, cad2dManifest, pdfManifest, postscriptManifest, xpsManifest, ofdManifest, wordManifest, excelManifest, powerpointManifest, iworkManifest, legacyOfficeManifest, mppManifest, publisherManifest, harManifest, bittorrentManifest, garminFitManifest, minidumpManifest, mlWeightsManifest, pickleInspectorManifest, certificateManifest, calendarContactsManifest, ofxStatementManifest, pstManifest, plistManifest, mboxManifest, selfDescribingBinaryManifest,
+  dwgManifest, cadExchangeManifest, pointCloudManifest, print3dManifest, mesh3dManifest, scene3dManifest, safeSvgManifest, fontManifest, photoshopManifest, oraKritaManifest, designSourceManifest, coreldrawManifest, cad2dManifest, pdfManifest, postscriptManifest, xpsManifest, ofdManifest, wordManifest, excelManifest, powerpointManifest, iworkManifest, legacyOfficeManifest, mppManifest, publisherManifest, harManifest, bittorrentManifest, garminFitManifest, minidumpManifest, fitsManifest, mlWeightsManifest, pickleInspectorManifest, certificateManifest, calendarContactsManifest, ofxStatementManifest, pstManifest, plistManifest, mboxManifest, selfDescribingBinaryManifest,
   largeLogManifest, codeManifest, sqliteManifest, statDataManifest, scientificDataManifest, devArrayManifest, devWasmManifest, devSourceMapManifest, devNativeBinaryManifest, jupyterNotebookManifest,
   comicBookManifest, mobiManifest, fictionBookManifest, epubManifest, chmManifest, djvuManifest, duckdbManifest, archiveMetadataManifest, isoManifest, hexManifest,
 ];
