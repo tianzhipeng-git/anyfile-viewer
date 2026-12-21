@@ -1,5 +1,5 @@
 import { abortError, type BinarySource } from "@anyfile/viewer-protocol";
-import { PointSampler } from "./sampler";
+import { PointSampler, type PointSampleRecord } from "./sampler";
 
 export interface Bounds3D {
   min: [number, number, number];
@@ -14,124 +14,60 @@ export interface PointFieldInfo {
   count?: number;
 }
 
-export interface PcdHeaderMeta {
-  version?: string;
-  fields: string[];
-  sizes: number[];
-  types: string[];
-  counts: number[];
-  width?: number;
-  height?: number;
-  viewpoint?: string;
-  expectedPoints?: number;
-  dataFormat?: string;
-}
-
-export interface ParsedTextCloud {
-  format: "pcd" | "xyz";
+export interface ParsedXyzCloud {
+  format: "xyz";
   pointCount: number;
   bounds: Bounds3D;
   fields: PointFieldInfo[];
   columns: number;
-  samplePoints: [number, number, number][];
-  pcdHeader?: PcdHeaderMeta;
+  samplePoints: PointSampleRecord[];
+  hasColor: boolean;
+  hasIntensity: boolean;
 }
 
 const CHUNK_SIZE = 256 * 1024;
 const MAX_LINE_LENGTH = 65_536;
-const MAX_PCD_HEADER_LINES = 128;
 
-function extractSamplePoints(sampler: PointSampler): [number, number, number][] {
-  const n = Math.min(sampler.count, sampler.capacity);
-  const out: [number, number, number][] = [];
-  for (let i = 0; i < n; i++) {
-    const off = i * 3;
-    out.push([sampler.positions[off], sampler.positions[off + 1], sampler.positions[off + 2]]);
-  }
-  return out;
-}
-
-export async function parseTextPointCloud(
+export async function parseXyzPointCloud(
   source: BinarySource,
-  format: "pcd" | "xyz",
   signal: AbortSignal,
   sampleCapacity = 100,
-): Promise<ParsedTextCloud> {
+): Promise<ParsedXyzCloud> {
   if (signal.aborted) throw abortError();
-  const isPcd = format === "pcd";
   const sampler = new PointSampler(sampleCapacity);
 
   const min: [number, number, number] = [Infinity, Infinity, Infinity];
   const max: [number, number, number] = [-Infinity, -Infinity, -Infinity];
-
-  let body = !isPcd;
-  let headers = 0;
-  let fields = ["x", "y", "z"];
-  let sizes: number[] = [];
-  let types: string[] = [];
-  let counts: number[] = [];
-  let version: string | undefined;
-  let width: number | undefined;
-  let height: number | undefined;
-  let viewpoint: string | undefined;
-  let expectedPoints: number | undefined;
-  let dataFormat: string | undefined;
   let columns = 3;
-  let xIdx = 0;
-  let yIdx = 1;
-  let zIdx = 2;
 
   const handleLine = (rawLine: string) => {
     if (rawLine.length > MAX_LINE_LENGTH) throw new RangeError("Line budget");
     const text = rawLine.trim();
     if (!text || text.startsWith("#")) return;
     const tokens = text.split(/\s+/);
+    if (tokens.length < 3) throw new Error("Invalid point record");
+    if (sampler.count === 0) columns = tokens.length;
 
-    if (!body) {
-      if (++headers > MAX_PCD_HEADER_LINES) throw new Error("PCD header limit");
-      const key = tokens.shift()?.toUpperCase();
-      if (key === "VERSION") version = tokens.join(" ");
-      else if (key === "FIELDS" || key === "FIELD") fields = tokens;
-      else if (key === "SIZE") sizes = tokens.map(Number);
-      else if (key === "TYPE") types = tokens;
-      else if (key === "COUNT") {
-        if (tokens.some((v) => v !== "1")) throw new Error("PCD vector fields unsupported");
-        counts = tokens.map(Number);
-      } else if (key === "WIDTH") {
-        const w = Number(tokens[0]);
-        if (Number.isSafeInteger(w) && w >= 0) width = w;
-      } else if (key === "HEIGHT") {
-        const h = Number(tokens[0]);
-        if (Number.isSafeInteger(h) && h >= 0) height = h;
-      } else if (key === "VIEWPOINT") {
-        viewpoint = tokens.join(" ");
-      } else if (key === "POINTS") {
-        expectedPoints = Number(tokens[0]);
-        if (!Number.isSafeInteger(expectedPoints) || expectedPoints < 0) throw new Error("Invalid point count");
-      } else if (key === "DATA") {
-        dataFormat = tokens[0]?.toLowerCase();
-        if (dataFormat !== "ascii" || !["x", "y", "z"].every((k) => fields.includes(k))) {
-          throw new Error("Unsupported PCD encoding");
-        }
-        xIdx = fields.indexOf("x");
-        yIdx = fields.indexOf("y");
-        zIdx = fields.indexOf("z");
-        columns = fields.length;
-        body = true;
+    const x = Number(tokens[0]);
+    const y = Number(tokens[1]);
+    const z = Number(tokens[2]);
+    let rgb: [number, number, number] | undefined;
+    let intensity: number | undefined;
+    if (tokens.length >= 6) {
+      const r = Number(tokens[3]);
+      const g = Number(tokens[4]);
+      const b = Number(tokens[5]);
+      if (Number.isFinite(r) && Number.isFinite(g) && Number.isFinite(b)) rgb = [r, g, b];
+      if (tokens.length >= 7) {
+        const i = Number(tokens[6]);
+        if (Number.isFinite(i)) intensity = i;
       }
-      return;
+    } else if (tokens.length === 4) {
+      const i = Number(tokens[3]);
+      if (Number.isFinite(i)) intensity = i;
     }
 
-    if (tokens.length < 3 || (isPcd && tokens.length !== fields.length)) {
-      throw new Error("Invalid point record");
-    }
-    if (!isPcd && sampler.count === 0) {
-      columns = tokens.length;
-    }
-    const x = Number(tokens[xIdx]);
-    const y = Number(tokens[yIdx]);
-    const z = Number(tokens[zIdx]);
-    sampler.add(x, y, z);
+    sampler.add(x, y, z, rgb, intensity);
     if (x < min[0]) min[0] = x;
     if (y < min[1]) min[1] = y;
     if (z < min[2]) min[2] = z;
@@ -160,24 +96,22 @@ export async function parseTextPointCloud(
   pending += decoder.decode();
   if (pending.trim()) handleLine(pending);
 
-  if (!body || !sampler.count || (expectedPoints !== undefined && sampler.count !== expectedPoints)) {
-    throw new Error("Incomplete point cloud");
-  }
+  if (!sampler.count) throw new Error("Incomplete point cloud");
 
-  const fieldInfos: PointFieldInfo[] = isPcd
-    ? fields.map((name, i) => ({
-        name,
-        type: types[i] ?? "F",
-        ...(Number.isFinite(sizes[i]) ? { size: sizes[i] } : {}),
-        ...(Number.isFinite(counts[i]) ? { count: counts[i] } : {}),
-      }))
-    : Array.from({ length: columns }, (_, i) => ({
-        name: i === 0 ? "x" : i === 1 ? "y" : i === 2 ? "z" : `col_${i + 1}`,
-        type: "float",
-      }));
+  const fieldInfos: PointFieldInfo[] = Array.from({ length: columns }, (_, i) => {
+    if (i === 0) return { name: "x", type: "float" };
+    if (i === 1) return { name: "y", type: "float" };
+    if (i === 2) return { name: "z", type: "float" };
+    if (columns === 4 && i === 3) return { name: "intensity", type: "float" };
+    if (columns >= 6 && i === 3) return { name: "r", type: "float" };
+    if (columns >= 6 && i === 4) return { name: "g", type: "float" };
+    if (columns >= 6 && i === 5) return { name: "b", type: "float" };
+    if (columns >= 7 && i === 6) return { name: "intensity", type: "float" };
+    return { name: `col_${i + 1}`, type: "float" };
+  });
 
   return {
-    format,
+    format: "xyz",
     pointCount: sampler.count,
     bounds: {
       min,
@@ -186,22 +120,8 @@ export async function parseTextPointCloud(
     },
     fields: fieldInfos,
     columns,
-    samplePoints: extractSamplePoints(sampler),
-    ...(isPcd
-      ? {
-          pcdHeader: {
-            ...(version ? { version } : {}),
-            fields,
-            sizes,
-            types,
-            counts,
-            ...(width !== undefined ? { width } : {}),
-            ...(height !== undefined ? { height } : {}),
-            ...(viewpoint ? { viewpoint } : {}),
-            ...(expectedPoints !== undefined ? { expectedPoints } : {}),
-            ...(dataFormat ? { dataFormat } : {}),
-          },
-        }
-      : {}),
+    samplePoints: sampler.sampleRecords(),
+    hasColor: sampler.hasColor,
+    hasIntensity: sampler.hasIntensity,
   };
 }

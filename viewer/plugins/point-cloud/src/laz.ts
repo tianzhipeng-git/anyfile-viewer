@@ -3,11 +3,13 @@ interface LazRuntime {
   LASZip: new () => { open(pointer: number, length: number): void; getCount(): number; getPointLength(): number; getPointFormat(): number; getPoint(pointer: number): void; delete(): void };
 }
 import { importRuntime } from "@anyfile/runtime-assets";
-import { lasHeader } from "./las";
+import { lasHeader, lasRgbOffset } from "./las";
 import { PointSampler } from "./sampler";
+
 export async function readLaz(file: File, emit: (sampler: PointSampler, done: boolean) => void) {
   if (file.size > 128 * 1024 * 1024) throw new RangeError("LAZ whole-buffer limit");
-  const header = lasHeader(await file.slice(0,375).arrayBuffer(), file.size, true);
+  const header = lasHeader(await file.slice(0, 375).arrayBuffer(), file.size, true);
+  const rgbOff = lasRgbOffset(header.format, header.length);
   const url = `${self.location.origin}/vendor/laz-perf/0.0.7-anyfile.1/laz-perf.js`;
   const runtimeModule = await importRuntime<{ default(opts: { print(): void; printErr(): void }): Promise<LazRuntime> }>(url);
   const runtime: LazRuntime = await runtimeModule.default({ print() {}, printErr() {} });
@@ -23,7 +25,14 @@ export async function readLaz(file: File, emit: (sampler: PointSampler, done: bo
     for (let index = 0; index < header.count; index++) {
       reader.getPoint(point);
       const view = new DataView(runtime.HEAPU8.buffer, point, header.length);
-      sampler.add(...header.scales.map((scale, axis) => view.getInt32(axis * 4, true) * scale + header.offsets[axis]) as [number,number,number]);
+      const x = view.getInt32(0, true) * header.scales[0] + header.offsets[0];
+      const y = view.getInt32(4, true) * header.scales[1] + header.offsets[1];
+      const z = view.getInt32(8, true) * header.scales[2] + header.offsets[2];
+      const intensity = view.getUint16(12, true);
+      const rgb: [number, number, number] | undefined = rgbOff >= 0
+        ? [view.getUint16(rgbOff, true), view.getUint16(rgbOff + 2, true), view.getUint16(rgbOff + 4, true)]
+        : undefined;
+      sampler.add(x, y, z, rgb, intensity);
       if (sampler.count === 4096 || sampler.count - lastSent >= 200_000) { emit(sampler, false); lastSent = sampler.count; }
     }
     emit(sampler, true);

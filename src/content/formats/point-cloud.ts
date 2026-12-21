@@ -4,24 +4,24 @@ const alternatives = [{ name: "CloudCompare", url: "https://www.cloudcompare.org
 
 export const pointFormats = [
   defineFormat("pcd", "3d-models", 2, {
-    name: "PCD point cloud", title: "Preview ASCII PCD Point Clouds Online",
-    description: "Open ASCII PCD files with x, y and z fields and inspect a sampled 3D view of the captured shape.",
-    introduction: "PCD is the Point Cloud Library format. Its header names the fields and declares how the point data is encoded. Anyfile reads DATA ascii records and locates coordinates by their x, y and z field names, so coordinate columns need not be the first three fields.",
-    canShow: ["A geometric sample from ASCII PCD records containing scalar x, y and z fields", "Progressive point display with orbit, zoom and standard views"],
-    limitations: ["Binary and binary_compressed PCD are unsupported; COUNT entries other than 1 are rejected", "Color, normals and other fields are not visualized; this is not a PCD property inspector", "Input up to 2 GiB, with at most 200,000 sampled points; WebGL 2 required"],
+    name: "PCD point cloud", title: "Preview ASCII & Binary PCD Point Clouds Online",
+    description: "Open ASCII, binary and compressed PCD files with x, y, z, RGB and intensity fields in a local 3D preview.",
+    introduction: "PCD is the Point Cloud Library format. Its header names the fields and declares how the point data is encoded. Anyfile reads ASCII, binary and LZF-compressed binary PCD records, locates coordinates by their x, y and z field names, and visualizes RGB color, intensity or elevation.",
+    canShow: ["A geometric sample from ASCII, binary and binary_compressed PCD records", "RGB color, intensity, elevation and solid coloring with orbit, zoom and standard views"],
+    limitations: ["Compressed binary_compressed input is limited to 128 MiB (256 MiB decompressed); normals and custom fields are not visualized", "Large clouds are reduced to at most 200,000 sampled points without full spatial LOD", "ASCII and uncompressed binary input up to 2 GiB; WebGL 2 required"],
     faq: [
-      { question: "Why does a PCD from PCL fail to open?", answer: "Check its DATA header. This viewer supports ascii, while PCL can also write binary and binary_compressed files. Export an ASCII copy from the producing tool; editing the header alone does not change the encoding." },
-      { question: "Does the PCD preview preserve every measured point?", answer: "Large clouds are reduced to a representative reservoir sample. Use the original data in a point-cloud tool when individual points or attributes matter." },
+      { question: "Which PCD encodings are supported?", answer: "Anyfile supports DATA ascii, DATA binary and DATA binary_compressed (LZF). Packed rgb/rgba, separate r/g/b and intensity fields can be used for coloring." },
+      { question: "Does the PCD preview preserve every measured point?", answer: "Large clouds are reduced to a representative reservoir sample. Use the original data in a point-cloud tool when individual points or full-resolution analysis matter." },
     ],
   }, {
-    name: "PCD 点云", title: "在线预览 ASCII PCD 点云",
-    description: "打开包含 x、y、z 字段的 ASCII Point Cloud Data 文件，以三维抽样视图检查采集形状。",
-    introduction: "PCD 是 Point Cloud Library 使用的点云格式，文件头声明字段及数据编码。Anyfile 读取 DATA ascii 记录，按 x、y、z 字段名寻找坐标，因此坐标列不必恰好位于前三列。",
-    canShow: ["包含标量 x、y、z 字段的 ASCII PCD 几何抽样", "渐进显示点，并提供旋转、缩放和标准视图"],
-    limitations: ["不支持 binary 或 binary_compressed 编码；COUNT 中存在非 1 项会被拒绝", "不显示颜色、法线及其他字段，本页不是 PCD 属性检查器", "输入最大 2 GiB，最多抽样 20 万个点；需要 WebGL 2"],
+    name: "PCD 点云", title: "在线预览 ASCII 与二进制 PCD 点云",
+    description: "打开包含 x、y、z、RGB 与强度字段的 ASCII、二进制及压缩 PCD 文件，本地三维抽样预览。",
+    introduction: "PCD 是 Point Cloud Library 使用的点云格式，文件头声明字段及数据编码。Anyfile 读取 ascii、binary 与 LZF 压缩的 binary_compressed 记录，按 x、y、z 字段名定位坐标，并支持 RGB 颜色、强度或高程着色。",
+    canShow: ["ASCII、binary 与 binary_compressed PCD 几何抽样", "RGB 颜色、强度、高程与纯色切换，支持旋转、缩放和标准视图"],
+    limitations: ["binary_compressed 压缩输入上限 128 MiB（解压上限 256 MiB）；不显示法线与其他自定义字段", "大点云最多保留 20 万个抽样点，无完整空间 LOD", "ASCII 与未压缩 binary 输入最大 2 GiB；需要 WebGL 2"],
     faq: [
-      { question: "为什么从 PCL 导出的 PCD 打不开？", answer: "请检查文件头的 DATA 项。这里支持 ascii，而 PCL 也能输出 binary 和 binary_compressed。需要在生成工具中导出 ASCII 副本，仅修改文件头不会转换数据编码。" },
-      { question: "PCD 预览保留每个测量点吗？", answer: "大点云会使用蓄水池算法生成代表性抽样。需要检查单个点或属性时，应在点云工具中读取原始数据。" },
+      { question: "支持哪些 PCD 编码格式？", answer: "支持 DATA ascii、DATA binary 与 LZF 压缩的 DATA binary_compressed，并可读取 rgb/rgba、独立 r/g/b 与 intensity 字段进行着色。" },
+      { question: "PCD 预览保留每个测量点吗？", answer: "大点云会使用蓄水池算法生成代表性抽样。需要检查每个原始点或做全分辨率分析时，应在专业点云工具中读取原始数据。" },
     ],
   }, { verification: "pending" }, alternatives),
   defineFormat("xyz", "3d-models", 2, {
@@ -49,8 +49,8 @@ export const pointFormats = [
     name: "LAS LiDAR data", title: "Preview LAS LiDAR Geometry Online",
     description: "Explore a sampled preview of LAS geometry, with coordinates restored using the file scale and offset.",
     introduction: "LAS is a binary exchange format for LiDAR point clouds. Its header describes the point layout and the scale and offset used to reconstruct coordinates. Anyfile reads supported LAS 1.0–1.4 records in chunks and displays their positions, making it useful for a quick check of a survey's overall shape.",
-    canShow: ["X, Y and Z positions reconstructed from supported LAS point records", "A progressive reservoir sample of up to 200,000 points with interactive rotation"],
-    limitations: ["Classification, return numbers, intensity, RGB and waveform information are not displayed", "No coordinate-system reprojection, map overlay or survey measurement", "Uncompressed input up to 2 GiB; LAS 1.5 is outside this reader's version range; WebGL 2 required"],
+    canShow: ["X, Y and Z positions reconstructed from supported LAS point records", "RGB color, intensity, elevation and solid coloring on up to 200,000 sampled points"],
+    limitations: ["Classification filters, return numbers and waveform information are not displayed", "No coordinate-system reprojection, map overlay or survey measurement", "Uncompressed input up to 2 GiB; LAS 1.5 is outside this reader's version range; WebGL 2 required"],
     faq: [
       { question: "Why is my LAS cloud missing classification colors?", answer: "The current preview uses positions only. A LAS file can store additional attributes, but this viewport does not color or filter points by ground class, intensity or return." },
       { question: "Should I use the LAS or LAZ page?", answer: "LAS is uncompressed; LAZ adds point-data compression. Use the matching file directly. The LAZ reader has a smaller compressed-input limit because it loads that input into memory." },
@@ -59,8 +59,8 @@ export const pointFormats = [
     name: "LAS 激光雷达数据", title: "在线预览 LAS 激光雷达几何",
     description: "抽样查看未压缩 LAS 点记录，按文件中的比例与偏移还原坐标。",
     introduction: "LAS 是激光雷达点云的二进制交换格式，头部描述点布局及还原坐标所需的比例与偏移。Anyfile 分块读取受支持的 LAS 1.0–1.4 记录并显示位置，适合快速检查测区的整体外形。",
-    canShow: ["由受支持 LAS 点记录还原的 X、Y、Z 位置", "渐进生成最多 20 万点的蓄水池抽样，支持交互旋转"],
-    limitations: ["不显示分类、回波编号、强度、RGB 或波形信息", "不提供坐标系重投影、地图叠加或测绘量测", "未压缩输入最大 2 GiB；不在当前版本范围内的 LAS 1.5 无法读取；需要 WebGL 2"],
+    canShow: ["由受支持 LAS 点记录还原的 X、Y、Z 位置", "支持 RGB 颜色、强度、高程与纯色着色，渐进生成最多 20 万点的蓄水池抽样"],
+    limitations: ["不显示分类筛选、回波编号或波形信息", "不提供坐标系重投影、地图叠加或测绘量测", "未压缩输入最大 2 GiB；不在当前版本范围内的 LAS 1.5 无法读取；需要 WebGL 2"],
     faq: [
       { question: "为什么 LAS 点云没有按分类着色？", answer: "当前预览只使用点位置。LAS 可以存储更多属性，但本视口不会按地面分类、强度或回波对点着色和筛选。" },
       { question: "应使用 LAS 还是 LAZ 页面？", answer: "LAS 保存未压缩记录，LAZ 增加了点数据压缩。直接使用匹配的文件即可。LAZ 读取器需要将压缩输入载入内存，因此输入上限更低。" },
