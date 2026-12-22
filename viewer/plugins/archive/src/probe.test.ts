@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { gzipSync } from "fflate";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -49,6 +51,14 @@ describe("archive probe", () => {
   it("keeps compound gzip wrappers when streaming decompression is unavailable", async () => {
     vi.stubGlobal("DecompressionStream", undefined);
     await expect(probeArchive(context(gzipSync(tarFixture().bytes), "package.tgz"))).resolves.toBe(1);
+  });
+
+  it("recognizes 7z and CB7 headers and rejects disguised 7z files", async () => {
+    const sevenZip = new Uint8Array(readFileSync(resolve(process.cwd(), "examples/archive.7z")));
+    await expect(probeArchive(context(sevenZip, "archive.7z"))).resolves.toBe(2);
+    await expect(probeArchive(context(sevenZip, "comic.cb7"))).resolves.toBe(2);
+    await expect(probeArchive(context(new TextEncoder().encode("not a 7z"), "fake.7z"))).resolves.toBe(0);
+    await expect(probeArchive(context(zipFixture(), "misnamed.7z"))).resolves.toBe(1);
   });
 
   it("propagates cancellation before reading", async () => {

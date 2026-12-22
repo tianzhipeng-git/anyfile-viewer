@@ -22,6 +22,7 @@ import { goPro360Format } from "./360";
 import { goPro36pFormat } from "./36p";
 import { lotus123Format } from "./123";
 import { threeGpFormat } from "./3gp";
+import { sevenZipFormat } from "./7z";
 import { aacFormat } from "./aac";
 import { aiFormat } from "./ai";
 import { aifFormat } from "./aif";
@@ -197,6 +198,7 @@ export const formatContents: readonly FormatContent[] = [
   goPro36pFormat,
   lotus123Format,
   threeGpFormat,
+  sevenZipFormat,
   aacFormat,
   aiFormat,
   aifFormat,

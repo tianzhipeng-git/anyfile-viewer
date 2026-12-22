@@ -17,7 +17,7 @@ async function identificationBytes(reader: RangeReader, fileName: string): Promi
   const prefix = await reader.read(0, 2, "header");
   let length = 2;
   if ((prefix[0] === 0x1f && prefix[1] === 0x8b)) length = 3;
-  else if ((prefix[0] === 0xfd && prefix[1] === 0x37)) length = 6;
+  else if ((prefix[0] === 0xfd && prefix[1] === 0x37) || (prefix[0] === 0x37 && prefix[1] === 0x7a)) length = 6;
   else if (prefix[0] === 0x52 && prefix[1] === 0x61) length = 8;
   else if ((prefix[0] === 0x42 && prefix[1] === 0x5a) || prefix[0] === 0x50 && prefix[1] === 0x4b ||
     prefix[0] === 0x28 && prefix[1] === 0xb5 || prefix[0] === 0x04 && prefix[1] === 0x22) length = 4;

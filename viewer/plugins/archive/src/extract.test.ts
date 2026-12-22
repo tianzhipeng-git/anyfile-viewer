@@ -2,7 +2,8 @@
 import { resolve } from "node:path";
 import { zipSync } from "fflate";
 import { describe, expect, it } from "vitest";
-import { DEFAULT_READ_MAX_BYTES, type ExtractContext, type VendorAssets } from "@anyfile/viewer-protocol";
+import { createNodeVendorAssets } from "@anyfile/runtime-assets/node";
+import { DEFAULT_READ_MAX_BYTES, type ExtractContext } from "@anyfile/viewer-protocol";
 import { assertExtractorCompliance, createBufferBinarySource } from "@anyfile/viewer-test";
 import { readFileSync } from "node:fs";
 
@@ -10,14 +11,14 @@ import extractor from "./extract";
 import { encryptedEntryZipFixture } from "./test-fixtures";
 
 const EXAMPLES = resolve(process.cwd(), "examples");
-const NOOP_VENDOR: VendorAssets = { url: async () => "", bytes: async () => new Uint8Array() };
+const VENDOR = createNodeVendorAssets();
 const NOT_ARCHIVE = new TextEncoder().encode("not an archive at all");
 
 function context(name: string, bytes: Uint8Array = new Uint8Array(readFileSync(resolve(EXAMPLES, name)))): ExtractContext {
   return {
     source: createBufferBinarySource(bytes, name),
     file: new File([new Uint8Array(bytes)], name),
-    vendor: NOOP_VENDOR,
+    vendor: VENDOR,
     signal: new AbortController().signal,
   };
 }
@@ -33,6 +34,7 @@ describe("archive ./extract", () => {
       { name: "package.tgz", filePath: resolve(EXAMPLES, "package.tgz"), targetId: "entry:payload/资料/说明.txt", smallMaxBytes: 32 },
       { name: "module.jmod", filePath: resolve(EXAMPLES, "module.jmod"), unsupportedFilterTargetId: "entry:README.txt" },
       { name: "archive.rar", filePath: resolve(EXAMPLES, "archive.rar"), invalidBytes: NOT_ARCHIVE },
+      { name: "archive.7z", filePath: resolve(EXAMPLES, "archive.7z"), invalidBytes: NOT_ARCHIVE, filter: "readme", unsupportedFilterTargetId: "entry:docs/readme.txt" },
       { name: "sample.xz", filePath: resolve(EXAMPLES, "sample.xz"), filter: "crc" },
       { name: "empty-zip64.zip", filePath: resolve(EXAMPLES, "empty-zip64.zip") },
     ]);
@@ -111,5 +113,48 @@ describe("archive ./extract", () => {
     await expect(
       extractor.openEntry!(context("archive.zip"), { entry: "missing.pdf", maxBytes: 1024 }),
     ).rejects.toMatchObject({ code: "target-not-found" });
+  });
+
+  it("inspects, reads, and opens entries from 7z archives", async () => {
+    const info = await extractor.inspect(context("archive.7z"));
+    expect(info.metadata).toMatchObject({ format: "7z", entryCount: 3, fileCount: 3 });
+    expect(info.targets.map(({ id }) => id)).toEqual(
+      expect.arrayContaining(["entries", "fields", "entry:docs/readme.txt", "entry:meta.json", "entry:docs/binary.bin"]),
+    );
+
+    const listing = await read("archive.7z");
+    expect(listing.content).toContain("| docs/readme.txt | file | 53 |");
+    expect(listing.content).toContain("| meta.json | file | 28 |");
+
+    expect((await read("archive.7z", "entry:docs/readme.txt")).content).toBe("Hello from 7z archive!\nLine 2: UTF-8 测试内容。\n");
+    expect((await read("archive.7z", "entry:docs/binary.bin")).content).toBe(
+      "Binary member `docs/binary.bin` (16 bytes); content is not shown.",
+    );
+
+    const opened = await extractor.openEntry!(context("archive.7z"), {
+      entry: "entry:meta.json",
+      maxBytes: 1024,
+    });
+    expect(opened.name).toBe("meta.json");
+    expect(new TextDecoder().decode(opened.bytes)).toBe('{"format":"7z","entries":2}\n');
+
+    const bare = await extractor.openEntry!(context("archive.7z"), {
+      entry: "docs/readme.txt",
+      maxBytes: 1024,
+    });
+    expect(bare.name).toBe("readme.txt");
+    expect(new TextDecoder().decode(bare.bytes)).toContain("Hello from 7z archive!");
+
+    await expect(
+      extractor.openEntry!(context("archive.7z"), { entry: "docs/readme.txt", maxBytes: 8 }),
+    ).rejects.toMatchObject({ code: "resource-limit" });
+
+    await expect(
+      extractor.openEntry!(context("archive.7z"), { entry: "missing.txt", maxBytes: 1024 }),
+    ).rejects.toMatchObject({ code: "target-not-found" });
+
+    const corrupted = new Uint8Array(readFileSync(resolve(EXAMPLES, "archive.7z")));
+    corrupted[10] ^= 0xff;
+    await expect(extractor.inspect(context("broken.7z", corrupted))).rejects.toMatchObject({ code: "invalid-file" });
   });
 });

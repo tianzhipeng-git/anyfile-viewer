@@ -112,6 +112,14 @@ describe("developer, data and archive routing", () => {
     expect(tgz.map(({ registration, supportLevel }) => [registration.manifest.id, supportLevel]))
       .toEqual([["archive-metadata-viewer", 2], ["hex-viewer", 1]]);
 
+    const sevenZipBytes = readFileSync(join(process.cwd(), "viewer/plugins/archive/examples/archive.7z"));
+    const sevenZip = await resolveViewerRegistrations(
+      new File([sevenZipBytes], "archive.7z"), viewerRegistrations,
+      { signal: new AbortController().signal },
+    );
+    expect(sevenZip.map(({ registration, supportLevel }) => [registration.manifest.id, supportLevel]))
+      .toEqual([["archive-metadata-viewer", 2], ["hex-viewer", 1]]);
+
     const notebookBytes = readFileSync(join(process.cwd(), "viewer/plugins/jupyter-notebook/examples/demo.ipynb"));
     const notebook = await resolveViewerRegistrations(
       new File([notebookBytes], "demo.ipynb"), viewerRegistrations,

@@ -8,10 +8,13 @@ import {
   type ViewerController,
 } from "@anyfile/viewer-protocol";
 
+import { ProtectedBookError } from "./book-source";
 import { readMemberBytes } from "./extract-members";
 import { archiveMetadataManifest } from "./manifest";
 import { identifyArchive, parseArchive } from "./parse";
+import { buildSevenZipMetadata, parseSevenZipStartHeader } from "./parsers/seven-zip";
 import { RangeReader } from "./range-reader";
+import { openSevenZipWorker, type SevenZipSession } from "./seven-zip-client";
 import type { ArchiveEntry } from "./types";
 import { createArchiveView } from "./ui";
 
@@ -38,11 +41,13 @@ async function openArchive(context: OpenViewerContext): Promise<ViewerController
   } });
   const reader = new RangeReader(file, signal);
   let view: ReturnType<typeof createArchiveView> | undefined;
+  let sevenZip: SevenZipSession | undefined;
   let disposed = false;
   const dispose = () => {
     if (disposed) return;
     disposed = true;
     signal.removeEventListener("abort", abort);
+    sevenZip?.dispose();
     view?.dispose();
   };
   const abort = () => dispose();
@@ -51,18 +56,28 @@ async function openArchive(context: OpenViewerContext): Promise<ViewerController
     reportProgress({ stage: "reading", message: copy.reading });
     const format = await identifyArchive(file, reader);
     reportProgress({ stage: "parsing", message: selectMessages(context.locale, { en: "Reading archive metadata…", "zh-CN": "正在读取归档元数据…" }) });
-    const metadata = await parseArchive(file, reader, format, signal);
+    let metadata;
+    if (format.id === "7z") {
+      const startHeader = await parseSevenZipStartHeader(reader);
+      sevenZip = await openSevenZipWorker(file, signal);
+      metadata = buildSevenZipMetadata(format, startHeader, sevenZip.listed);
+    } else {
+      metadata = await parseArchive(file, reader, format, signal);
+    }
     if (signal.aborted) throw new DOMException("Viewer operation aborted.", "AbortError");
     const canPreviewMembers = Boolean(openNestedFile) && metadata.kind === "archive" && format.id !== "rar";
     const onPreviewEntry = canPreviewMembers
       ? async (entry: ArchiveEntry) => {
           try {
-            const bytes = await readMemberBytes(file, format, entry, MAX_NESTED_PREVIEW_BYTES, signal);
+            const bytes = sevenZip
+              ? await sevenZip.readEntry(entry.path, MAX_NESTED_PREVIEW_BYTES, signal)
+              : await readMemberBytes(file, format, entry, MAX_NESTED_PREVIEW_BYTES, signal);
             if (disposed || signal.aborted) return;
             const baseName = entry.path.split(/[/\\]/).filter(Boolean).pop() || "entry";
             openNestedFile?.({ file: new File([bytes], baseName), label: entry.path });
           } catch (error) {
             if (isViewerAbortError(error)) throw error;
+            if (error instanceof ProtectedBookError) throw new Error(copy.previewEncrypted);
             if (error instanceof AgentError) {
               if (error.code === "encrypted-file") throw new Error(copy.previewEncrypted);
               if (error.code === "resource-limit") throw new Error(copy.previewLimit);

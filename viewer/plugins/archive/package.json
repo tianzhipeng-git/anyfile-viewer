@@ -14,6 +14,7 @@
     "./book-worker": "./src/book-worker.ts"
   },
   "dependencies": {
+    "@anyfile/runtime-assets": "workspace:*",
     "@anyfile/viewer-protocol": "workspace:*",
     "@anyfile/viewer-ui": "workspace:*",
     "@zip.js/zip.js": "2.8.60"
