@@ -16,6 +16,7 @@ import { ttfFormat, woffFormat } from "./fonts";
 import { cadExchangeFormats } from "./cad-exchange";
 import { pointFormats } from "./point-cloud";
 import { meshFormats } from "./mesh-3d";
+import { subtitleFormats } from "./subtitles";
 import type { FormatContent } from "../types";
 
 import { goPro360Format } from "./360";
@@ -341,6 +342,7 @@ export const formatContents: readonly FormatContent[] = [
   dtaFormat,
   sas7bdatFormat,
   xptFormat,
+  ...subtitleFormats,
   svgFormat,
   cdrFormat,
   cmxFormat,

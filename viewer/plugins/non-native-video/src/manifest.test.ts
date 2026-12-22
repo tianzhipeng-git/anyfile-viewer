@@ -8,7 +8,7 @@ describe("non-native video manifest", () => {
     expect(nonNativeVideoManifest).toMatchObject({
       protocolVersion: VIEWER_PROTOCOL_VERSION,
       id: "non-native-video",
-      workspaceAccess: "none",
+      workspaceAccess: "optional",
     });
     expect(nonNativeVideoManifest.formats.flatMap(({ extensions }) => extensions))
       .toEqual([".mkv", ".mk3d", ".ts", ".mts", ".m2ts", ".m2t", ".mov", ".qt", ".ogv", ".ogg"]);

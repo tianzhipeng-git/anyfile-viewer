@@ -7,12 +7,12 @@ Browse the searchable online directory at [`/en/formats`](https://www.anyfile.to
 
 | Metric | Count |
 | --- | ---: |
-| Registered viewer plugins | 79 |
-| Unique declared extensions | 482 |
-| Agent structured extraction (`inspect` / `read`) | 74 |
+| Registered viewer plugins | 80 |
+| Unique declared extensions | 491 |
+| Agent structured extraction (`inspect` / `read`) | 75 |
 | Agent read-only SQL (`query`) | 3 |
 | Agent fast Node PNG render (`renderImage`) | 12 |
-| Agent headless Chromium render (`render`) | 66 |
+| Agent headless Chromium render (`render`) | 67 |
 
 ## Plugin Capability Matrix
 
@@ -22,9 +22,9 @@ Browse the searchable online directory at [`/en/formats`](https://www.anyfile.to
 | `apple-plist` | [`plist`](../viewer/plugins/plist/README.md) | `.plist` | Yes | Yes | — | Chromium PNG | — | none |
 | `archive-metadata-viewer` | [`archive`](../viewer/plugins/archive/README.md) | `.7z`, `.aab`, `.apk`, `.br`, `.bz2`, `.bzip2`, `.cb7`, `.cbr`, `.cbt`, `.cbz`, `.crate`, `.deflate`, `.dfl`, `.docx`, `.ear`, `.egg`, `.epub`, `.gz`, `.gzip`, `.ipa`, `.jar`, `.jmod`, `.kmz`, `.lz4`, `.nupkg`, `.odf`, `.odg`, `.odp`, `.ods`, `.odt`, `.ppsx`, `.pptx`, `.pyz`, `.pyzw`, `.rar`, `.snupkg`, `.tar`, `.tar.bz2`, `.tar.gz`, `.tar.lz4`, `.tar.xz`, `.tar.zst`, `.tar.zstd`, `.tbz`, `.tbz2`, `.tgz`, `.txz`, `.tzst`, `.usdz`, `.vsix`, `.war`, `.whl`, `.xlsx`, `.xpi`, `.xz`, `.zip`, `.zip64`, `.zlib`, `.zst`, `.zstd`, `.zz` | Yes | Yes | — | Chromium PNG | Yes | none |
 | `bittorrent-metadata` | [`torrent`](../viewer/plugins/torrent/README.md) | `.torrent` | Yes | Yes | — | Chromium PNG | — | none |
-| `browser-audio` | [`browser-audio`](../viewer/plugins/browser-audio/README.md) | `.aac`, `.adts`, `.fla`, `.flac`, `.m4a`, `.mp3`, `.mp4`, `.oga`, `.ogg`, `.opus`, `.wav`, `.wave`, `.webm` | Yes | Yes | — | Chromium PNG | — | none |
+| `browser-audio` | [`browser-audio`](../viewer/plugins/browser-audio/README.md) | `.aac`, `.adts`, `.fla`, `.flac`, `.m4a`, `.mp3`, `.mp4`, `.oga`, `.ogg`, `.opus`, `.wav`, `.wave`, `.webm` | Yes | Yes | — | Chromium PNG | — | optional |
 | `browser-image` | [`browser-image`](../viewer/plugins/browser-image/README.md) | `.apng`, `.avif`, `.bmp`, `.cur`, `.dib`, `.gif`, `.heif`, `.heifs`, `.hif`, `.ico`, `.jfi`, `.jfif`, `.jif`, `.jpe`, `.jpeg`, `.jpg`, `.pjp`, `.pjpeg`, `.png`, `.webp` | Yes | — | — | Chromium PNG | — | none |
-| `browser-video` | [`browser-video`](../viewer/plugins/browser-video/README.md) | `.3g2`, `.3gp`, `.m4v`, `.mov`, `.mp4`, `.qt`, `.webm` | Yes | Yes | — | Chromium PNG | — | none |
+| `browser-video` | [`browser-video`](../viewer/plugins/browser-video/README.md) | `.3g2`, `.3gp`, `.m4v`, `.mov`, `.mp4`, `.qt`, `.webm` | Yes | Yes | — | Chromium PNG | — | optional |
 | `cad-2d` | [`cad-2d`](../viewer/plugins/cad-2d/README.md) | `.dxf` | Yes | Yes | — | Chromium PNG | — | none |
 | `cad-dwg` | [`cad-dwg`](../viewer/plugins/cad-dwg/README.md) | `.dwg` | Yes | Yes | — | Chromium PNG | — | none |
 | `cad-exchange` | [`cad-exchange`](../viewer/plugins/cad-exchange/README.md) | `.brep`, `.iges`, `.igs`, `.step`, `.stp` | Yes | Yes | — | Chromium PNG | — | none |
@@ -44,8 +44,8 @@ Browse the searchable online directory at [`/en/formats`](https://www.anyfile.to
 | `duckdb-data` | [`duckdb`](../viewer/plugins/duckdb/README.md) | `.arrow`, `.arrows`, `.csv`, `.csv.gz`, `.csv.zst`, `.ddb`, `.duckdb`, `.feather`, `.ipc`, `.json`, `.json.gz`, `.json.zst`, `.jsonl`, `.jsonl.gz`, `.jsonl.zst`, `.ndjson`, `.ndjson.gz`, `.ndjson.zst`, `.parq`, `.parquet`, `.pq`, `.tab`, `.tab.gz`, `.tab.zst`, `.tsv`, `.tsv.gz`, `.tsv.zst` | Yes | Yes | Yes | Chromium PNG | — | none |
 | `epub-reader` | [`epub`](../viewer/plugins/epub/README.md) | `.epub` | Yes | Yes | — | Chromium PNG | — | none |
 | `excel-workbook` | [`excel`](../viewer/plugins/excel/README.md) | `.123`, `.csv`, `.dbf`, `.dif`, `.et`, `.fods`, `.numbers`, `.ods`, `.prn`, `.qpw`, `.slk`, `.tsv`, `.wb1`, `.wb2`, `.wb3`, `.wk1`, `.wk2`, `.wk3`, `.wk4`, `.wks`, `.wq1`, `.wq2`, `.xlr`, `.xls`, `.xlsb`, `.xlsm`, `.xlsx`, `.xlw`, `.xml` | Yes | Yes | Yes | Chromium PNG | — | none |
-| `ffmpeg-audio` | [`ffmpeg-audio`](../viewer/plugins/ffmpeg-audio/README.md) | `.aif`, `.aifc`, `.aiff`, `.m4a`, `.wav`, `.wma` | Yes | Yes | — | Chromium PNG | — | none |
-| `ffmpeg-video` | [`ffmpeg-video`](../viewer/plugins/ffmpeg-video/README.md) | `.asf`, `.avi`, `.flv`, `.mpeg`, `.mpg`, `.vob`, `.wmv` | Yes | Yes | — | Chromium PNG | — | none |
+| `ffmpeg-audio` | [`ffmpeg-audio`](../viewer/plugins/ffmpeg-audio/README.md) | `.aif`, `.aifc`, `.aiff`, `.m4a`, `.wav`, `.wma` | Yes | Yes | — | Chromium PNG | — | optional |
+| `ffmpeg-video` | [`ffmpeg-video`](../viewer/plugins/ffmpeg-video/README.md) | `.asf`, `.avi`, `.flv`, `.mpeg`, `.mpg`, `.vob`, `.wmv` | Yes | Yes | — | Chromium PNG | — | optional |
 | `fictionbook-reader` | [`fictionbook`](../viewer/plugins/fictionbook/README.md) | `.fb2`, `.fb2.zip`, `.zip` | Yes | Yes | — | Chromium PNG | — | none |
 | `fits` | [`fits`](../viewer/plugins/fits/README.md) | `.fits`, `.fts` | Yes | Yes | — | Node PNG | — | none |
 | `font-viewer` | [`font`](../viewer/plugins/font/README.md) | `.otf`, `.ttf`, `.woff`, `.woff2` | Yes | Yes | — | Chromium PNG | — | none |
@@ -73,8 +73,8 @@ Browse the searchable online directory at [`/en/formats`](https://www.anyfile.to
 | `ml-weights` | [`ml-weights`](../viewer/plugins/ml-weights/README.md) | `.gguf`, `.safetensors` | Yes | Yes | — | Chromium PNG | — | none |
 | `mobi-reader` | [`mobi`](../viewer/plugins/mobi/README.md) | `.azw`, `.azw3`, `.mobi`, `.pdb`, `.prc` | Yes | Yes | — | Chromium PNG | — | none |
 | `modern-raster` | [`modern-raster`](../viewer/plugins/modern-raster/README.md) | `.heic`, `.heif`, `.heifs`, `.hif`, `.jxl` | Yes | Yes | — | Node PNG | — | none |
-| `non-native-audio` | [`non-native-audio`](../viewer/plugins/non-native-audio/README.md) | `.mka`, `.wav`, `.wave` | Yes | Yes | — | Chromium PNG | — | none |
-| `non-native-video` | [`non-native-video`](../viewer/plugins/non-native-video/README.md) | `.m2t`, `.m2ts`, `.mk3d`, `.mkv`, `.mov`, `.mts`, `.ogg`, `.ogv`, `.qt`, `.ts` | Yes | Yes | — | Chromium PNG | — | none |
+| `non-native-audio` | [`non-native-audio`](../viewer/plugins/non-native-audio/README.md) | `.mka`, `.wav`, `.wave` | Yes | Yes | — | Chromium PNG | — | optional |
+| `non-native-video` | [`non-native-video`](../viewer/plugins/non-native-video/README.md) | `.m2t`, `.m2ts`, `.mk3d`, `.mkv`, `.mov`, `.mts`, `.ogg`, `.ogv`, `.qt`, `.ts` | Yes | Yes | — | Chromium PNG | — | optional |
 | `ofd-reader` | [`ofd`](../viewer/plugins/ofd/README.md) | `.ofd` | Yes | Yes | — | Chromium PNG | — | none |
 | `ofx-statement` | [`ofx-statement`](../viewer/plugins/ofx-statement/README.md) | `.ofx`, `.qbo`, `.qfx` | Yes | Yes | — | Chromium PNG | — | none |
 | `ora-krita` | [`ora-krita`](../viewer/plugins/ora-krita/README.md) | `.kra`, `.ora` | Yes | Yes | — | Node PNG | — | none |
@@ -93,6 +93,7 @@ Browse the searchable online directory at [`/en/formats`](https://www.anyfile.to
 | `self-describing-binary` | [`self-describing-binary`](../viewer/plugins/self-describing-binary/README.md) | `.bson`, `.cbor`, `.mpk`, `.msgpack` | Yes | Yes | — | Chromium PNG | — | none |
 | `sqlite-database` | [`sqlite`](../viewer/plugins/sqlite/README.md) | `.db`, `.sqlite`, `.sqlite3` | Yes | Yes | Yes | Chromium PNG | — | none |
 | `statistical-data` | [`stat-data`](../viewer/plugins/stat-data/README.md) | `.dta`, `.por`, `.sas7bdat`, `.sav`, `.xpt`, `.zsav` | Yes | Yes | — | Chromium PNG | — | none |
+| `subtitle-viewer` | [`subtitles`](../viewer/plugins/subtitles/README.md) | `.ass`, `.dfxp`, `.lrc`, `.sbv`, `.srt`, `.ssa`, `.sub`, `.ttml`, `.vtt` | Yes | Yes | — | Chromium PNG | — | none |
 | `visio` | [`visio`](../viewer/plugins/visio/README.md) | `.vsd`, `.vsdx` | Yes | Yes | — | Chromium PNG | — | none |
 | `word-document` | [`word`](../viewer/plugins/word/README.md) | `.docx` | Yes | Yes | — | Chromium PNG | Yes | none |
 | `x509-certificate` | [`certificate`](../viewer/plugins/certificate/README.md) | `.cer`, `.crt`, `.csr`, `.der`, `.p7b`, `.p7c`, `.pem` | Yes | Yes | — | Chromium PNG | — | none |

@@ -16,5 +16,5 @@ export const browserAudioManifest: ViewerPluginManifest = {
     { name: { en: "FLAC audio", "zh-CN": "FLAC 音频" }, extensions: [".flac", ".fla"], mimeTypes: ["audio/flac"] },
     { name: { en: "ADTS AAC audio", "zh-CN": "ADTS AAC 音频" }, extensions: [".aac", ".adts"], mimeTypes: ["audio/aac"] },
   ],
-  workspaceAccess: "none",
+  workspaceAccess: "optional",
 };

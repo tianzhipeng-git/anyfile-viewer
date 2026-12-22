@@ -7,6 +7,7 @@ import {
   abortError,
 } from "@anyfile/viewer-protocol";
 import { AudioVisualizer } from "@anyfile/viewer-rendering/audio";
+import { attachMediaSubtitles, type MediaSubtitlesController } from "@anyfile/viewer-rendering/media-subtitles";
 
 import { inspectBrowserAudioFile } from "./inspect";
 import { browserAudioManifest } from "./manifest";
@@ -32,11 +33,14 @@ async function openBrowserAudio(context: OpenViewerContext): Promise<ViewerContr
   let root: HTMLElement | undefined;
   let audio: HTMLAudioElement | undefined;
   let visualizer: AudioVisualizer | undefined;
+  let subtitles: MediaSubtitlesController | undefined;
   let disposed = false;
   const dispose = () => {
     if (disposed) return;
     disposed = true;
     signal.removeEventListener("abort", dispose);
+    subtitles?.dispose();
+    subtitles = undefined;
     visualizer?.dispose();
     visualizer = undefined;
     if (audio) {
@@ -72,6 +76,17 @@ async function openBrowserAudio(context: OpenViewerContext): Promise<ViewerContr
     await loading;
     if (signal.aborted) throw abortError();
     updateAudioMetadata(elements.meta, inspection, audio);
+    subtitles = attachMediaSubtitles({
+      file,
+      relativePath: context.relativePath,
+      workspace: context.workspace,
+      locale: context.locale,
+      signal,
+      toolbarContainer: elements.header,
+      overlayContainer: elements.content,
+      mode: "audio",
+      mediaElement: audio,
+    });
     reportProgress({ stage: "ready", message: copy.ready });
     reportPreview?.({ outcome: "success", kind: "static" });
     return { dispose };

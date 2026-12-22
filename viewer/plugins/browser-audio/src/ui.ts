@@ -49,7 +49,7 @@ export function createAudioViewerElements(fileName: string, inspection: AudioFil
   audio.setAttribute("aria-label", fileName);
   content.append(visualizer, audio);
   root.append(style, header, content);
-  return { root, audio, meta, visualizer };
+  return { root, header, content, audio, meta, visualizer };
 }
 
 export function updateAudioMetadata(meta: HTMLElement, inspection: AudioFileInspection, audio: HTMLAudioElement) {

@@ -9,5 +9,5 @@ export const ffmpegAudioManifest: ViewerPluginManifest = {
     { name: { en: "M4A ALAC audio", "zh-CN": "M4A ALAC 音频" }, extensions: [".m4a"], mimeTypes: ["audio/mp4", "audio/x-m4a"] },
     { name: { en: "WAVE IMA / MS ADPCM audio", "zh-CN": "WAVE IMA / MS ADPCM 音频" }, extensions: [".wav"], mimeTypes: ["audio/wav", "audio/x-wav"] },
   ],
-  workspaceAccess: "none",
+  workspaceAccess: "optional",
 };

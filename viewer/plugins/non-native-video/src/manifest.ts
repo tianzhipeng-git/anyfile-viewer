@@ -29,5 +29,5 @@ export const nonNativeVideoManifest: ViewerPluginManifest = {
       mimeTypes: ["video/ogg", "application/ogg"],
     },
   ],
-  workspaceAccess: "none",
+  workspaceAccess: "optional",
 };

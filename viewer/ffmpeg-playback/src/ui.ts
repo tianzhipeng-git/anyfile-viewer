@@ -23,7 +23,7 @@ export function createElements(name: string, info: MediaInfo, copy: PlayerMessag
 .anyfile-ffmpeg-player button{font:inherit;padding:5px 10px;color:inherit;background:var(--viewer-background,#fff);border:1px solid var(--viewer-border,#ddd);border-radius:5px;cursor:pointer}
 .anyfile-ffmpeg-player button:focus-visible,.anyfile-ffmpeg-player input:focus-visible,.anyfile-ffmpeg-player a:focus-visible{outline:2px solid var(--viewer-accent,#2563eb);outline-offset:2px}
 .anyfile-ffmpeg-player__status{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:12px;pointer-events:none}.anyfile-ffmpeg-player__status:empty{display:none}
-.anyfile-ffmpeg-audio-viewer .anyfile-ffmpeg-player__stage{font-size:20px;color:var(--viewer-foreground,#111)}
+.anyfile-ffmpeg-audio-viewer .anyfile-ffmpeg-player__stage{flex-direction:column;gap:16px;padding:16px;font-size:20px;color:var(--viewer-foreground,#111)}
 @media(max-height:220px){.anyfile-ffmpeg-player__header{display:none}.anyfile-ffmpeg-player__controls{padding:4px}}
 `;
   const header = document.createElement("div"); header.className = "anyfile-ffmpeg-player__header";
@@ -41,11 +41,12 @@ export function createElements(name: string, info: MediaInfo, copy: PlayerMessag
   const time = document.createElement("span"); time.className = "anyfile-ffmpeg-player__time";
   const volume = document.createElement("input"); volume.type = "range"; volume.min = "0"; volume.max = "1"; volume.step = "0.01"; volume.value = "1"; volume.className = "anyfile-ffmpeg-player__volume"; volume.setAttribute("aria-label", copy.volume);
   controls.append(play, seek, time, volume); root.append(style, header, stage, controls);
-  return { root, canvas, play, seek, time, volume, status };
+  return { root, header, stage, canvas, play, seek, time, volume, status, onTimeUpdate: undefined as ((seconds: number) => void) | undefined };
 }
 export type PlayerElements = ReturnType<typeof createElements>;
 export function updateTime(elements: PlayerElements, position: number, duration: number) {
   const format = (value: number) => `${Math.floor(Math.max(0, value) / 60)}:${Math.floor(Math.max(0, value) % 60).toString().padStart(2, "0")}`;
   elements.seek.value = String(Math.min(duration, Math.max(0, position)));
   elements.time.textContent = `${format(position)} / ${format(duration)}`;
+  elements.onTimeUpdate?.(position);
 }

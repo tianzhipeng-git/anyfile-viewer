@@ -7,6 +7,7 @@ import { goProMaxManifest } from "@anyfile/gopro-max-viewer/manifest";
 import { insta360Manifest } from "@anyfile/insta360-viewer/manifest";
 import { nonNativeAudioManifest } from "@anyfile/non-native-audio-viewer/manifest";
 import { nonNativeVideoManifest } from "@anyfile/non-native-video-viewer/manifest";
+import { subtitleManifest } from "@anyfile/subtitle-viewer/manifest";
 import type { ViewerRegistryEntry } from "@anyfile/viewer-protocol";
 
 export const mediaRegistryEntries: readonly ViewerRegistryEntry[] = [
@@ -47,5 +48,9 @@ export const mediaRegistryEntries: readonly ViewerRegistryEntry[] = [
   {
     manifest: ffmpegAudioManifest,
     async probe(context) { return (await import("@anyfile/ffmpeg-audio-viewer/probe")).probeFfmpegAudio(context); },
+  },
+  {
+    manifest: subtitleManifest,
+    async probe(context) { return (await import("@anyfile/subtitle-viewer/probe")).probeSubtitle(context); },
   },
 ];

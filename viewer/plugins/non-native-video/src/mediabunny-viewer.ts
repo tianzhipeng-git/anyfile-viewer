@@ -5,6 +5,7 @@ import {
   type ViewerController,
   abortError,
 } from "@anyfile/viewer-protocol";
+import { attachMediaSubtitles, type MediaSubtitlesController } from "@anyfile/viewer-rendering/media-subtitles";
 
 import { inspectMedia } from "./media-inspection";
 import { PlaybackSession } from "./playback-session";
@@ -20,10 +21,13 @@ export async function openMediabunnyVideo(context: OpenViewerContext): Promise<V
     reading: "Reading video tracks…", decoding: "Decoding the first frame and primary audio track…", ready: "Video opened", invalid: "Unable to decode this video.",
   } });
   let session: PlaybackSession | undefined;
+  let subtitles: MediaSubtitlesController | undefined;
   let root: HTMLElement | undefined;
   let inputToDispose: Awaited<ReturnType<typeof inspectMedia>>["input"] | undefined;
   const dispose = async () => {
     signal.removeEventListener("abort", onAbort);
+    subtitles?.dispose();
+    subtitles = undefined;
     await session?.dispose();
     session = undefined;
     inputToDispose?.dispose();
@@ -55,6 +59,18 @@ export async function openMediabunnyVideo(context: OpenViewerContext): Promise<V
     await session.initialize();
     if (signal.aborted) throw abortError();
     inputToDispose = undefined;
+    subtitles = attachMediaSubtitles({
+      file,
+      relativePath: context.relativePath,
+      workspace: context.workspace,
+      locale: context.locale,
+      signal,
+      toolbarContainer: elements.header,
+      overlayContainer: elements.stage,
+      mode: "video-stage",
+      getCurrentTime: () => session?.currentPosition() ?? 0,
+    });
+    elements.onTimeUpdate = (seconds) => subtitles?.updateTime(seconds);
     reportProgress({ stage: "ready", message: copy.ready });
     return { dispose };
   } catch (error) {
