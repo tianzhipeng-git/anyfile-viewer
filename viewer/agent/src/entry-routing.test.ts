@@ -14,6 +14,7 @@ const PDF_ATTACHMENT_SAMPLE = resolve(
   "viewer/plugins/pdf/examples/form-annotations-attachments.pdf",
 );
 const SQLITE_SAMPLE = resolve(REPO_ROOT, "viewer/plugins/sqlite/examples/sample.sqlite");
+const SEVEN_ZIP_SAMPLE = resolve(REPO_ROOT, "viewer/plugins/archive/examples/archive.7z");
 
 describe("@anyfile/agent --entry routing and candidate fallback", { timeout: 60_000 }, () => {
   let tempDir = "";
@@ -153,5 +154,16 @@ describe("@anyfile/agent --entry routing and candidate fallback", { timeout: 60_
     const read = await service.readFile(docxPath, { entries: ["entry:word/embeddings/notes.txt"] });
     expect(read.pluginId).toBe("ace-code-text");
     expect(read.content).toContain("Embedded notes body.");
+  });
+
+  it("inspects and reads nested files inside a 7z archive via --entry", async () => {
+    const inspected = await service.inspectFile(SEVEN_ZIP_SAMPLE);
+    expect(inspected.pluginId).toBe("archive-metadata-viewer");
+    expect(inspected.metadata.format).toBe("7z");
+    expect(inspected.targets.map((target) => target.id)).toContain("entry:meta.json");
+
+    const nested = await service.readFile(SEVEN_ZIP_SAMPLE, { entries: ["meta.json"] });
+    expect(nested.pluginId).toBe("ace-code-text");
+    expect(nested.content).toContain('"format":"7z"');
   });
 });

@@ -15,6 +15,7 @@ export const archiveMetadataManifest = {
       ],
       mimeTypes: ["application/zip"],
     },
+    { name: { en: "7z archive", "zh-CN": "7z 归档" }, extensions: [".7z", ".cb7"], mimeTypes: ["application/x-7z-compressed"] },
     { name: { en: "RAR archive", "zh-CN": "RAR 归档" }, extensions: [".rar", ".cbr"], mimeTypes: ["application/vnd.rar"] },
     { name: { en: "TAR archive", "zh-CN": "TAR 归档" }, extensions: [".tar", ".cbt"], mimeTypes: ["application/x-tar"] },
     { name: { en: "JMOD", "zh-CN": "JMOD" }, extensions: [".jmod"] },

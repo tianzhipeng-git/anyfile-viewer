@@ -11,6 +11,7 @@ const EXTENSIONS: readonly (readonly [string, ArchiveFormatId])[] = [
   ...[".zip", ".jar", ".war", ".ear", ".apk", ".aab", ".ipa", ".epub", ".odt",
     ".ods", ".odp", ".odg", ".odf", ".docx", ".xlsx", ".pptx", ".ppsx", ".nupkg", ".snupkg",
     ".vsix", ".whl", ".xpi", ".cbz", ".kmz", ".usdz", ".egg", ".pyz", ".pyzw"].map((item) => [item, "zip"] as const),
+  [".7z", "7z"], [".cb7", "7z"],
   [".rar", "rar"], [".cbr", "rar"], [".cbt", "tar"],
   [".tar", "tar"], [".gz", "gzip"], [".xz", "xz"], [".zst", "zstd"],
   [".bz2", "bzip2"], [".lz4", "lz4"], [".zlib", "zlib"], [".zz", "zlib"],
@@ -25,6 +26,8 @@ function extensionFor(name: string): readonly [string, ArchiveFormatId] | undefi
 function magicFor(bytes: Uint8Array): ArchiveFormatId | undefined {
   if (bytes.length >= 8 && ascii(bytes.subarray(0, 4)) === "JM\x01\x00" &&
       view(bytes).getUint32(4, true) === 0x04034b50) return "jmod";
+  if (bytes.length >= 6 && bytes[0] === 0x37 && bytes[1] === 0x7a &&
+      bytes[2] === 0xbc && bytes[3] === 0xaf && bytes[4] === 0x27 && bytes[5] === 0x1c) return "7z";
   if (bytes.length >= 7 && ascii(bytes.subarray(0, 7)) === "Rar!\x1a\x07\x00") return "rar";
   if (bytes.length >= 8 && ascii(bytes.subarray(0, 8)) === "Rar!\x1a\x07\x01\x00") return "rar";
   if (bytes.length >= 4) {

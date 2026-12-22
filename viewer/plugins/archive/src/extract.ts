@@ -1,3 +1,4 @@
+import { importRuntime } from "@anyfile/runtime-assets";
 import {
   AgentError,
   ViewerError,
@@ -19,6 +20,15 @@ import {
 
 import { readMemberBytes, readMemberPrefix } from "./extract-members";
 import { identifyArchive, parseArchive } from "./parse";
+import {
+  SEVEN_ZIP_RUNTIME,
+  SEVEN_ZIP_SIZE_LIMIT,
+  buildSevenZipMetadata,
+  listSevenZipEntries,
+  parseSevenZipStartHeader,
+  readSevenZipEntry,
+  type SevenZipArchiveModule,
+} from "./parsers/seven-zip";
 import { RangeReader } from "./range-reader";
 import type { ArchiveEntry, ArchiveMetadata, IdentifiedFormat } from "./types";
 
@@ -41,11 +51,45 @@ interface LoadedArchive {
   readonly format: IdentifiedFormat;
   readonly metadata: ArchiveMetadata;
   readonly entries: readonly ArchiveEntry[];
+  readonly sevenZipBytes?: Uint8Array;
+  readonly sevenZipEncryptedHeader?: boolean;
+}
+
+let sevenZipRuntime: Promise<SevenZipArchiveModule> | undefined;
+
+function loadSevenZipModule(context: ExtractContext): Promise<SevenZipArchiveModule> {
+  sevenZipRuntime ??= (async () => {
+    const { default: create } = await importRuntime<{ default(options: Record<string, unknown>): Promise<SevenZipArchiveModule> }>(
+      await context.vendor.url(`${SEVEN_ZIP_RUNTIME}comic-archive.js`),
+    );
+    return create({
+      wasmBinary: await context.vendor.bytes(`${SEVEN_ZIP_RUNTIME}comic-archive.wasm`),
+      print: () => {},
+      printErr: () => {},
+    });
+  })().catch((error: unknown) => {
+    sevenZipRuntime = undefined;
+    throw new AgentError("runtime-unavailable", "The 7z decoder (libarchive WASM) is not available locally.", {
+      pluginId: PLUGIN_ID,
+      cause: error,
+    });
+  });
+  return sevenZipRuntime;
 }
 
 function mapError(error: unknown): never {
   if (error instanceof AgentError || isViewerAbortError(error)) throw error;
-  if (error instanceof ViewerError && error.code === "resource-limit") {
+  if (error instanceof Error && error.message === "protected") {
+    throw new AgentError("encrypted-file", "The archive or entry is encrypted.", { pluginId: PLUGIN_ID, cause: error });
+  }
+  if (error instanceof Error && error.message === "target-not-found") {
+    throw new AgentError("target-not-found", "Archive member not found.", { pluginId: PLUGIN_ID, cause: error });
+  }
+  if (
+    (error instanceof ViewerError && error.code === "resource-limit") ||
+    (error instanceof Error && error.message === "resource-limit") ||
+    error instanceof WebAssembly.RuntimeError
+  ) {
     throw new AgentError("resource-limit", "The archive exceeds metadata safety limits.", { pluginId: PLUGIN_ID, cause: error });
   }
   if (error instanceof ViewerError && error.code === "unsupported-environment") {
@@ -66,6 +110,25 @@ async function load(context: ExtractContext): Promise<LoadedArchive> {
     if (context.file.size === 0) throw new ViewerError("invalid-file", "Empty file.");
     const reader = new RangeReader(context.file, context.signal);
     const format = await identifyArchive(context.file, reader);
+    if (format.id === "7z") {
+      const startHeader = await parseSevenZipStartHeader(reader);
+      if (context.source.size > SEVEN_ZIP_SIZE_LIMIT) {
+        throw new ViewerError("resource-limit", "7z archive exceeds the 128 MiB safety limit.");
+      }
+      const bytes = await context.source.read(0, context.source.size, context.signal);
+      if (context.signal.aborted) throw abortError();
+      const mod = await loadSevenZipModule(context);
+      if (context.signal.aborted) throw abortError();
+      const listed = listSevenZipEntries(bytes, mod);
+      const metadata = buildSevenZipMetadata(format, startHeader, listed);
+      return {
+        format,
+        metadata,
+        entries: metadata.entries ?? [],
+        sevenZipBytes: bytes,
+        sevenZipEncryptedHeader: listed.encryptedHeader,
+      };
+    }
     const metadata = await parseArchive(context.file, reader, format, context.signal);
     return { format, metadata, entries: metadata.entries ?? [] };
   } catch (error) {
@@ -150,6 +213,9 @@ function decodeText(bytes: Uint8Array): string | undefined {
 }
 
 async function readMember(context: ExtractContext, archive: LoadedArchive, path: string, params: ReadParams) {
+  if (archive.sevenZipEncryptedHeader) {
+    throw new AgentError("encrypted-file", "The 7z archive header is encrypted.", { pluginId: PLUGIN_ID });
+  }
   const entry = archive.entries.find((item) => item.path === path);
   if (!entry) throw new AgentError("target-not-found", `Archive member not found: "${path}".`, { pluginId: PLUGIN_ID });
   let text: string;
@@ -160,7 +226,9 @@ async function readMember(context: ExtractContext, archive: LoadedArchive, path:
   } else {
     let bytes: Uint8Array;
     try {
-      bytes = await readMemberPrefix(context.file, archive.format, entry, MEMBER_TEXT_CAP, context.signal);
+      bytes = archive.format.id === "7z"
+        ? readSevenZipEntry(archive.sevenZipBytes!, await loadSevenZipModule(context), entry.path, MEMBER_TEXT_CAP, false)
+        : await readMemberPrefix(context.file, archive.format, entry, MEMBER_TEXT_CAP, context.signal);
     } catch (error) {
       mapError(error);
     }
@@ -243,6 +311,9 @@ const archiveExtractor: StructuredExtractor = {
     params: { readonly entry: string; readonly maxBytes: number },
   ): Promise<ExtractedEntryFile> {
     const archive = await load(context);
+    if (archive.sevenZipEncryptedHeader) {
+      throw new AgentError("encrypted-file", "The 7z archive header is encrypted.", { pluginId: PLUGIN_ID });
+    }
     if (!readsMembers(archive)) {
       throw new AgentError(
         "unsupported-capability",
@@ -260,7 +331,9 @@ const archiveExtractor: StructuredExtractor = {
     }
     let bytes: Uint8Array;
     try {
-      bytes = await readMemberBytes(context.file, archive.format, entry, params.maxBytes, context.signal);
+      bytes = archive.format.id === "7z"
+        ? readSevenZipEntry(archive.sevenZipBytes!, await loadSevenZipModule(context), entry.path, params.maxBytes, true)
+        : await readMemberBytes(context.file, archive.format, entry, params.maxBytes, context.signal);
     } catch (error) {
       mapError(error);
     }
