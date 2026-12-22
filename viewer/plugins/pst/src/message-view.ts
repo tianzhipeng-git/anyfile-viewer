@@ -103,8 +103,9 @@ export async function renderMessage(
           previewButton.disabled = false;
         }
       };
-      previewButton.addEventListener("click", onPreview);
-      cleanups.push(() => previewButton.removeEventListener("click", onPreview));
+      const onPreviewClick = () => { void onPreview(); };
+      previewButton.addEventListener("click", onPreviewClick);
+      cleanups.push(() => previewButton.removeEventListener("click", onPreviewClick));
       attachmentList.append(previewButton);
     }
     const button = el("button", { className: "anyfile-inspector__btn", attrs: { type: "button" }, dataset: { pstAttachment: String(attachment.nid) }, title: copy.download }, openNestedFile ? `⤓ ${copy.download}` : `⤓ ${label}`);
@@ -123,8 +124,9 @@ export async function renderMessage(
         button.disabled = false;
       }
     };
-    button.addEventListener("click", onClick);
-    cleanups.push(() => button.removeEventListener("click", onClick));
+    const onDownloadClick = () => { void onClick(); };
+    button.addEventListener("click", onDownloadClick);
+    cleanups.push(() => button.removeEventListener("click", onDownloadClick));
     attachmentList.append(button);
   }
 

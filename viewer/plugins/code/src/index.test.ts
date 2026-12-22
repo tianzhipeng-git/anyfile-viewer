@@ -148,8 +148,8 @@ describe("Code viewer", () => {
         expect(firstRow?.dataset.offset).toBe("0");
         expect(test.progress.at(-1)?.stage).toBe("ready");
       } finally {
-        controller.dispose();
-        controller.dispose(); // idempotent
+        await controller.dispose();
+        await controller.dispose(); // idempotent
       }
       expect(test.container.querySelector(".anyfile-code-large")).toBeNull();
     } finally {
@@ -218,7 +218,7 @@ describe("Code viewer", () => {
         expect(midRead.end).toBeLessThan(fileSize * 0.75);
         expect(reads.every((r) => r.end - r.start <= WINDOW_BYTES)).toBe(true);
       } finally {
-        controller.dispose();
+        await controller.dispose();
       }
     } finally {
       test.cleanup();
@@ -245,7 +245,7 @@ describe("Code viewer", () => {
         const alert = test.container.querySelector('[role="alert"]');
         expect(alert?.textContent).toContain("Unable to read");
       } finally {
-        controller.dispose();
+        await controller.dispose();
       }
     } finally {
       test.cleanup();
@@ -296,7 +296,7 @@ describe("Code viewer", () => {
         expect(renderedRows[visibleOffsetIdx]?.dataset.line).toBe("25");
         expect(renderedRows[visibleOffsetIdx]?.dataset.offset).toBe(String(24 * lineWidth));
       } finally {
-        controller.dispose();
+        await controller.dispose();
       }
     } finally {
       crlfTest.cleanup();
@@ -331,7 +331,7 @@ describe("Code viewer", () => {
         // 24 visible rows of MAX_ROW_BYTES each -> next page starts at exact offset 24 * MAX_ROW_BYTES
         expect(Number(secondPageRows[visibleOffsetIdx]?.dataset.offset)).toBe(24 * MAX_ROW_BYTES);
       } finally {
-        controller.dispose();
+        await controller.dispose();
       }
     } finally {
       wrappedTest.cleanup();
@@ -421,7 +421,7 @@ describe("Code viewer", () => {
         expect(midRead.start).toBeGreaterThan(fileSize * 0.4);
         expect(midRead.end).toBeLessThan(fileSize * 0.6);
       } finally {
-        controller.dispose();
+        await controller.dispose();
       }
 
       // Wheel listener is removed on dispose()
@@ -477,7 +477,7 @@ describe("Code viewer", () => {
 
         expect(test.container.textContent).toContain("中文");
       } finally {
-        controller.dispose();
+        await controller.dispose();
       }
     } finally {
       test.cleanup();

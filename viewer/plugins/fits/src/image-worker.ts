@@ -13,9 +13,13 @@ export interface FitsImageWorkerRequest {
 
 const worker = self as unknown as DedicatedWorkerGlobalScope;
 
-worker.addEventListener("message", async (event: MessageEvent<FitsImageWorkerRequest>) => {
+worker.addEventListener("message", (event: MessageEvent<FitsImageWorkerRequest>) => {
+  void handleMessage(event.data);
+});
+
+async function handleMessage(request: FitsImageWorkerRequest): Promise<void> {
   try {
-    const image = await decodeFitsImage(event.data.file, new AbortController().signal, event.data.hdu);
+    const image = await decodeFitsImage(request.file, new AbortController().signal, request.hdu);
     worker.postMessage({ result: image }, [image.data.buffer]);
   } catch (error) {
     const known = error instanceof ViewerError;
@@ -23,4 +27,4 @@ worker.addEventListener("message", async (event: MessageEvent<FitsImageWorkerReq
       error: { code: known ? error.code : "invalid-file", message: known ? error.message : "FITS image decode failed." },
     });
   }
-});
+}

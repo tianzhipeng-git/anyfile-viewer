@@ -72,8 +72,8 @@ describe("minidump parser and viewer", () => {
     expect(testCtx.container.textContent).toContain("出错线程");
     expect(testCtx.container.textContent).toContain("0x0040429e");
 
-    controller.dispose();
-    controller.dispose();
+    await controller.dispose();
+    await controller.dispose();
     expect(testCtx.container.childElementCount).toBe(0);
     expect(testCtx.outside.dataset.viewerTestOutside).toBe("untouched");
   });

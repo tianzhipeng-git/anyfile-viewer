@@ -30,8 +30,8 @@ function validDocx() {
 beforeEach(() => {
   renderAsyncMock.mockReset();
   renderAsyncMock.mockImplementation(async (_bytes, host: HTMLElement, styleHost: HTMLElement) => {
-    styleHost.innerHTML = "";
-    host.innerHTML = "";
+    styleHost.replaceChildren();
+    host.replaceChildren();
     const generatedStyle = document.createElement("style");
     generatedStyle.textContent = ".anyfile-docx { color: black; }";
     styleHost.append(generatedStyle);
@@ -113,7 +113,7 @@ describe("Word viewer protocol compliance", () => {
 
   it("reports preview and captures pages via captureImage with protocol guards", async () => {
     renderAsyncMock.mockImplementation(async (_bytes, host: HTMLElement) => {
-      host.innerHTML = "";
+      host.replaceChildren();
       for (const label of ["Page One Text", "Page Two Text"]) {
         const section = document.createElement("section");
         section.className = "anyfile-docx";

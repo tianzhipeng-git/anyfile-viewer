@@ -52,7 +52,7 @@ describe("statistical data viewer lifecycle", () => {
     expect([...select.options].map((option) => option.value)).toEqual(["data:0", "variables", "labels", "info"]);
     select.value = "variables"; select.dispatchEvent(new Event("change"));
     await vi.waitFor(() => expect(cells()).toEqual(["sex", "Sex", "数值 (8)", "F1.0", "sex", "9", "名义"]));
-    controller.dispose(); controller.dispose();
+    await controller.dispose(); await controller.dispose();
     expect(FakeWorker.instances[0].terminate).toHaveBeenCalledTimes(1);
     expect(container.childElementCount).toBe(0);
     expect(outside.dataset.viewerTestOutside).toBe("untouched");

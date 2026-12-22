@@ -16,7 +16,7 @@ describe("self-describing binary viewer", () => {
     const text = test.container.textContent ?? "";
     expect(text).toContain("anyfile-demo");
     expect(text).toContain("tags");
-    controller.dispose();
+    await controller.dispose();
     expect(test.container.childElementCount).toBe(0);
     expectPreviewReported(test, ["structure"]);
     test.cleanup();
@@ -26,7 +26,7 @@ describe("self-describing binary viewer", () => {
     const test = createViewerTestContext(sample("sample.cbor"));
     const controller = await selfDescribingBinaryViewer.open(test.context);
     expect(test.container.textContent ?? "").toContain("anyfile-demo");
-    controller.dispose();
+    await controller.dispose();
     test.cleanup();
   });
 
@@ -34,7 +34,7 @@ describe("self-describing binary viewer", () => {
     const test = createViewerTestContext(sample("sample.msgpack"));
     const controller = await selfDescribingBinaryViewer.open(test.context);
     expect(test.container.textContent ?? "").toContain("anyfile-demo");
-    controller.dispose();
+    await controller.dispose();
     test.cleanup();
   });
 
@@ -47,7 +47,7 @@ describe("self-describing binary viewer", () => {
     const tree = test.container.querySelector(".anyfile-sdb-viewer")!.textContent ?? "";
     expect(tree).toContain("nested");
     expect(tree).not.toContain("anyfile-demo");
-    controller.dispose();
+    await controller.dispose();
     test.cleanup();
   });
 

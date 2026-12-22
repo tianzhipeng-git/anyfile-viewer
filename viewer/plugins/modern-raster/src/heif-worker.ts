@@ -6,8 +6,11 @@ import type { HeifWorkerRequest, HeifWorkerResponse } from "./types";
 
 const worker = self as unknown as DedicatedWorkerGlobalScope;
 
-worker.addEventListener("message", async (event: MessageEvent<HeifWorkerRequest>) => {
-  const request = event.data;
+worker.addEventListener("message", (event: MessageEvent<HeifWorkerRequest>) => {
+  void handleMessage(event.data);
+});
+
+async function handleMessage(request: HeifWorkerRequest): Promise<void> {
   try {
     if (request.file.size > MAX_HEIF_SOURCE_BYTES) throw new Error("resource-limit: HEIF 文件超过 128 MiB 输入上限。");
     let decoder;
@@ -28,4 +31,4 @@ worker.addEventListener("message", async (event: MessageEvent<HeifWorkerRequest>
     };
     worker.postMessage(response);
   }
-});
+}

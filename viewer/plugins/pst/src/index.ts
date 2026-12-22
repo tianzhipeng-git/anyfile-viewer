@@ -1,14 +1,10 @@
-import { ViewerError, type FileViewerPlugin, type OpenViewerContext, type ViewerController } from "@anyfile/viewer-protocol";
+import { ViewerError, isViewerAbortError, type FileViewerPlugin, type OpenViewerContext, type ViewerController } from "@anyfile/viewer-protocol";
 
 import { pstCopy } from "./copy";
 import { pstManifest } from "./manifest";
 import { PstArchive } from "./messaging";
 import { PstError, throwIfAborted } from "./types";
 import { createPstView } from "./ui";
-
-function isAbortError(error: unknown) {
-  return typeof error === "object" && error !== null && "name" in error && error.name === "AbortError";
-}
 
 async function openPst(context: OpenViewerContext): Promise<ViewerController> {
   const { container, file, locale, openNestedFile, reportPreview, reportProgress, signal } = context;
@@ -40,7 +36,7 @@ async function openPst(context: OpenViewerContext): Promise<ViewerController> {
     return { dispose };
   } catch (error) {
     dispose();
-    if (error instanceof ViewerError || isAbortError(error)) throw error;
+    if (error instanceof ViewerError || isViewerAbortError(error)) throw error;
     if (error instanceof PstError) {
       if (error.code === "resource-limit") throw new ViewerError("resource-limit", copy.limit, { cause: error });
       if (error.code === "unsupported") throw new ViewerError("open-failed", copy.unsupported, { cause: error });

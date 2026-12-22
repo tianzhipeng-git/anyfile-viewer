@@ -5,15 +5,12 @@ import {
   type OpenViewerContext,
   type ViewerController,
   abortError,
+  isViewerAbortError,
 } from "@anyfile/viewer-protocol";
 
 import { bittorrentManifest } from "./manifest";
 import { readTorrent } from "./parse";
 import { createTorrentView } from "./ui";
-
-function isAbortError(error: unknown) {
-  return typeof error === "object" && error !== null && "name" in error && error.name === "AbortError";
-}
 
 async function openTorrent(context: OpenViewerContext): Promise<ViewerController> {
   const { container, file, locale, reportPreview, reportProgress, signal } = context;
@@ -44,7 +41,7 @@ async function openTorrent(context: OpenViewerContext): Promise<ViewerController
     return { dispose };
   } catch (error) {
     dispose();
-    if (error instanceof ViewerError || isAbortError(error)) throw error;
+    if (error instanceof ViewerError || isViewerAbortError(error)) throw error;
     throw new ViewerError("invalid-file", copy.invalid, { cause: error });
   }
 }

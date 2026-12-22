@@ -5,6 +5,7 @@ import {
   type OpenViewerContext,
   type ViewerController,
   abortError,
+  isViewerAbortError,
 } from "@anyfile/viewer-protocol";
 
 import { createCalendarView } from "./calendar-view";
@@ -13,10 +14,6 @@ import { MAX_FILE_BYTES, parseDocument } from "./document";
 import { calendarContactsManifest } from "./manifest";
 import { decodeText } from "./parse";
 import { inspectCalendarContacts } from "./probe";
-
-function isAbortError(error: unknown) {
-  return typeof error === "object" && error !== null && "name" in error && error.name === "AbortError";
-}
 
 async function openCalendarContacts(context: OpenViewerContext): Promise<ViewerController> {
   const { container, file, locale, reportProgress, reportPreview, signal } = context;
@@ -71,7 +68,7 @@ async function openCalendarContacts(context: OpenViewerContext): Promise<ViewerC
     return { dispose };
   } catch (error) {
     dispose();
-    if (error instanceof ViewerError || isAbortError(error)) throw error;
+    if (error instanceof ViewerError || isViewerAbortError(error)) throw error;
     throw new ViewerError("invalid-file", copy.invalid, { cause: error });
   }
 }

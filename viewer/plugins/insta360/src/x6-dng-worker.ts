@@ -131,9 +131,13 @@ async function decode(file: File) {
   });
 }
 
-worker.addEventListener("message", async (event: MessageEvent<X6DngWorkerRequest>) => {
+worker.addEventListener("message", (event: MessageEvent<X6DngWorkerRequest>) => {
+  void handleMessage(event.data);
+});
+
+async function handleMessage(request: X6DngWorkerRequest): Promise<void> {
   try {
-    const bitmap = await decode(event.data.file);
+    const bitmap = await decode(request.file);
     const response: X6DngWorkerResponse = { type: "decoded", bitmap };
     worker.postMessage(response, [bitmap]);
   } catch (error) {
@@ -143,4 +147,4 @@ worker.addEventListener("message", async (event: MessageEvent<X6DngWorkerRequest
     };
     worker.postMessage(response);
   }
-});
+}

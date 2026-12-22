@@ -5,6 +5,7 @@ import {
   type OpenViewerContext,
   type ViewerController,
   abortError,
+  isViewerAbortError,
 } from "@anyfile/viewer-protocol";
 
 import { MAX_CERTIFICATE_FILE_BYTES as MAX_FILE_BYTES, fingerprints } from "./certificate";
@@ -12,10 +13,6 @@ import { decodeFile } from "./container";
 import { certificateManifest } from "./manifest";
 import { inspectCertificate } from "./probe";
 import { createCertificateView, type ViewCertificate } from "./ui";
-
-function isAbortError(error: unknown) {
-  return typeof error === "object" && error !== null && "name" in error && error.name === "AbortError";
-}
 
 async function openCertificate(context: OpenViewerContext): Promise<ViewerController> {
   const { container, file, locale, reportProgress, reportPreview, signal } = context;
@@ -88,7 +85,7 @@ async function openCertificate(context: OpenViewerContext): Promise<ViewerContro
     return { dispose };
   } catch (error) {
     dispose();
-    if (error instanceof ViewerError || isAbortError(error)) throw error;
+    if (error instanceof ViewerError || isViewerAbortError(error)) throw error;
     throw new ViewerError("invalid-file", copy.invalid, { cause: error });
   }
 }

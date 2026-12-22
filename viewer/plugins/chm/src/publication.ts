@@ -77,6 +77,8 @@ function normalizeChmHtml(
   items: Map<string, PublicationItem>,
 ): Uint8Array {
   const template = document.createElement("template");
+  // <template> is an inert container; CHM HTML is rewritten and sanitized before rendering (viewer-rendering-guidelines §6).
+  // eslint-disable-next-line no-restricted-syntax
   template.innerHTML = htmlText;
   const fromKey = chmKey(entryPath);
 

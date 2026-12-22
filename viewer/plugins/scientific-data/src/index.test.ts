@@ -56,8 +56,8 @@ describe("scientificDataPlugin UI and lifecycle", () => {
     await flushUi();
     expect(ctx.container.querySelector("canvas.anyfile-sci__canvas")).not.toBeNull();
 
-    session.dispose();
-    session.dispose();
+    await session.dispose();
+    await session.dispose();
     expect(ctx.container.innerHTML).toBe("");
   });
 
@@ -73,7 +73,7 @@ describe("scientificDataPlugin UI and lifecycle", () => {
     await flushUi();
     expect(ctx.container.textContent).toContain("instrument");
 
-    session.dispose();
+    await session.dispose();
     expect(ctx.container.innerHTML).toBe("");
   });
 

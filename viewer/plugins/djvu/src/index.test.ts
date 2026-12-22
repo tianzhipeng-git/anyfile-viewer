@@ -141,8 +141,8 @@ describe("djvuViewer", () => {
     await new Promise((resolve) => setTimeout(resolve, 25));
     expect(MockDjvuWorker.renderedPages).toContain(1);
 
-    instance.dispose();
-    instance.dispose();
+    await instance.dispose();
+    await instance.dispose();
     expect(container.children.length).toBe(0);
     expect(MockDjvuWorker.instances.every((w) => w.terminated)).toBe(true);
   });
@@ -167,7 +167,7 @@ describe("djvuViewer", () => {
       .filter((c) => (c as HTMLCanvasElement).width > 0);
     expect(activeCanvases.length).toBeLessThanOrEqual(DJVU_LIMITS.maxActiveCanvasPages);
 
-    instance.dispose();
+    await instance.dispose();
   });
 
   it("rejects indirect, oversized, invalid, unsupported-environment, and aborted opens cleanly", async () => {
@@ -246,7 +246,7 @@ describe("djvuViewer", () => {
     aborted.abort();
     await expect(instance.captureImage!({ maxDimension: 400, signal: aborted.signal })).rejects.toMatchObject({ name: "AbortError" });
 
-    instance.dispose();
+    await instance.dispose();
     await expect(instance.captureImage!({ maxDimension: 400 })).rejects.toMatchObject({ code: "open-failed" });
 
     // Empty pageCount rejects captureImage with target-not-found instead of throwing TypeError.
@@ -256,6 +256,6 @@ describe("djvuViewer", () => {
     const emptyInstance = await djvuViewer.open({ ...emptyCtx.context, reportPreview: emptyPreview });
     expect(emptyPreview).toHaveBeenCalledExactlyOnceWith({ outcome: "success", kind: "static" });
     await expect(emptyInstance.captureImage!({ maxDimension: 400 })).rejects.toMatchObject({ code: "target-not-found" });
-    emptyInstance.dispose();
+    await emptyInstance.dispose();
   });
 });
