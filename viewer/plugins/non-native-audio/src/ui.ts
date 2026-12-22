@@ -14,6 +14,8 @@ export interface PlayerCopy {
 
 export interface PlayerElements {
   readonly root: HTMLDivElement;
+  readonly header: HTMLDivElement;
+  readonly stage: HTMLDivElement;
   readonly play: HTMLButtonElement;
   readonly seek: HTMLInputElement;
   readonly currentTime: HTMLSpanElement;
@@ -21,6 +23,7 @@ export interface PlayerElements {
   readonly volume: HTMLInputElement;
   readonly status: HTMLDivElement;
   readonly visualizer: HTMLCanvasElement;
+  onTimeUpdate?: (seconds: number) => void;
 }
 
 export function playerCopy(locale: Locale): PlayerCopy {
@@ -67,6 +70,7 @@ export function updateTime(elements: PlayerElements, position: number, duration:
   elements.currentTime.textContent = formatTime(clamped);
   elements.duration.textContent = formatTime(duration);
   updateSeekTrack(elements.seek);
+  elements.onTimeUpdate?.(clamped);
 }
 
 function svgIcon(className: string, paths: Array<{ d: string; fill?: string; stroke?: string; strokeWidth?: string }>) {
@@ -402,7 +406,7 @@ export function createPlayerElements(fileName: string, media: AudioDescription, 
   stage.append(status, visualizer, controls);
   root.append(style, header, stage);
 
-  const elements = { root, play, seek, currentTime, duration, volume, status, visualizer };
+  const elements: PlayerElements = { root, header, stage, play, seek, currentTime, duration, volume, status, visualizer };
   updateTime(elements, media.startTimestamp, media.duration);
   return elements;
 }

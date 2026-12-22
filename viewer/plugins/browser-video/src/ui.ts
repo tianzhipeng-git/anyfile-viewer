@@ -2,6 +2,8 @@ import type { VideoFileInspection } from "./types";
 
 export interface VideoViewerElements {
   readonly root: HTMLDivElement;
+  readonly toolbar: HTMLDivElement;
+  readonly content: HTMLDivElement;
   readonly video: HTMLVideoElement;
   readonly metadata: HTMLSpanElement;
 }
@@ -56,6 +58,7 @@ export function createVideoViewerElements(
     .anyfile-browser-video-viewer__name { font-weight: 600; }
     .anyfile-browser-video-viewer__metadata { color: color-mix(in srgb, currentColor 68%, transparent); }
     .anyfile-browser-video-viewer__content {
+      position: relative;
       display: flex;
       min-height: 0;
       flex: 1;
@@ -104,7 +107,7 @@ export function createVideoViewerElements(
   video.setAttribute("aria-label", fileName);
   content.append(video);
   root.append(style, toolbar, content);
-  return { root, video, metadata };
+  return { root, toolbar, content, video, metadata };
 }
 
 export function updateVideoMetadata(

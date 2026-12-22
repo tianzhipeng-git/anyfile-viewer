@@ -59,4 +59,4 @@
 ## 4. 已知缺口
 
 - 跨浏览器（Firefox/Safari/Windows/移动端）长时播放验证。
-- 高级播放语义：VFR、旋转元数据完整矩阵、多音轨/字幕选择、HDR 色彩准确输出。
+- 高级播放语义：VFR、旋转元数据完整矩阵、内嵌多音轨/字幕选择（同目录工作区外挂字幕 `.srt`/`.vtt`/`.ass`/`.ssa`/`.sbv`/`.sub`/`.lrc`/`.ttml` 已通过 `@anyfile/viewer-rendering/media-subtitles` 自动发现并支持切换）、HDR 色彩准确输出。

@@ -101,6 +101,7 @@
     "@anyfile/scene-3d-viewer": "workspace:*",
     "@anyfile/sqlite-viewer": "workspace:*",
     "@anyfile/stat-data-viewer": "workspace:*",
+    "@anyfile/subtitle-viewer": "workspace:*",
     "@anyfile/viewer-protocol": "workspace:*",
     "@anyfile/viewer-registry": "workspace:*",
     "@anyfile/viewer-rendering": "workspace:*",

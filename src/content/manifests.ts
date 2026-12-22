@@ -76,6 +76,7 @@ import { safeSvgManifest } from "@anyfile/safe-svg-viewer/manifest";
 import { scientificDataManifest } from "@anyfile/scientific-data-viewer/manifest";
 import { sqliteManifest } from "@anyfile/sqlite-viewer/manifest";
 import { statDataManifest } from "@anyfile/stat-data-viewer/manifest";
+import { subtitleManifest } from "@anyfile/subtitle-viewer/manifest";
 import { wordManifest } from "@anyfile/word-viewer/manifest";
 import type { ViewerPluginManifest } from "@anyfile/viewer-protocol";
 
@@ -83,7 +84,7 @@ import type { ViewerPluginManifest } from "@anyfile/viewer-protocol";
 export const viewerManifests: readonly ViewerPluginManifest[] = [
   ifcManifest, dicomManifest, medicalVolumeManifest,
   mindMapManifest,
-  visioManifest, djiOsmoManifest, goProMaxManifest, insta360Manifest, browserVideoManifest, nonNativeVideoManifest, ffmpegVideoManifest, browserAudioManifest, nonNativeAudioManifest, ffmpegAudioManifest,
+  visioManifest, djiOsmoManifest, goProMaxManifest, insta360Manifest, browserVideoManifest, nonNativeVideoManifest, ffmpegVideoManifest, browserAudioManifest, nonNativeAudioManifest, ffmpegAudioManifest, subtitleManifest,
   browserImageManifest, modernRasterManifest, cameraRawManifest, generalRasterManifest, hdrImageManifest, gpuTextureManifest, pixelmatorPxdManifest,
   dwgManifest, cadExchangeManifest, pointCloudManifest, print3dManifest, mesh3dManifest, scene3dManifest, safeSvgManifest, fontManifest, photoshopManifest, oraKritaManifest, designSourceManifest, coreldrawManifest, cad2dManifest, pdfManifest, postscriptManifest, xpsManifest, ofdManifest, wordManifest, excelManifest, powerpointManifest, iworkManifest, legacyOfficeManifest, mppManifest, publisherManifest, harManifest, bittorrentManifest, garminFitManifest, minidumpManifest, fitsManifest, mlWeightsManifest, pickleInspectorManifest, certificateManifest, calendarContactsManifest, ofxStatementManifest, pstManifest, plistManifest, mboxManifest, selfDescribingBinaryManifest,
   largeLogManifest, codeManifest, sqliteManifest, statDataManifest, scientificDataManifest, devArrayManifest, devWasmManifest, devSourceMapManifest, devNativeBinaryManifest, jupyterNotebookManifest,

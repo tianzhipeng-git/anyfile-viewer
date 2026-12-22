@@ -95,6 +95,29 @@ describe("media routing", () => {
     );
     expect(transportStream.map(({ registration, supportLevel }) => [registration.manifest.id, supportLevel]))
       .toEqual([["non-native-video", 3], ["hex-viewer", 1]]);
+
+    const srtBytes = readFileSync(join(
+      process.cwd(),
+      "viewer/plugins/subtitles/examples/sample.srt",
+    ));
+    const srt = await resolveViewerRegistrations(
+      new File([srtBytes], "movie.srt"),
+      viewerRegistrations,
+      { signal: new AbortController().signal },
+    );
+    expect(srt[0]?.registration.manifest.id).toBe("subtitle-viewer");
+    expect(srt[0]?.supportLevel).toBe(4);
+
+    const vobsubBytes = readFileSync(join(
+      process.cwd(),
+      "viewer/plugins/subtitles/examples/disguised-vobsub.sub",
+    ));
+    const vobsub = await resolveViewerRegistrations(
+      new File([vobsubBytes], "movie.sub"),
+      viewerRegistrations,
+      { signal: new AbortController().signal },
+    );
+    expect(vobsub.some(({ registration }) => registration.manifest.id === "subtitle-viewer")).toBe(false);
   });
 
   it("orders 360 camera, video and audio candidates consistently", () => {

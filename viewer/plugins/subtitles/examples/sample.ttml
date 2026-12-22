@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<tt xml:lang="en" xmlns="http://www.w3.org/ns/ttml" xmlns:ttm="http://www.w3.org/ns/ttml#metadata">
+  <head>
+    <metadata>
+      <ttm:title>Anyfile TTML Sample</ttm:title>
+    </metadata>
+  </head>
+  <body>
+    <div>
+      <p begin="00:00:01.000" end="00:00:03.500">First TTML caption.</p>
+      <p begin="4.0s" dur="2.5s">Second caption<br/>with duration attribute.</p>
+    </div>
+  </body>
+</tt>

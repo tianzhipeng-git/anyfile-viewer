@@ -4,12 +4,15 @@ import type { MediaDescription } from "./media-inspection";
 
 export interface PlayerElements {
   readonly root: HTMLDivElement;
+  readonly header: HTMLDivElement;
+  readonly stage: HTMLDivElement;
   readonly canvas: HTMLCanvasElement;
   readonly playButton: HTMLButtonElement;
   readonly seek: HTMLInputElement;
   readonly time: HTMLSpanElement;
   readonly volume: HTMLInputElement;
   readonly status: HTMLDivElement;
+  onTimeUpdate?: (seconds: number) => void;
 }
 
 export interface PlayerCopy {
@@ -49,6 +52,7 @@ function formatTime(seconds: number) {
 export function updateTime(elements: PlayerElements, position: number, duration: number) {
   elements.seek.value = String(Math.min(duration, Math.max(0, position)));
   elements.time.textContent = `${formatTime(position)} / ${formatTime(duration)}`;
+  elements.onTimeUpdate?.(position);
 }
 
 export function createPlayerElements(
@@ -125,7 +129,7 @@ export function createPlayerElements(
   volume.setAttribute("aria-label", copy.volume);
   controls.append(playButton, seek, time, volume);
   root.append(style, header, stage, controls);
-  const elements = { root, canvas, playButton, seek, time, volume, status };
+  const elements: PlayerElements = { root, header, stage, canvas, playButton, seek, time, volume, status };
   updateTime(elements, media.startTimestamp, media.duration);
   return elements;
 }

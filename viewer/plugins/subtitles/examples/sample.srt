@@ -1,0 +1,13 @@
+1
+00:00:00,500 --> 00:00:02,800
+<i>Welcome to Anyfile</i>
+Local subtitle preview.
+
+2
+00:00:03,200 --> 00:00:06,000
+Second cue with multiple lines
+and <b>formatting</b> stripped cleanly.
+
+3
+00:00:07,500 --> 00:00:10,250
+Final line of the sample.

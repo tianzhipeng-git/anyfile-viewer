@@ -6,6 +6,7 @@ import {
   type ViewerController,
   abortError,
 } from "@anyfile/viewer-protocol";
+import { attachMediaSubtitles, type MediaSubtitlesController } from "@anyfile/viewer-rendering/media-subtitles";
 
 import { inspectAudio } from "./media-inspection";
 import { nonNativeAudioManifest } from "./manifest";
@@ -22,10 +23,12 @@ async function openNonNativeAudio(context: OpenViewerContext): Promise<ViewerCon
     decoding: "Decoding the first audio buffer…", ready: "Audio opened", invalid: "Unable to decode this audio file.",
   } });
   let session: AudioPlaybackSession | undefined;
+  let subtitles: MediaSubtitlesController | undefined;
   let root: HTMLElement | undefined;
   let inputToDispose: Awaited<ReturnType<typeof inspectAudio>>["input"] | undefined;
   const dispose = async () => {
     signal.removeEventListener("abort", onAbort);
+    subtitles?.dispose(); subtitles = undefined;
     await session?.dispose(); session = undefined;
     inputToDispose?.dispose(); inputToDispose = undefined;
     root?.remove(); root = undefined;
@@ -41,6 +44,18 @@ async function openNonNativeAudio(context: OpenViewerContext): Promise<ViewerCon
     reportProgress({ stage: "decoding-first-buffer", message: copy.decoding });
     const playerMessages = playerCopy(context.locale); const elements = createPlayerElements(file.name, media, playerMessages);
     root = elements.root; container.append(root); session = new AudioPlaybackSession(media, elements, playerMessages); session.initialize();
+    subtitles = attachMediaSubtitles({
+      file,
+      relativePath: context.relativePath,
+      workspace: context.workspace,
+      locale: context.locale,
+      signal,
+      toolbarContainer: elements.header,
+      overlayContainer: elements.stage,
+      mode: "audio",
+      getCurrentTime: () => session?.currentPosition() ?? 0,
+    });
+    elements.onTimeUpdate = (seconds) => subtitles?.updateTime(seconds);
     inputToDispose = undefined; reportProgress({ stage: "ready", message: copy.ready }); return { dispose };
   } catch (error) {
     await dispose();

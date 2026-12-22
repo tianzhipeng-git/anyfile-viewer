@@ -1,4 +1,5 @@
 import { ViewerError, type OpenViewerContext } from "@anyfile/viewer-protocol";
+import { attachMediaSubtitles, type MediaSubtitlesController } from "@anyfile/viewer-rendering/media-subtitles";
 import { initializeFfmpeg, type FfmpegClient } from "./client";
 import { PlaybackSession } from "./session";
 import { createElements, messages } from "./ui";
@@ -7,8 +8,8 @@ export type { MediaInfo } from "./types";
 
 export async function openFfmpeg(context: OpenViewerContext, video: boolean, validate: (info: MediaInfo) => boolean) {
   const copy = messages(context.locale);
-  let client: FfmpegClient | undefined, session: PlaybackSession | undefined;
-  const dispose = async () => { context.signal.removeEventListener("abort", onAbort); client?.dispose(); await session?.dispose(); };
+  let client: FfmpegClient | undefined, session: PlaybackSession | undefined, subtitles: MediaSubtitlesController | undefined;
+  const dispose = async () => { context.signal.removeEventListener("abort", onAbort); subtitles?.dispose(); subtitles = undefined; client?.dispose(); await session?.dispose(); };
   const onAbort = () => { void dispose(); };
   try {
     context.signal.throwIfAborted();
@@ -21,6 +22,18 @@ export async function openFfmpeg(context: OpenViewerContext, video: boolean, val
     const elements = createElements(context.file.name, info, copy);
     session = new PlaybackSession(client, info, elements, copy); context.container.append(elements.root);
     await session.initialize(); context.signal.throwIfAborted();
+    subtitles = attachMediaSubtitles({
+      file: context.file,
+      relativePath: context.relativePath,
+      workspace: context.workspace,
+      locale: context.locale,
+      signal: context.signal,
+      toolbarContainer: elements.header,
+      overlayContainer: elements.stage,
+      mode: video ? "video-stage" : "audio",
+      getCurrentTime: () => session?.currentPosition() ?? 0,
+    });
+    elements.onTimeUpdate = (seconds) => subtitles?.updateTime(seconds);
     return { dispose };
   } catch (error) {
     await dispose(); context.signal.throwIfAborted();

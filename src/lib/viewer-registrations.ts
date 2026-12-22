@@ -23,6 +23,7 @@ const browserViewerLoaders: Readonly<Record<string, () => Promise<FileViewerPlug
   "non-native-audio": async () => (await import("@anyfile/non-native-audio-viewer")).nonNativeAudioViewer,
   "ffmpeg-video": async () => (await import("@anyfile/ffmpeg-video-viewer")).ffmpegVideoViewer,
   "ffmpeg-audio": async () => (await import("@anyfile/ffmpeg-audio-viewer")).ffmpegAudioViewer,
+  "subtitle-viewer": async () => (await import("@anyfile/subtitle-viewer")).subtitleViewer,
   "dicom": async () => (await import("@anyfile/dicom-viewer")).dicomViewer,
   "medical-volume": async () => (await import("@anyfile/medical-volume-viewer")).medicalVolumeViewer,
   "font-viewer": async () => (await import("@anyfile/font-viewer")).fontViewer,

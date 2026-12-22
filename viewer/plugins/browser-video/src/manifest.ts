@@ -19,5 +19,5 @@ export const browserVideoManifest: ViewerPluginManifest = {
       mimeTypes: ["video/webm"],
     },
   ],
-  workspaceAccess: "none",
+  workspaceAccess: "optional",
 };

@@ -82,6 +82,7 @@
     "@anyfile/scientific-data-viewer": "workspace:*",
     "@anyfile/sqlite-viewer": "workspace:*",
     "@anyfile/stat-data-viewer": "workspace:*",
+    "@anyfile/subtitle-viewer": "workspace:*",
     "@anyfile/viewer-protocol": "workspace:*",
     "@anyfile/visio-viewer": "workspace:*",
     "@anyfile/word-viewer": "workspace:*",

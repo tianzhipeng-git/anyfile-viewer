@@ -5,6 +5,7 @@ import {
   type ViewerController,
   abortError,
 } from "@anyfile/viewer-protocol";
+import { attachMediaSubtitles, type MediaSubtitlesController } from "@anyfile/viewer-rendering/media-subtitles";
 
 import { inspectOgg } from "./ogg-probe";
 import ogvRuntime from "../ogv-runtime.json";
@@ -110,7 +111,7 @@ function createUi(fileName: string, copy: { play: string; pause: string; replay:
   volume.className = "anyfile-non-native-video-viewer__range anyfile-non-native-video-viewer__volume";
   volume.setAttribute("aria-label", copy.volume);
   header.append(name, meta); controls.append(button, seek, time, volume); root.append(header, stage, controls);
-  return { root, stage, meta, button, seek, time, volume };
+  return { root, header, stage, meta, button, seek, time, volume };
 }
 
 export async function openOggVideo(context: OpenViewerContext): Promise<ViewerController> {
@@ -147,17 +148,21 @@ export async function openOggVideo(context: OpenViewerContext): Promise<ViewerCo
   ui.stage.append(player);
   container.append(ui.root);
   const objectUrl = URL.createObjectURL(file);
+  let subtitles: MediaSubtitlesController | undefined;
   let disposed = false;
   const onAbort = () => void dispose();
   const update = () => {
     ui.seek.value = String(player.currentTime || 0);
     ui.time.textContent = `${formatTime(player.currentTime)} / ${formatTime(player.duration)}`;
     ui.button.textContent = player.ended ? copy.replay : player.paused ? copy.play : copy.pause;
+    subtitles?.updateTime(player.currentTime || 0);
   };
   const dispose = async () => {
     if (disposed) return;
     disposed = true;
     signal.removeEventListener("abort", onAbort);
+    subtitles?.dispose();
+    subtitles = undefined;
     player.pause();
     player.src = "";
     await audioContext?.close();
@@ -189,6 +194,17 @@ export async function openOggVideo(context: OpenViewerContext): Promise<ViewerCo
     ui.seek.addEventListener("input", () => { player.currentTime = Number(ui.seek.value); update(); });
     ui.volume.addEventListener("input", () => { player.volume = Number(ui.volume.value); });
     for (const event of ["timeupdate", "play", "pause", "ended"]) player.addEventListener(event, update);
+    subtitles = attachMediaSubtitles({
+      file,
+      relativePath: context.relativePath,
+      workspace: context.workspace,
+      locale: context.locale,
+      signal,
+      toolbarContainer: ui.header,
+      overlayContainer: ui.stage,
+      mode: "video-stage",
+      getCurrentTime: () => player.currentTime || 0,
+    });
     reportProgress({ stage: "ready", message: copy.ready });
     return { dispose };
   } catch (error) {

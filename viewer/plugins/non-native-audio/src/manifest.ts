@@ -16,5 +16,5 @@ export const nonNativeAudioManifest: ViewerPluginManifest = {
       mimeTypes: ["audio/wav", "audio/wave"],
     },
   ],
-  workspaceAccess: "none",
+  workspaceAccess: "optional",
 };
