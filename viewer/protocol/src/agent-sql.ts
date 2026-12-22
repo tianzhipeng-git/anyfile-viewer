@@ -1,6 +1,7 @@
 import { AgentError } from "./agent";
+import { assertReadOnlySqlQuery, type ReadOnlySqlDialect } from "./read-only-sql";
 
-const ARG_READ_ONLY_PRAGMAS = new Set([
+const ARG_READ_ONLY_PRAGMAS = [
   "table_info",
   "table_xinfo",
   "table_list",
@@ -8,9 +9,9 @@ const ARG_READ_ONLY_PRAGMAS = new Set([
   "index_info",
   "index_xinfo",
   "foreign_key_list",
-]);
+];
 
-const NO_ARG_READ_ONLY_PRAGMAS = new Set([
+const NO_ARG_READ_ONLY_PRAGMAS = [
   "database_list",
   "collation_list",
   "compile_options",
@@ -26,7 +27,7 @@ const NO_ARG_READ_ONLY_PRAGMAS = new Set([
   "application_id",
   "journal_mode",
   "data_version",
-]);
+];
 
 const WRITE_SQL_PATTERN =
   /\b(INSERT|UPDATE|DELETE|CREATE|DROP|ALTER|ATTACH|DETACH|VACUUM|REINDEX)\b|\bREPLACE\s+INTO\b/i;
@@ -91,49 +92,19 @@ function sanitizeSqliteSqlForInspection(sql: string, pluginId?: string): string 
   return out.trim();
 }
 
+/** SQLite dialect rules fed to the shared read-only SQL guard. */
+export const SQLITE_READ_ONLY_DIALECT: ReadOnlySqlDialect = {
+  sanitize: sanitizeSqliteSqlForInspection,
+  firstWords: ["SELECT", "WITH", "EXPLAIN", "VALUES"],
+  writePattern: WRITE_SQL_PATTERN,
+  explain: { skipWriteCheck: true },
+  pragmas: { arg: ARG_READ_ONLY_PRAGMAS, noArg: NO_ARG_READ_ONLY_PRAGMAS },
+};
+
 /**
  * Validates that a SQLite SQL string is a single read-only statement
  * (`SELECT`, `WITH`, `EXPLAIN`, `VALUES`, or an allowlisted read-only `PRAGMA`).
  */
 export function assertReadOnlySqliteSql(rawSql: string, pluginId?: string): string {
-  const trimmed = rawSql.trim().replace(/;+\s*$/, "");
-  if (!trimmed) {
-    throw new AgentError("invalid-argument", "SQL query cannot be empty.", { pluginId });
-  }
-  const codeOnly = sanitizeSqliteSqlForInspection(trimmed, pluginId);
-  const firstWord = /^([A-Za-z]+)/.exec(codeOnly)?.[1]?.toUpperCase() ?? "";
-  if (firstWord === "PRAGMA") {
-    const match = /^PRAGMA\s+(?:[A-Za-z_][A-Za-z0-9_]*\.)?([A-Za-z_][A-Za-z0-9_]*)([\s\S]*)$/i.exec(codeOnly);
-    const pragmaName = match?.[1]?.toLowerCase() ?? "";
-    const rest = match?.[2]?.trim() ?? "";
-    if (rest.includes("=")) {
-      throw new AgentError("unsupported-capability", "Write PRAGMA statements are not allowed.", {
-        pluginId,
-      });
-    }
-    if (NO_ARG_READ_ONLY_PRAGMAS.has(pragmaName) && rest === "") {
-      return trimmed;
-    }
-    if (ARG_READ_ONLY_PRAGMAS.has(pragmaName) && (rest === "" || /^\([^()]*\)$/.test(rest))) {
-      return trimmed;
-    }
-    throw new AgentError(
-      "unsupported-capability",
-      `PRAGMA "${pragmaName || "unknown"}" is not permitted in read-only mode.`,
-      { pluginId },
-    );
-  }
-  if (!["SELECT", "WITH", "EXPLAIN", "VALUES"].includes(firstWord)) {
-    throw new AgentError(
-      "unsupported-capability",
-      `Only read-only SQL queries are permitted (rejected "${firstWord || "unknown"}").`,
-      { pluginId },
-    );
-  }
-  if (firstWord !== "EXPLAIN" && WRITE_SQL_PATTERN.test(codeOnly)) {
-    throw new AgentError("unsupported-capability", "Write SQL statements are not allowed.", {
-      pluginId,
-    });
-  }
-  return trimmed;
+  return assertReadOnlySqlQuery(rawSql, SQLITE_READ_ONLY_DIALECT, pluginId).sql;
 }
