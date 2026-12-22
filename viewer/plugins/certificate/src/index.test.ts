@@ -26,10 +26,10 @@ describe("X.509 certificate viewer", () => {
     expect(test.container.textContent).toContain("Anyfile Sample Root CA");
     expect(test.container.textContent).toContain("CA 证书");
 
-    controller.dispose();
+    await controller.dispose();
     expect(test.container.childElementCount).toBe(0);
     expect(test.outside.dataset.viewerTestOutside).toBe("untouched");
-    controller.dispose();
+    await controller.dispose();
     test.cleanup();
   });
 
@@ -39,7 +39,7 @@ describe("X.509 certificate viewer", () => {
     expect(test.container.querySelector<HTMLElement>(".anyfile-certificate-viewer__tabs")!.hidden).toBe(true);
     expect(test.container.textContent).toContain("SHA-256 with RSA");
     expect(test.container.textContent).toContain("203.0.113.7");
-    controller.dispose();
+    await controller.dispose();
     test.cleanup();
   });
 
@@ -51,7 +51,7 @@ describe("X.509 certificate viewer", () => {
     expect(test.container.textContent).toContain("2048 bits");
     expect(test.container.textContent).toContain("Subject Alternative Name");
     expect(test.container.textContent).toContain("TLS server authentication");
-    controller.dispose();
+    await controller.dispose();
     expect(test.container.childElementCount).toBe(0);
     test.cleanup();
   });
@@ -61,7 +61,7 @@ describe("X.509 certificate viewer", () => {
     const controller = await certificateViewer.open(test.context);
     expect(test.container.querySelectorAll(".anyfile-certificate-viewer__tab")).toHaveLength(2);
     expect(test.container.textContent).toContain("www.example.anyfile.invalid");
-    controller.dispose();
+    await controller.dispose();
     test.cleanup();
   });
 

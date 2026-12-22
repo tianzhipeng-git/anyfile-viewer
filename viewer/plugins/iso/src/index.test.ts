@@ -18,7 +18,7 @@ describe("ISO 9660 viewer", () => {
     expect(text).toContain("subdir/NOTES.TXT");
     expect(text).toContain("DATA.BIN");
     expect(text).toContain("Joliet");
-    controller.dispose();
+    await controller.dispose();
     expect(test.container.childElementCount).toBe(0);
     test.cleanup();
   });
@@ -32,7 +32,7 @@ describe("ISO 9660 viewer", () => {
     const text = test.container.querySelector(".anyfile-iso-viewer")!.textContent ?? "";
     expect(text).toContain("subdir/NOTES.TXT");
     expect(text).not.toContain("README.TXT");
-    controller.dispose();
+    await controller.dispose();
     test.cleanup();
   });
 

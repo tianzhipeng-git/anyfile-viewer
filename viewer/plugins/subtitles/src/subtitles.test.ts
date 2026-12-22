@@ -154,8 +154,8 @@ describe("subtitleViewer UI & lifecycle", () => {
     tabs[2]!.click();
     expect(test.container.textContent).toContain("WebVTT");
 
-    controller.dispose();
-    controller.dispose();
+    await controller.dispose();
+    await controller.dispose();
     expect(test.container.children).toHaveLength(0);
     test.cleanup();
   });

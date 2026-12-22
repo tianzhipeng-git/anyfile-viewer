@@ -107,8 +107,8 @@ describe("fits viewer lifecycle", () => {
     expect(ctx.container.textContent).toContain("FITS");
     expect(ctx.container.querySelector("canvas")).not.toBeNull();
     await vi.waitFor(() => expect(ctx.container.textContent).toContain("RA---TAN"));
-    controller.dispose();
-    controller.dispose();
+    await controller.dispose();
+    await controller.dispose();
     expect(ctx.container.childElementCount).toBe(0);
     expect(ctx.outside.dataset.viewerTestOutside).toBe("untouched");
   });
@@ -129,7 +129,7 @@ describe("fits viewer lifecycle", () => {
       expect(ctx.container.textContent).toContain("star-05");
       expect(ctx.container.textContent).not.toContain("star-00");
     });
-    controller.dispose();
+    await controller.dispose();
   });
 
   it("rejects disguised, truncated and oversized inputs cleanly", async () => {

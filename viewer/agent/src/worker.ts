@@ -531,7 +531,11 @@ async function runExtractor(req: WorkerRequest, extractor: StructuredExtractor, 
 if (parentPort) {
   installWorkerNetworkGuard();
   const port = parentPort;
-  port.on("message", async (msg: HostToWorkerMessage) => {
+  port.on("message", (msg: HostToWorkerMessage) => {
+    void handleMessage(msg);
+  });
+
+  async function handleMessage(msg: HostToWorkerMessage): Promise<void> {
     if (msg.op === "vendor-ensure-result") {
       const entry = pendingVendorEnsures.get(msg.ensureId);
       if (!entry) return;
@@ -565,5 +569,5 @@ if (parentPort) {
       };
       port.postMessage(response);
     }
-  });
+  }
 }

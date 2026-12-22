@@ -17,7 +17,7 @@ it("opens, reports preview and releases the parser before rendering; active abor
   const viewer = await ifcViewer.open(ctx);
   expect(mocks.dispose).toHaveBeenCalledOnce(); expect(mocks.render).toHaveBeenCalledOnce();
   expect(ctx.reportPreview).toHaveBeenCalledWith({ outcome: "success", kind: "static" });
-  ctx.controller.abort(); viewer.dispose(); viewer.dispose(); expect(dispose).toHaveBeenCalledOnce();
+  ctx.controller.abort(); await viewer.dispose(); await viewer.dispose(); expect(dispose).toHaveBeenCalledOnce();
 });
 it("rejects corrupt and oversized input before parsing", async () => {
   await expect(ifcViewer.open(context(new File(["bad"], "test.ifc")))).rejects.toMatchObject({ code: "invalid-file" });

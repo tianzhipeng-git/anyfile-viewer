@@ -68,21 +68,21 @@ describe("legacy-office viewer", () => {
     expect(sample.container.textContent).toContain("This is page two");
     expect(sample.container.querySelector("hr.anyfile-legacy-office__page-break")).not.toBeNull();
     expect(preview).toHaveBeenCalledWith({ outcome: "success", kind: "static" });
-    c1.dispose();
+    await c1.dispose();
     expect(sample.container.children).toHaveLength(0);
 
     const lists = setupFile(readExample("lists.doc"), "lists.doc");
     const c2 = await legacyOfficeViewer.open(lists.context);
     expect(lists.container.querySelector("h1")?.textContent).toContain("Heading Level 1");
     expect(lists.container.querySelectorAll(".anyfile-legacy-office__list-item").length).toBeGreaterThan(0);
-    c2.dispose();
+    await c2.dispose();
 
     const rich = setupFile(readExample("rich-textutil.doc"), "rich-textutil.doc", "zh-CN");
     const c3 = await legacyOfficeViewer.open(rich.context);
     expect(rich.container.textContent).toContain("中文测试");
     expect(rich.container.querySelector("table")?.textContent).toContain("Column A");
     expect(rich.container.querySelector("table")?.textContent).toContain("Alpha");
-    c3.dispose();
+    await c3.dispose();
 
     const createUrlSpy = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:legacy-office-test-img");
     const revokeUrlSpy = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
@@ -92,8 +92,8 @@ describe("legacy-office viewer", () => {
     const imgs = pic.container.querySelectorAll("img");
     expect(imgs.length).toBeGreaterThan(0);
     expect(createUrlSpy).toHaveBeenCalled();
-    c4.dispose();
-    c4.dispose();
+    await c4.dispose();
+    await c4.dispose();
     expect(revokeUrlSpy).toHaveBeenCalledTimes(createUrlSpy.mock.calls.length);
   });
 
@@ -101,7 +101,7 @@ describe("legacy-office viewer", () => {
     const w6 = setupFile(readExample("word6.doc"), "word6.doc");
     const controller = await legacyOfficeViewer.open(w6.context);
     expect(w6.container.textContent).toContain("The quick brown fox jumps over the lazy dog");
-    controller.dispose();
+    await controller.dispose();
   });
 
   it("renders real PowerPoint (.ppt) decks with slides, formatting, links, CJK text, and speaker notes", async () => {
@@ -117,7 +117,7 @@ describe("legacy-office viewer", () => {
     modeBtn.click();
     const cards = Array.from(show.container.querySelectorAll<HTMLElement>(".anyfile-legacy-office__slide-card"));
     expect(cards.map((el) => el.hidden)).toEqual([false, true]);
-    c1.dispose();
+    await c1.dispose();
 
     const links = setupFile(readExample("with-links.ppt"), "with-links.ppt");
     const c2 = await legacyOfficeViewer.open(links.context);
@@ -126,13 +126,13 @@ describe("legacy-office viewer", () => {
     const anchors = Array.from(links.container.querySelectorAll("a"));
     expect(anchors.some((a) => a.href.startsWith("http://jakarta.apache.org/"))).toBe(true);
     expect(anchors.every((a) => a.rel === "noreferrer noopener")).toBe(true);
-    c2.dispose();
+    await c2.dispose();
 
     const cjk = setupFile(readExample("mixed-cjk.ppt"), "mixed-cjk.ppt");
     const c3 = await legacyOfficeViewer.open(cjk.context);
     expect(cjk.container.textContent).toContain("複数の文字");
     expect(cjk.container.textContent).toContain("𠮟Mix");
-    c3.dispose();
+    await c3.dispose();
   });
 
   it("renders real RTF documents and sanitizes unsafe hyperlinks", async () => {
@@ -141,7 +141,7 @@ describe("legacy-office viewer", () => {
     expect(rtf.container.textContent).toContain("Legacy Office Document");
     expect(rtf.container.textContent).toContain("中文测试");
     expect(rtf.container.querySelector("table")?.textContent).toContain("100");
-    c1.dispose();
+    await c1.dispose();
 
     const customRtf = new TextEncoder().encode(
       "{\\rtf1\\ansi\\ansicpg936{\\info{\\title Report Title}{\\author Alice}}"
@@ -160,7 +160,7 @@ describe("legacy-office viewer", () => {
     expect(links).toHaveLength(1);
     expect(links[0]?.href).toBe("https://example.com/docs");
     expect(links[0]?.rel).toBe("noreferrer noopener");
-    c2.dispose();
+    await c2.dispose();
   });
 
   it("supports RTF saved with a .doc extension", async () => {
@@ -170,7 +170,7 @@ describe("legacy-office viewer", () => {
     const ctx = setupFile(bytes, "saved-as-doc.doc");
     const controller = await legacyOfficeViewer.open(ctx.context);
     expect(ctx.container.textContent).toContain("Legacy Office Document");
-    controller.dispose();
+    await controller.dispose();
   });
 
   it("rejects encrypted, corrupted, truncated, and disguised files cleanly", async () => {

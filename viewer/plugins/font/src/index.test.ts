@@ -37,11 +37,11 @@ describe("font viewer", () => {
     expect(fonts.add).toHaveBeenCalledWith(FakeFontFace.instances[0]);
     expect(root.querySelector<HTMLElement>(".anyfile-font-viewer__line")!.style.fontFamily).toContain(FakeFontFace.instances[0].family);
 
-    controller.dispose();
+    await controller.dispose();
     expect(test.container.childElementCount).toBe(0);
     expect(fonts.delete).toHaveBeenCalledTimes(1);
     expect(test.outside.dataset.viewerTestOutside).toBe("untouched");
-    controller.dispose();
+    await controller.dispose();
     expect(fonts.delete).toHaveBeenCalledTimes(1);
     test.cleanup();
   });
@@ -54,7 +54,7 @@ describe("font viewer", () => {
     input.dispatchEvent(new Event("input"));
     for (const line of test.container.querySelectorAll(".anyfile-font-viewer__section--preview .anyfile-font-viewer__line")) expect(line.textContent).toBe("Xyz 2026");
     expect(test.container.querySelectorAll(".anyfile-font-viewer__section--glyphs .anyfile-font-viewer__line")[0].textContent).toBe("ABCDEFGHIJKLMNOPQRSTUVWXYZ");
-    controller.dispose();
+    await controller.dispose();
     test.cleanup();
   });
 

@@ -36,10 +36,10 @@ describe("calendar and contacts viewer", () => {
     search.dispatchEvent(new Event("input"));
     expect(test.container.querySelector<HTMLElement>(".anyfile-calendar-contacts__empty")!.hidden).toBe(false);
 
-    controller.dispose();
+    await controller.dispose();
     expect(test.container.childElementCount).toBe(0);
     expect(test.outside.dataset.viewerTestOutside).toBe("untouched");
-    controller.dispose();
+    await controller.dispose();
     test.cleanup();
   });
 
@@ -57,7 +57,7 @@ describe("calendar and contacts viewer", () => {
     expect(visibleCards).toHaveLength(1);
     expect(visibleCards[0]!.textContent).toContain("henry@company.com");
 
-    controller.dispose();
+    await controller.dispose();
     test.cleanup();
   });
 
@@ -68,7 +68,7 @@ describe("calendar and contacts viewer", () => {
     expect(test.container.textContent).toContain("IBM");
     expect(test.container.textContent).toContain("(905) 555-1234");
     expect(test.container.textContent).toContain("Cresent moon drive, Albaney, New York, 12345");
-    controller.dispose();
+    await controller.dispose();
     test.cleanup();
   });
 

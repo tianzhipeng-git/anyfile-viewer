@@ -145,8 +145,8 @@ describe("dev-native-binary parser and viewer", () => {
     expect(testCtx.container.textContent).toContain("native_add");
 
     // Lifecycle: idempotent dispose & outside untouched
-    controller.dispose();
-    controller.dispose();
+    await controller.dispose();
+    await controller.dispose();
     expect(testCtx.container.childElementCount).toBe(0);
     expect(testCtx.outside.dataset.viewerTestOutside).toBe("untouched");
   });

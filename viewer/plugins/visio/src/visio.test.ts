@@ -47,7 +47,7 @@ describe("Visio lifecycle", () => {
     expect(container.querySelectorAll("option")).toHaveLength(2);
     (container.querySelector('[aria-label="Next page"]') as HTMLButtonElement).click();
     await vi.waitFor(() => expect(container.querySelector("select")?.value).toBe("1"));
-    controller.dispose(); controller.dispose();
+    await controller.dispose(); await controller.dispose();
     expect(container.children).toHaveLength(1); expect(container.firstChild).toBe(sibling);
     expect(FakeWorker.instances[0].terminate).toHaveBeenCalledTimes(1);
     expect(URL.revokeObjectURL).toHaveBeenCalledTimes(2);
@@ -73,7 +73,7 @@ describe("Visio lifecycle", () => {
   it("cleans an active instance and ignores further controls", async () => {
     const { context, abort, container } = setup(); const controller = await visioViewer.open(context);
     const next = container.querySelector('[aria-label="Next page"]') as HTMLButtonElement;
-    abort.abort(); next.click(); await Promise.resolve(); controller.dispose();
+    abort.abort(); next.click(); await Promise.resolve(); await controller.dispose();
     expect(container.children).toHaveLength(0); expect(FakeWorker.instances[0].terminate).toHaveBeenCalledTimes(1);
   });
   it("captures pages via captureImage with target and dispose guards", async () => {

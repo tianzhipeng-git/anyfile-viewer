@@ -84,7 +84,7 @@ it("opens files delivered through the PWA File Handling launchQueue", async () =
   } as unknown as FileSystemFileHandle;
 
   await act(async () => {
-    consumer?.({ files: [handle] });
+    await consumer?.({ files: [handle] });
     await Promise.resolve();
   });
 
@@ -118,7 +118,7 @@ it("keeps the opened file when the workspace remounts for a client-side language
     getFile: vi.fn(async () => file),
   } as unknown as FileSystemFileHandle;
   await act(async () => {
-    consumer?.({ files: [handle] });
+    await consumer?.({ files: [handle] });
     await Promise.resolve();
   });
   expect(container.textContent).toContain("soft-nav.txt");
@@ -151,7 +151,7 @@ it("does not leak the standalone workspace into compact embeds", async () => {
     getFile: vi.fn(async () => file),
   } as unknown as FileSystemFileHandle;
   await act(async () => {
-    consumer?.({ files: [handle] });
+    await consumer?.({ files: [handle] });
     await Promise.resolve();
   });
   delete window.launchQueue;

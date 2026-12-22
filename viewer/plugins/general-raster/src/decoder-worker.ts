@@ -7,8 +7,11 @@ import type { WorkerRequest, WorkerResponse } from "./types";
 
 const worker = self as unknown as DedicatedWorkerGlobalScope;
 
-worker.addEventListener("message", async (event: MessageEvent<WorkerRequest>) => {
-  const request = event.data;
+worker.addEventListener("message", (event: MessageEvent<WorkerRequest>) => {
+  void handleMessage(event.data);
+});
+
+async function handleMessage(request: WorkerRequest): Promise<void> {
   if (request.type !== "decode") return;
   try {
     const raster = await decodeRaster(request.file, request.pageIndex, new AbortController().signal);
@@ -24,4 +27,4 @@ worker.addEventListener("message", async (event: MessageEvent<WorkerRequest>) =>
     };
     worker.postMessage(response);
   }
-});
+}

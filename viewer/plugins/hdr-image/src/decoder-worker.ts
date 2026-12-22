@@ -54,8 +54,11 @@ const workerScope = self as unknown as {
   postMessage: (message: HdrWorkerResponse, transfer?: Transferable[]) => void;
 };
 
-workerScope.onmessage = async (event: MessageEvent<HdrWorkerRequest>) => {
-  const req = event.data;
+workerScope.onmessage = (event: MessageEvent<HdrWorkerRequest>) => {
+  void handleMessage(event.data);
+};
+
+async function handleMessage(req: HdrWorkerRequest): Promise<void> {
   try {
     const frame = req.type === "open"
       ? await handleOpen(req.file)
@@ -73,4 +76,4 @@ workerScope.onmessage = async (event: MessageEvent<HdrWorkerRequest>) => {
       message: viewerError.message,
     });
   }
-};
+}
