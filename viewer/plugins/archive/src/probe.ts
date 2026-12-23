@@ -118,9 +118,27 @@ export async function probeArchive({ file, signal }: ProbeViewerContext): Promis
       [".tgz", ".crate"].some((suffix) => file.name.toLowerCase().endsWith(suffix));
     return compound && await gzipTarHeader(file, signal) ? 2 : 1;
   }
-  if (expected === "xz") return prefix.length >= 6 && prefix.slice(0, 6).join(",") === "253,55,122,88,90,0" ? 1 : recognizedArchiveMagic(prefix) ? 1 : 0;
-  if (expected === "zstd") return prefix.length >= 4 && little32(prefix) === 0xfd2fb528 ? 1 : recognizedArchiveMagic(prefix) ? 1 : 0;
-  if (expected === "bzip2") return prefix.length >= 4 && prefix[0] === 0x42 && prefix[1] === 0x5a && prefix[2] === 0x68 ? 1 : recognizedArchiveMagic(prefix) ? 1 : 0;
+  if (expected === "xz") {
+    if (!(prefix.length >= 6 && prefix.slice(0, 6).join(",") === "253,55,122,88,90,0")) {
+      return recognizedArchiveMagic(prefix) ? 1 : 0;
+    }
+    const lower = file.name.toLowerCase();
+    return lower.endsWith(".tar.xz") || lower.endsWith(".txz") ? 2 : 1;
+  }
+  if (expected === "zstd") {
+    if (!(prefix.length >= 4 && little32(prefix) === 0xfd2fb528)) {
+      return recognizedArchiveMagic(prefix) ? 1 : 0;
+    }
+    const lower = file.name.toLowerCase();
+    return lower.endsWith(".tar.zst") || lower.endsWith(".tar.zstd") || lower.endsWith(".tzst") ? 2 : 1;
+  }
+  if (expected === "bzip2") {
+    if (!(prefix.length >= 4 && prefix[0] === 0x42 && prefix[1] === 0x5a && prefix[2] === 0x68 && prefix[3] >= 0x31 && prefix[3] <= 0x39)) {
+      return recognizedArchiveMagic(prefix) ? 1 : 0;
+    }
+    const lower = file.name.toLowerCase();
+    return lower.endsWith(".tar.bz2") || lower.endsWith(".tbz2") || lower.endsWith(".tbz") ? 2 : 1;
+  }
   if (expected === "lz4") return prefix.length >= 4 && little32(prefix) === 0x184d2204 ? 1 : recognizedArchiveMagic(prefix) ? 1 : 0;
   if (expected === "zlib") {
     return recognizedArchiveMagic(prefix) ? 1 : 0;

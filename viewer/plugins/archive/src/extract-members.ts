@@ -1,6 +1,7 @@
 import { Reader, ZipReader } from "@zip.js/zip.js/lib/zip-core-custom.js";
 import { AgentError, abortError } from "@anyfile/viewer-protocol";
 
+import { createCompressedTarStream, isCompressedTarFormat } from "./parsers/compressed-tar";
 import { SequentialReader } from "./parsers/sequential-reader";
 import { RangeReader } from "./range-reader";
 import type { ArchiveEntry, IdentifiedFormat } from "./types";
@@ -142,12 +143,15 @@ async function readMember(
     const bytes = await new RangeReader(file, signal).read(entry.dataOffset, length, "index");
     return new Uint8Array(bytes);
   }
-  if (typeof DecompressionStream === "undefined") {
-    throw new AgentError("runtime-unavailable", "gzip decompression is unavailable.", { pluginId: PLUGIN_ID });
+  if (!isCompressedTarFormat(format)) {
+    throw new AgentError("unsupported-capability", "Member content is not readable for this archive format.", {
+      pluginId: PLUGIN_ID,
+    });
   }
-  const stream = file.stream().pipeThrough(new DecompressionStream("gzip"));
   // Slack covers the last decompressed chunk overshooting the member end.
-  const sequential = new SequentialReader(stream.getReader(), signal, entry.dataOffset + length + 1024 * 1024);
+  const maxBytes = entry.dataOffset + length + 1024 * 1024;
+  const stream = await createCompressedTarStream(file, format.id, maxBytes, signal);
+  const sequential = new SequentialReader(stream.getReader(), signal, maxBytes);
   try {
     const bytes = await sequential.read(entry.dataOffset, length);
     return new Uint8Array(bytes);

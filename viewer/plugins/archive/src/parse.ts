@@ -1,7 +1,7 @@
 import { ViewerError } from "@anyfile/viewer-protocol";
 
 import { identifyFormat } from "./format-registry";
-import { parseGzipTar } from "./parsers/gzip-tar";
+import { isCompressedTarFormat, parseCompressedTar } from "./parsers/compressed-tar";
 import { parseRar } from "./parsers/rar";
 import { parseTar } from "./parsers/tar";
 import { parseWrapper } from "./parsers/wrappers";
@@ -44,9 +44,9 @@ export async function parseArchive(
   if (format.id === "zip" || format.id === "jmod") return parseZip(reader, format, signal);
   if (format.id === "rar") return parseRar(reader, format);
   if (format.id === "tar") return parseTar(reader, format);
-  if (format.id === "gzip" && format.compoundTar) {
+  if (isCompressedTarFormat(format)) {
     try {
-      return await parseGzipTar(file, reader, format, signal);
+      return await parseCompressedTar(file, reader, format, signal);
     } catch (error) {
       if (signal.aborted || (error instanceof DOMException && error.name === "AbortError")) throw error;
       if (error instanceof ViewerError && error.code === "resource-limit") throw error;

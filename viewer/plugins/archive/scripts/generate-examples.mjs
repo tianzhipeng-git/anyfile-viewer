@@ -152,6 +152,7 @@ try {
   await writeFile(join(examplesDirectory, "archive.tar.gz"), gzipTar);
   await writeFile(join(examplesDirectory, "package.tgz"), gzipTar);
   await writeFile(join(examplesDirectory, "package.crate"), gzipTar);
+  await writeFile(join(examplesDirectory, "archive.tar.bz2"), run("bzip2", ["-c", tarPath]));
   await writeFile(join(examplesDirectory, "archive.tar.xz"), run("xz", ["-c", tarPath]));
   await writeFile(join(examplesDirectory, "archive.tar.zst"), run("zstd", ["-q", "-c", tarPath]));
 
