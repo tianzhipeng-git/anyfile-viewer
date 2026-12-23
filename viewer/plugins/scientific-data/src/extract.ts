@@ -11,19 +11,23 @@ import {
   type JsonValue,
   type ReadParams,
   type ReadResult,
+  type RgbaImage,
   type StructuredExtractor,
   type TargetEntry,
 } from "@anyfile/viewer-protocol";
 import { openHdf5NodeSource } from "./hdf5-node";
+import {
+  findNode,
+  MAX_TREE_GROUPS,
+  MAX_TREE_NODES,
+  renderDatasetHeatmap,
+} from "./heatmap-render";
 import { openMatlabV4Source, openMatlabV5Source } from "./matlab-mat";
 import { openNetCdfClassicSource } from "./netcdf-classic";
 import { detectScientificFormat, extensionOf, PROBE_READ_BYTES } from "./probe";
 import { totalElementsOf, type AttributeItem, type DatasetInfo, type ScientificDataSource, type TreeNode } from "./types";
 
 const PLUGIN_ID = "scientific-data";
-/** Tree walk bounds shared by `inspect` targets and the `summary` outline. */
-const MAX_TREE_NODES = 1_000;
-const MAX_TREE_GROUPS = 200;
 const MAX_TABLE_COLUMNS = 64;
 const MAX_PAGE_ROWS = 1_000;
 const MAX_SCAN_ROWS = 10_000;
@@ -101,22 +105,6 @@ async function walkTree(source: ScientificDataSource, signal: AbortSignal) {
   };
   await visit(source.summary.rootChildren, 0);
   return { nodes, truncated };
-}
-
-/** Resolves a node by walking only its ancestors, so reads never list the whole tree. */
-async function findNode(source: ScientificDataSource, path: string, signal: AbortSignal): Promise<TreeNode | undefined> {
-  let children = source.summary.rootChildren;
-  let current = "";
-  const segments = path.split("/").filter(Boolean);
-  for (const [index, segment] of segments.entries()) {
-    if (signal.aborted) throw abortError();
-    current += `/${segment}`;
-    const node = children.find((child) => child.path === current);
-    if (!node || index === segments.length - 1) return node;
-    if (node.kind !== "group") return undefined;
-    children = (await source.listGroup(node.path, signal)).children;
-  }
-  return undefined;
 }
 
 const shapeText = (shape: readonly number[]) => `[${shape.join(" × ")}]`;
@@ -337,6 +325,16 @@ const scientificDataExtractor: StructuredExtractor = {
         ...(group.attributes.length ? ["", "## Attributes", ...group.attributes.map(attributeLine)] : []),
       ], params);
     });
+  },
+
+  renderImage(context, params): Promise<RgbaImage> {
+    return withContainer(context, (source) =>
+      renderDatasetHeatmap(source, {
+        target: params.target,
+        maxDimension: params.maxDimension,
+        signal: context.signal,
+      }),
+    );
   },
 };
 

@@ -1,11 +1,14 @@
 import {
+  abortError,
   ViewerError,
+  type CaptureImageOptions,
   type FileViewerPlugin,
   type OpenViewerContext,
   type ViewerController,
 } from "@anyfile/viewer-protocol";
 import { getScientificCopy } from "./copy";
 import { openHdf5WorkerSource } from "./hdf5-client";
+import { renderDatasetHeatmap } from "./heatmap-render";
 import { scientificDataManifest } from "./manifest";
 import { openMatlabV4Source, openMatlabV5Source } from "./matlab-mat";
 import { openNetCdfClassicSource } from "./netcdf-classic";
@@ -41,6 +44,29 @@ async function openSource(context: OpenViewerContext): Promise<ScientificDataSou
   return openMatlabV4Source(file, signal);
 }
 
+async function rgbaToPngBlob(width: number, height: number, data: Uint8ClampedArray): Promise<Blob> {
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) {
+    throw new ViewerError("unsupported-environment", "Canvas 2D is unavailable for image capture.");
+  }
+  const img = ctx.createImageData(width, height);
+  img.data.set(data);
+  ctx.putImageData(img, 0, 0);
+  return new Promise<Blob>((resolve, reject) => {
+    if (typeof canvas.toBlob !== "function") {
+      reject(new ViewerError("unsupported-environment", "Canvas toBlob is unavailable."));
+      return;
+    }
+    canvas.toBlob((blob) => {
+      if (blob) resolve(blob);
+      else reject(new ViewerError("open-failed", "Failed to encode heatmap slice to PNG."));
+    }, "image/png");
+  });
+}
+
 export const scientificDataPlugin: FileViewerPlugin = {
   manifest: scientificDataManifest,
   async open(context: OpenViewerContext): Promise<ViewerController> {
@@ -73,6 +99,30 @@ export const scientificDataPlugin: FileViewerPlugin = {
       dispose() {
         context.signal.removeEventListener("abort", dispose);
         dispose();
+      },
+      async captureImage(options: CaptureImageOptions): Promise<Blob> {
+        if (disposed) {
+          throw new ViewerError("open-failed", "Scientific data viewer has been disposed.");
+        }
+        if (context.signal.aborted || options.signal?.aborted) {
+          throw abortError();
+        }
+        const effectiveSignal =
+          options.signal && typeof AbortSignal.any === "function"
+            ? AbortSignal.any([context.signal, options.signal])
+            : (options.signal ?? context.signal);
+        const rgba = await renderDatasetHeatmap(source, {
+          target: options.target,
+          maxDimension: options.maxDimension,
+          signal: effectiveSignal,
+        });
+        if (disposed) {
+          throw new ViewerError("open-failed", "Scientific data viewer has been disposed.");
+        }
+        if (effectiveSignal.aborted) {
+          throw abortError();
+        }
+        return rgbaToPngBlob(rgba.width, rgba.height, rgba.data);
       },
     };
   },
