@@ -137,9 +137,10 @@ export function listSevenZipEntries(bytes: Uint8Array, mod: SevenZipArchiveModul
   }
 }
 
-export function readSevenZipEntry(
+export function readLibarchiveEntry(
   bytes: Uint8Array,
   mod: SevenZipArchiveModule,
+  kind: 4 | 5 | 7,
   targetPath: string,
   cap: number,
   strictCap: boolean,
@@ -153,7 +154,7 @@ export function readSevenZipEntry(
   }
   try {
     mod.HEAPU8.set(bytes, pointer);
-    if (mod._open_archive(pointer, bytes.length, 7) < 0) {
+    if (mod._open_archive(pointer, bytes.length, kind) < 0) {
       throw new Error(classifyError(mod));
     }
     while (true) {
@@ -161,7 +162,7 @@ export function readSevenZipEntry(
       if (status === 1) break;
       if (status < 0) throw new Error(classifyError(mod));
       const path = mod.UTF8ToString(mod._entry_name());
-      if (path !== targetPath) continue;
+      if (path !== targetPath && path.replaceAll("\\", "/") !== targetPath) continue;
       if (mod._entry_kind() !== 0o100000 || mod._entry_link()) continue;
       if (mod._entry_encrypted()) throw new Error("protected");
       const declaredSize = mod._entry_size();
@@ -194,6 +195,16 @@ export function readSevenZipEntry(
     mod._free(pointer);
     mod._free(buffer);
   }
+}
+
+export function readSevenZipEntry(
+  bytes: Uint8Array,
+  mod: SevenZipArchiveModule,
+  targetPath: string,
+  cap: number,
+  strictCap: boolean,
+): Uint8Array<ArrayBuffer> {
+  return readLibarchiveEntry(bytes, mod, 7, targetPath, cap, strictCap);
 }
 
 export function buildSevenZipMetadata(

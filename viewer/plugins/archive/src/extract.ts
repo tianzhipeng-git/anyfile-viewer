@@ -20,12 +20,14 @@ import {
 
 import { readMemberBytes, readMemberPrefix } from "./extract-members";
 import { identifyArchive, parseArchive } from "./parse";
+import { findRarSignature } from "./parsers/rar";
 import {
   SEVEN_ZIP_RUNTIME,
   SEVEN_ZIP_SIZE_LIMIT,
   buildSevenZipMetadata,
   listSevenZipEntries,
   parseSevenZipStartHeader,
+  readLibarchiveEntry,
   readSevenZipEntry,
   type SevenZipArchiveModule,
 } from "./parsers/seven-zip";
@@ -55,10 +57,10 @@ interface LoadedArchive {
   readonly sevenZipEncryptedHeader?: boolean;
 }
 
-let sevenZipRuntime: Promise<SevenZipArchiveModule> | undefined;
+let libarchiveRuntime: Promise<SevenZipArchiveModule> | undefined;
 
-function loadSevenZipModule(context: ExtractContext): Promise<SevenZipArchiveModule> {
-  sevenZipRuntime ??= (async () => {
+function loadLibarchiveModule(context: ExtractContext): Promise<SevenZipArchiveModule> {
+  libarchiveRuntime ??= (async () => {
     const { default: create } = await importRuntime<{ default(options: Record<string, unknown>): Promise<SevenZipArchiveModule> }>(
       await context.vendor.url(`${SEVEN_ZIP_RUNTIME}comic-archive.js`),
     );
@@ -68,13 +70,13 @@ function loadSevenZipModule(context: ExtractContext): Promise<SevenZipArchiveMod
       printErr: () => {},
     });
   })().catch((error: unknown) => {
-    sevenZipRuntime = undefined;
-    throw new AgentError("runtime-unavailable", "The 7z decoder (libarchive WASM) is not available locally.", {
+    libarchiveRuntime = undefined;
+    throw new AgentError("runtime-unavailable", "The archive decoder (libarchive WASM) is not available locally.", {
       pluginId: PLUGIN_ID,
       cause: error,
     });
   });
-  return sevenZipRuntime;
+  return libarchiveRuntime;
 }
 
 function mapError(error: unknown): never {
@@ -117,7 +119,7 @@ async function load(context: ExtractContext): Promise<LoadedArchive> {
       }
       const bytes = await context.source.read(0, context.source.size, context.signal);
       if (context.signal.aborted) throw abortError();
-      const mod = await loadSevenZipModule(context);
+      const mod = await loadLibarchiveModule(context);
       if (context.signal.aborted) throw abortError();
       const listed = listSevenZipEntries(bytes, mod);
       const metadata = buildSevenZipMetadata(format, startHeader, listed);
@@ -137,8 +139,39 @@ async function load(context: ExtractContext): Promise<LoadedArchive> {
 }
 
 const isFile = (entry: ArchiveEntry) => label(entry.type) === "file";
-/** RAR bodies are never decompressed; ZIP/JMOD/TAR/gzip TAR members are. */
-const readsMembers = ({ format, metadata }: LoadedArchive) => metadata.kind === "archive" && format.id !== "rar";
+const isEncryptedHeader = (archive: LoadedArchive) =>
+  Boolean(archive.sevenZipEncryptedHeader) || (archive.format.id === "rar" && archive.metadata.entries === undefined);
+const readsMembers = (archive: LoadedArchive) => archive.metadata.kind === "archive" && archive.metadata.entries !== undefined;
+
+async function readRarEntry(
+  context: ExtractContext,
+  entry: ArchiveEntry,
+  cap: number,
+  strictCap: boolean,
+): Promise<Uint8Array<ArrayBuffer>> {
+  if (entry.encrypted) {
+    throw new AgentError("encrypted-file", "The archive member is encrypted.", { pluginId: PLUGIN_ID });
+  }
+  if (strictCap && entry.size !== undefined && entry.size > cap) {
+    throw new AgentError(
+      "resource-limit",
+      `Archive member "${entry.path}" exceeds the ${cap} byte extraction limit.`,
+      { pluginId: PLUGIN_ID },
+    );
+  }
+  const signature = await findRarSignature(new RangeReader(context.file, context.signal));
+  const rarLength = context.source.size - signature.offset;
+  if (rarLength > SEVEN_ZIP_SIZE_LIMIT) {
+    throw new AgentError("resource-limit", "RAR archive exceeds the 128 MiB member extraction limit.", {
+      pluginId: PLUGIN_ID,
+    });
+  }
+  const bytes = await context.source.read(signature.offset, rarLength, context.signal);
+  if (context.signal.aborted) throw abortError();
+  const mod = await loadLibarchiveModule(context);
+  if (context.signal.aborted) throw abortError();
+  return readLibarchiveEntry(bytes, mod, signature.version, entry.path, cap, strictCap);
+}
 
 function entryNotes(entry: ArchiveEntry): string {
   return [
@@ -213,8 +246,8 @@ function decodeText(bytes: Uint8Array): string | undefined {
 }
 
 async function readMember(context: ExtractContext, archive: LoadedArchive, path: string, params: ReadParams) {
-  if (archive.sevenZipEncryptedHeader) {
-    throw new AgentError("encrypted-file", "The 7z archive header is encrypted.", { pluginId: PLUGIN_ID });
+  if (isEncryptedHeader(archive)) {
+    throw new AgentError("encrypted-file", "The archive header is encrypted.", { pluginId: PLUGIN_ID });
   }
   const entry = archive.entries.find((item) => item.path === path);
   if (!entry) throw new AgentError("target-not-found", `Archive member not found: "${path}".`, { pluginId: PLUGIN_ID });
@@ -227,8 +260,10 @@ async function readMember(context: ExtractContext, archive: LoadedArchive, path:
     let bytes: Uint8Array;
     try {
       bytes = archive.format.id === "7z"
-        ? readSevenZipEntry(archive.sevenZipBytes!, await loadSevenZipModule(context), entry.path, MEMBER_TEXT_CAP, false)
-        : await readMemberPrefix(context.file, archive.format, entry, MEMBER_TEXT_CAP, context.signal);
+        ? readSevenZipEntry(archive.sevenZipBytes!, await loadLibarchiveModule(context), entry.path, MEMBER_TEXT_CAP, false)
+        : archive.format.id === "rar"
+          ? await readRarEntry(context, entry, MEMBER_TEXT_CAP, false)
+          : await readMemberPrefix(context.file, archive.format, entry, MEMBER_TEXT_CAP, context.signal);
     } catch (error) {
       mapError(error);
     }
@@ -311,8 +346,8 @@ const archiveExtractor: StructuredExtractor = {
     params: { readonly entry: string; readonly maxBytes: number },
   ): Promise<ExtractedEntryFile> {
     const archive = await load(context);
-    if (archive.sevenZipEncryptedHeader) {
-      throw new AgentError("encrypted-file", "The 7z archive header is encrypted.", { pluginId: PLUGIN_ID });
+    if (isEncryptedHeader(archive)) {
+      throw new AgentError("encrypted-file", "The archive header is encrypted.", { pluginId: PLUGIN_ID });
     }
     if (!readsMembers(archive)) {
       throw new AgentError(
@@ -332,8 +367,10 @@ const archiveExtractor: StructuredExtractor = {
     let bytes: Uint8Array;
     try {
       bytes = archive.format.id === "7z"
-        ? readSevenZipEntry(archive.sevenZipBytes!, await loadSevenZipModule(context), entry.path, params.maxBytes, true)
-        : await readMemberBytes(context.file, archive.format, entry, params.maxBytes, context.signal);
+        ? readSevenZipEntry(archive.sevenZipBytes!, await loadLibarchiveModule(context), entry.path, params.maxBytes, true)
+        : archive.format.id === "rar"
+          ? await readRarEntry(context, entry, params.maxBytes, true)
+          : await readMemberBytes(context.file, archive.format, entry, params.maxBytes, context.signal);
     } catch (error) {
       mapError(error);
     }

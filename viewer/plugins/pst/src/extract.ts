@@ -14,13 +14,15 @@ import {
   type StructuredExtractor,
   type TargetEntry,
 } from "@anyfile/viewer-protocol";
-import { PstArchive, type FolderInfo } from "./messaging";
+import { PstArchive, type FolderInfo, type MessageDetail } from "./messaging";
+import { decompressRtf, rtfToBody } from "./rtf";
 import { PstError } from "./types";
 
 const PLUGIN_ID = "outlook-pst";
 const FOLDER_PAGE_ROWS = 100;
 const MAX_FOLDERS = 256;
 const MAX_FOLDER_DEPTH = 6;
+const MAX_EMBEDDED_DEPTH = 4;
 const SKIP_HTML_TAGS = new Set(["head", "style", "script", "noscript", "template"]);
 const BLOCK_HTML_TAGS = new Set([
   "p", "div", "section", "article", "header", "footer", "blockquote", "pre",
@@ -120,6 +122,59 @@ function extractHtmlText(html: string): string {
     .replace(/\n[ \t]+/g, "\n")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
+}
+
+function extractBodyText(detail: MessageDetail): string {
+  const plain = detail.text.trim();
+  if (plain) return plain;
+  if (detail.html) {
+    const fromHtml = extractHtmlText(detail.html);
+    if (fromHtml) return fromHtml;
+  }
+  if (detail.rtf) {
+    try {
+      const rtfBody = rtfToBody(decompressRtf(detail.rtf));
+      if (rtfBody.kind === "html") return extractHtmlText(rtfBody.content);
+      return rtfBody.content.trim();
+    } catch {
+      // Ignore corrupt RTF and fall through to empty body.
+    }
+  }
+  return "";
+}
+
+function formatMessageMarkdown(detail: MessageDetail, entryPrefix: string): string {
+  const parts: string[] = [
+    `# ${detail.subject || "(no subject)"}`,
+    "",
+    `- **From**: ${detail.from}${detail.fromAddress ? ` <${detail.fromAddress}>` : ""}`,
+    ...(detail.displayTo ? [`- **To**: ${detail.displayTo}`] : []),
+    ...(detail.displayCc ? [`- **Cc**: ${detail.displayCc}`] : []),
+    ...(detail.date ? [`- **Date**: ${detail.date.toISOString()}`] : []),
+    ...(detail.messageClass ? [`- **Class**: ${detail.messageClass}`] : []),
+  ];
+
+  if (detail.attachments.length > 0) {
+    parts.push("", "## Attachments");
+    for (const att of detail.attachments) {
+      const sizeStr = att.size !== null ? `<binary ${att.size} bytes>` : "<binary>";
+      const entryId = `${entryPrefix}:${att.nid.toString(16)}`;
+      if (att.embeddedMessage) {
+        parts.push(`- \`${entryId}\` — ${att.name || "(unnamed)"} (embedded message, ${sizeStr})`);
+      } else {
+        parts.push(`- \`${entryId}\` — ${att.name || "(unnamed)"} (${att.mime || "application/octet-stream"}, ${sizeStr})`);
+      }
+    }
+  }
+
+  const bodyText = extractBodyText(detail);
+  parts.push("", "## Body", "", bodyText || "(empty body)");
+  return parts.join("\n");
+}
+
+function embeddedMessageFileName(attachmentName: string, subject: string, nid: number): string {
+  const raw = (attachmentName || subject || `message-${nid.toString(16)}`).replace(/[\\/\0]/g, "_").trim() || "embedded-message";
+  return /\.(?:md|markdown)$/i.test(raw) ? raw : `${raw}.md`;
 }
 
 const pstExtractor: StructuredExtractor = {
@@ -222,33 +277,8 @@ const pstExtractor: StructuredExtractor = {
           throw error;
         }
 
-        const parts: string[] = [
-          `# ${detail.subject || "(no subject)"}`,
-          "",
-          `- **From**: ${detail.from}${detail.fromAddress ? ` <${detail.fromAddress}>` : ""}`,
-          ...(detail.displayTo ? [`- **To**: ${detail.displayTo}`] : []),
-          ...(detail.displayCc ? [`- **Cc**: ${detail.displayCc}`] : []),
-          ...(detail.date ? [`- **Date**: ${detail.date.toISOString()}`] : []),
-          ...(detail.messageClass ? [`- **Class**: ${detail.messageClass}`] : []),
-        ];
-
-        if (detail.attachments.length > 0) {
-          parts.push("", "## Attachments");
-          for (const att of detail.attachments) {
-            const sizeStr = att.size !== null ? `<binary ${att.size} bytes>` : "<binary>";
-            if (att.embeddedMessage) {
-              parts.push(`- ${att.name || "(unnamed)"} (embedded message, ${sizeStr})`);
-            } else {
-              const entryId = `attachment:${detail.nid.toString(16)}:${att.nid.toString(16)}`;
-              parts.push(`- \`${entryId}\` — ${att.name || "(unnamed)"} (${att.mime || "application/octet-stream"}, ${sizeStr})`);
-            }
-          }
-        }
-
-        const bodyText = detail.text.trim() || (detail.html ? extractHtmlText(detail.html) : "");
-        parts.push("", "## Body", "", bodyText || "(empty body)");
-
-        const result = paginateText(parts.join("\n"), params.cursor, params.maxBytes, "markdown", PLUGIN_ID);
+        const markdown = formatMessageMarkdown(detail, `attachment:${detail.nid.toString(16)}`);
+        const result = paginateText(markdown, params.cursor, params.maxBytes, "markdown", PLUGIN_ID);
         return params.filter?.trim() ? { ...result, filterApplied: false } : result;
       }
 
@@ -263,52 +293,53 @@ const pstExtractor: StructuredExtractor = {
     params: { readonly entry: string; readonly maxBytes: number },
   ): Promise<ExtractedEntryFile> {
     if (context.signal.aborted) throw abortError();
-    const match = /^attachment:([0-9a-f]+):([0-9a-f]+)$/i.exec(params.entry);
+    const match = /^attachment:([0-9a-f]+(?::[0-9a-f]+)+)$/i.exec(params.entry);
     if (!match) {
       throw new AgentError("target-not-found", `Invalid PST attachment entry: "${params.entry}".`, { pluginId: PLUGIN_ID });
     }
-    const messageNid = Number.parseInt(match[1], 16);
-    const attachmentNid = Number.parseInt(match[2], 16);
+    const nids = match[1].split(":").map((hex) => Number.parseInt(hex, 16));
+    const [messageNid, ...attachmentNids] = nids;
+    if (attachmentNids.length > MAX_EMBEDDED_DEPTH) {
+      throw new AgentError(
+        "resource-limit",
+        `Embedded PST attachment depth (${attachmentNids.length}) exceeds the maximum supported depth (${MAX_EMBEDDED_DEPTH}).`,
+        { pluginId: PLUGIN_ID },
+      );
+    }
     try {
       const archive = await PstArchive.open(context.file, context.signal);
-      let detail;
+      let entry;
       try {
-        detail = await archive.message(messageNid);
-      } catch (error) {
-        if (error instanceof PstError && error.code === "invalid-file") {
-          throw new AgentError("target-not-found", `PST message not found for attachment: "${params.entry}".`, { pluginId: PLUGIN_ID });
-        }
-        throw error;
-      }
-      const attachment = detail.attachments.find((item) => item.nid === attachmentNid);
-      if (!attachment) {
-        throw new AgentError("target-not-found", `PST attachment not found: "${params.entry}".`, { pluginId: PLUGIN_ID });
-      }
-      if (attachment.embeddedMessage) {
-        throw new AgentError("unsupported-capability", "Embedded message attachments cannot be extracted as standalone files.", {
-          pluginId: PLUGIN_ID,
-        });
-      }
-      if (attachment.size !== null && attachment.size > params.maxBytes) {
-        throw new AgentError(
-          "resource-limit",
-          `PST attachment exceeds the ${params.maxBytes} byte extraction limit.`,
-          { pluginId: PLUGIN_ID },
-        );
-      }
-      let bytes: Uint8Array;
-      try {
-        bytes = await archive.attachmentData(messageNid, attachmentNid, params.maxBytes);
+        entry = await archive.attachmentEntry(messageNid, attachmentNids, params.maxBytes);
       } catch (error) {
         if (error instanceof PstError && error.code === "unsupported") {
           throw new AgentError("unsupported-capability", error.message, { pluginId: PLUGIN_ID, cause: error });
         }
         throw error;
       }
+      if (!entry) {
+        throw new AgentError("target-not-found", `PST attachment not found: "${params.entry}".`, { pluginId: PLUGIN_ID });
+      }
+      if (entry.kind === "embedded-message") {
+        const markdown = formatMessageMarkdown(entry.detail, params.entry);
+        const bytes = new TextEncoder().encode(markdown);
+        if (bytes.byteLength > params.maxBytes) {
+          throw new AgentError(
+            "resource-limit",
+            `Embedded PST message exceeds the ${params.maxBytes} byte extraction limit.`,
+            { pluginId: PLUGIN_ID },
+          );
+        }
+        return {
+          name: embeddedMessageFileName(entry.attachment.name, entry.detail.subject, entry.attachment.nid),
+          bytes,
+          mimeType: "text/markdown",
+        };
+      }
       return {
-        name: attachment.name || "attachment",
-        bytes,
-        ...(attachment.mime ? { mimeType: attachment.mime } : {}),
+        name: entry.attachment.name || "attachment",
+        bytes: entry.bytes,
+        ...(entry.attachment.mime ? { mimeType: entry.attachment.mime } : {}),
       };
     } catch (error) {
       mapPstError(error);

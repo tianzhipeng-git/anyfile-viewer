@@ -47,7 +47,7 @@
 | `@anyfile/viewer-protocol` | 插件协议、错误类型与本地化辅助 |
 | `@anyfile/viewer-ui` | 共享 Inspector UI Kit 原语与宿主主题变量 |
 | `@zip.js/zip.js@2.8.60` | ZIP 目录读取与所需条目解压 |
-| `libarchive 3.8.9` + `liblzma 5.8.3`（`/vendor/comic-archive/3.8.9-anyfile.1/`） | 7z 目录读取与单个成员只读解压 |
+| `libarchive 3.8.9` + `liblzma 5.8.3`（`/vendor/comic-archive/3.8.9-anyfile.1/`） | 7z 目录读取与 7z / RAR 单个成员只读解压 |
 
 TAR 与各压缩包装格式的解析为项目内自研；gzip TAR 扫描使用浏览器 `DecompressionStream`。此外，本包向电子书插件导出受限的归档读取工具，这些工具的解压用途与本插件元数据界面分开。
 
@@ -57,7 +57,7 @@ TAR 与各压缩包装格式的解析为项目内自研；gzip TAR 扫描使用�
 
 - `inspect`：格式、条目/文件/目录数、总大小与压缩后大小、压缩方法、加密与不安全路径计数、容器字段。
 - `read` 目标：`entries`（路径、类型、大小、压缩后大小、时间、方法、备注的 Markdown 表格，`row:` 游标，支持 `filter`）；`fields`（容器字段列表）；`entry:<path>`（单个成员正文，最多解压前 1 MiB，`offset:` 游标分页；二进制成员只报告大小）。默认读 `entries`，无条目时读 `fields`。
-- 成员正文与 `--entry`（`openEntry`）支持 ZIP 派生/JMOD 的 Stored/Deflate 条目、7z（128 MiB 输入上限内）、TAR 与 gzip TAR；`inspect` 最多列出 50 个成员目标。RAR 成员返回 `unsupported-capability`，加密 ZIP / 加密 7z 成员或加密 7z 文件头返回 `encrypted-file`。不支持 `render`。
+- 成员正文与 `--entry`（`openEntry`）支持 ZIP 派生/JMOD 的 Stored/Deflate 条目、7z 与 RAR 4.x/5.x（128 MiB 输入上限内，含 SFX 偏移）、TAR 与 gzip TAR；`inspect` 最多列出 50 个成员目标。加密 ZIP / 7z / RAR 成员或加密 7z / RAR 文件头返回 `encrypted-file`。不支持 `render`。
 
 ## 已知限制
 
@@ -66,7 +66,7 @@ TAR 与各压缩包装格式的解析为项目内自研；gzip TAR 扫描使用�
 - **raw DEFLATE / Brotli**：无独立容器目录，只能展示流级元数据
 - **加密 ZIP**：普通条目加密仍可列出未加密中央目录中的元数据；中央目录加密时仅显示限制说明，不请求密码，也不解密内容。
 - **7z**：输入上限 128 MiB；文件头加密时仅展示 32 字节起始头元数据与限制说明，不解密条目或文件头；不支持分卷 7z。
-- **RAR**：不解压条目；文件头加密时无法列出目录；分卷归档只展示当前所选卷
+- **RAR**：Web 端只展示目录元数据；Agent `./extract` 通过 libarchive WASM 按需解压单个成员（128 MiB 输入上限）；文件头加密时无法列出目录；分卷归档只展示当前所选卷
 - **超大归档**：ZIP 中央目录或 TAR 头扫描可能较慢，但设计上避免全量读入
 - 部分扩展名（如 `.docx`）在此插件中仅作为 ZIP 容器识别，实际文档预览由对应 Office 插件负责
 
