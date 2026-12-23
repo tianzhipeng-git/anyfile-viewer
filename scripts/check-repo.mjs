@@ -238,6 +238,44 @@ if (existsSync("viewer/agent/src")) {
   }
 }
 
+// Upstream credits and license asset versions must match installed npm packages.
+const npmVersions = new Map();
+for (const path of ["package.json", ...pluginDirectories.map((name) => join("viewer/plugins", name, "package.json"))]) {
+  const pkg = readJson(path);
+  for (const [name, spec] of Object.entries({ ...pkg.dependencies, ...pkg.devDependencies })) {
+    if (name.startsWith("@anyfile/") || name.startsWith("@types/")) continue;
+    const version = spec.startsWith("npm:") ? spec.slice(spec.lastIndexOf("@") + 1) : spec;
+    if (!/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(version)) continue;
+    npmVersions.set(name, (npmVersions.get(name) ?? new Set()).add(version));
+  }
+}
+for (const [name, versions] of npmVersions) {
+  if (versions.size > 1) fail(`npm dependency ${name} is declared with conflicting versions: ${[...versions].join(" / ")}`);
+}
+const upstreamKey = (text) => text.toLowerCase().replace(/[^a-z0-9]/g, "");
+for (const [, args] of read("src/content/plugins.ts").matchAll(/upstream\(((?:"[^"]*"\s*,?\s*)+)\)/g)) {
+  const [name, version, , , , , noticeUrl] = [...args.matchAll(/"([^"]*)"/g)].map((part) => part[1]);
+  const parts = version.split("/").map((part) => part.trim());
+  for (const [pkg, versions] of npmVersions) {
+    const key = upstreamKey(pkg.slice(pkg.lastIndexOf("/") + 1));
+    const target = upstreamKey(name);
+    if ((key !== target && !key.includes(target) && !target.includes(key)) || [...versions].some((item) => parts.includes(item))) continue;
+    fail(`src/content/plugins.ts: upstream "${name}" ${version} does not match installed ${pkg} ${[...versions].join(" / ")}`);
+  }
+  const licensePath = noticeUrl?.match(/^\/vendor\/licenses\/([^/]+)\/([^/]+)\//);
+  if (licensePath && !parts.includes(licensePath[2])) fail(`src/content/plugins.ts: upstream "${name}" ${version} does not match its notice URL ${noticeUrl}`);
+}
+const licenseAssetPaths = [
+  ...[...read("scripts/prepare-license-assets.mjs").matchAll(/licenses\/([^/"'\s]+)\/([^/"'\s]+)/g)].map((match) => [match[1], match[2]]),
+  ...(existsSync("licenses")
+    ? readdirSync("licenses", { withFileTypes: true }).filter((entry) => entry.isDirectory())
+      .flatMap((entry) => readdirSync(join("licenses", entry.name)).map((version) => [entry.name, version]))
+    : []),
+];
+for (const [pkg, version] of new Map(licenseAssetPaths.map((path) => [path.join("/"), path])).values()) {
+  if (!npmVersions.get(pkg)?.has(version)) fail(`license assets: ${pkg} ${version} does not match installed ${pkg} ${[...(npmVersions.get(pkg) ?? [])].join(" / ") || "(missing)"}`);
+}
+
 if (!existsSync("docs/format-matrix.md") || read("docs/format-matrix.md") !== buildFormatMatrixMarkdown(".")) {
   fail("docs/format-matrix.md is out of date; run pnpm generate:format-matrix");
 }

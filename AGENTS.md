@@ -36,7 +36,7 @@
 | `pnpm test viewer/agent` | Agent 宿主与 CLI/MCP 测试 | 改动 `viewer/agent` 时 |
 | `pnpm exec vitest related <files>` | 只跑受改动文件影响的测试 | 开发循环 |
 
-`scripts/check-repo.mjs` 强制：文件不超过 600 行、入库文件不超过 2 MiB、插件接线完整（policies / 根依赖 / 注册 / 站点 Manifest）、插件有 README、测试和真实样例、Manifest 与 `./probe` 纯净、禁止插件内联 WASM URL 或手写 bundler ignore 注释、Web 与 Agent 双宿主边界隔离、导出 `./extract` 的插件含 Node 合规测试、不导入其他插件根入口。其中的 allowlist 只减不增。
+`scripts/check-repo.mjs` 强制：文件不超过 600 行、入库文件不超过 2 MiB、插件接线完整（policies / 根依赖 / 注册 / 站点 Manifest）、插件有 README、测试和真实样例、Manifest 与 `./probe` 纯净、禁止插件内联 WASM URL 或手写 bundler ignore 注释、Web 与 Agent 双宿主边界隔离、导出 `./extract` 的插件含 Node 合规测试、不导入其他插件根入口、上游署名与许可资产版本与依赖一致。其中的 allowlist 只减不增。
 
 # 硬性规则
 - 测试不联网、不依赖本机私有文件（私有/大样例只能用环境变量开启的可选测试）。
