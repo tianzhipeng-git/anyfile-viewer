@@ -11,8 +11,8 @@ Browse the searchable online directory at [`/en/formats`](https://www.anyfile.to
 | Unique declared extensions | 491 |
 | Agent structured extraction (`inspect` / `read`) | 75 |
 | Agent read-only SQL (`query`) | 3 |
-| Agent fast Node PNG render (`renderImage`) | 12 |
-| Agent headless Chromium render (`render`) | 67 |
+| Agent fast Node PNG render (`renderImage`) | 13 |
+| Agent headless Chromium render (`render`) | 66 |
 
 ## Plugin Capability Matrix
 
@@ -89,7 +89,7 @@ Browse the searchable online directory at [`/en/formats`](https://www.anyfile.to
 | `print-3d` | [`print-3d`](../viewer/plugins/print-3d/README.md) | `.3mf`, `.amf` | Yes | Yes | — | Chromium PNG | — | none |
 | `safe-svg` | [`svg`](../viewer/plugins/svg/README.md) | `.svg`, `.svgz` | Yes | Yes | — | Chromium PNG | — | none |
 | `scene-3d` | [`scene-3d`](../viewer/plugins/scene-3d/README.md) | `.splat`, `.spz`, `.usd`, `.usda`, `.usdc`, `.usdz` | Yes | Yes | — | Chromium PNG | — | none |
-| `scientific-data` | [`scientific-data`](../viewer/plugins/scientific-data/README.md) | `.h5`, `.hdf5`, `.mat`, `.nc`, `.nc4` | Yes | Yes | — | Chromium PNG | — | none |
+| `scientific-data` | [`scientific-data`](../viewer/plugins/scientific-data/README.md) | `.h5`, `.hdf5`, `.mat`, `.nc`, `.nc4` | Yes | Yes | — | Node PNG | — | none |
 | `self-describing-binary` | [`self-describing-binary`](../viewer/plugins/self-describing-binary/README.md) | `.bson`, `.cbor`, `.mpk`, `.msgpack` | Yes | Yes | — | Chromium PNG | — | none |
 | `sqlite-database` | [`sqlite`](../viewer/plugins/sqlite/README.md) | `.db`, `.sqlite`, `.sqlite3` | Yes | Yes | Yes | Chromium PNG | — | none |
 | `statistical-data` | [`stat-data`](../viewer/plugins/stat-data/README.md) | `.dta`, `.por`, `.sas7bdat`, `.sav`, `.xpt`, `.zsav` | Yes | Yes | — | Chromium PNG | — | none |

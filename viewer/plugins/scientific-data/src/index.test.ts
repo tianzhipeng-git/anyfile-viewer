@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
-import { validateManifest, type Locale } from "@anyfile/viewer-protocol";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { validateManifest, ViewerError, type Locale } from "@anyfile/viewer-protocol";
 import { createViewerTestContext, type ViewerTestContext } from "@anyfile/viewer-test";
 import { scientificDataPlugin } from "./index";
 import { scientificDataManifest } from "./manifest";
@@ -93,5 +93,68 @@ describe("scientificDataPlugin UI and lifecycle", () => {
     expect(active.container.childElementCount).toBeGreaterThan(0);
     active.abortController.abort();
     expect(active.container.innerHTML).toBe("");
+  });
+
+  it("captures 2D heatmap slices via captureImage with target, downscale, abort, and dispose guards", async () => {
+    const capturedSizes: Array<{ width: number; height: number }> = [];
+    const getContextSpy = vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(function (
+      this: HTMLCanvasElement,
+    ) {
+      return {
+        createImageData: (width: number, height: number) => ({
+          width,
+          height,
+          data: new Uint8ClampedArray(width * height * 4),
+        }),
+        putImageData: (img: { width: number; height: number }) => {
+          capturedSizes.push({ width: img.width, height: img.height });
+        },
+      } as unknown as CanvasRenderingContext2D;
+    });
+    const toBlobSpy = vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation(function (
+      callback: BlobCallback,
+    ) {
+      callback(new Blob([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], { type: "image/png" }));
+    });
+
+    try {
+      const ctx = contextFor("ocean-grid.nc", "en");
+      const controller = await scientificDataPlugin.open(ctx.context);
+      expect(typeof controller.captureImage).toBe("function");
+
+      const defaultBlob = await controller.captureImage!({ maxDimension: 64 });
+      expect(defaultBlob.type).toBe("image/png");
+      expect(capturedSizes.at(-1)).toEqual({ width: 5, height: 4 });
+
+      const sliceBlob = await controller.captureImage!({ target: "dataset:/temp:1", maxDimension: 64 });
+      expect(sliceBlob.type).toBe("image/png");
+      expect(capturedSizes.at(-1)).toEqual({ width: 5, height: 4 });
+
+      await controller.captureImage!({ target: "dataset:/temp", maxDimension: 3 });
+      expect(capturedSizes.at(-1)!.width).toBeLessThanOrEqual(3);
+      expect(capturedSizes.at(-1)!.height).toBeLessThanOrEqual(3);
+
+      await expect(controller.captureImage!({ target: "dataset:/lat", maxDimension: 64 })).rejects.toMatchObject({
+        code: "target-not-found",
+      });
+      await expect(controller.captureImage!({ target: "summary", maxDimension: 64 })).rejects.toMatchObject({
+        code: "target-not-found",
+      });
+      await expect(controller.captureImage!({ maxDimension: 0 })).rejects.toMatchObject({
+        code: "invalid-argument",
+      });
+
+      const aborted = new AbortController();
+      aborted.abort();
+      await expect(
+        controller.captureImage!({ maxDimension: 64, signal: aborted.signal }),
+      ).rejects.toMatchObject({ name: "AbortError" });
+
+      await controller.dispose();
+      await expect(controller.captureImage!({ maxDimension: 64 })).rejects.toBeInstanceOf(ViewerError);
+    } finally {
+      getContextSpy.mockRestore();
+      toBlobSpy.mockRestore();
+    }
   });
 });
