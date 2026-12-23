@@ -61,6 +61,28 @@ describe("archive probe", () => {
     await expect(probeArchive(context(zipFixture(), "misnamed.7z"))).resolves.toBe(1);
   });
 
+  it("recognizes compound .tar.bz2, .tar.xz, and .tar.zst at level 2 while keeping plain wrappers at level 1", async () => {
+    const bz2 = new Uint8Array(readFileSync(resolve(process.cwd(), "examples/archive.tar.bz2")));
+    const xz = new Uint8Array(readFileSync(resolve(process.cwd(), "examples/archive.tar.xz")));
+    const zst = new Uint8Array(readFileSync(resolve(process.cwd(), "examples/archive.tar.zst")));
+    for (const [bytes, names] of [
+      [bz2, ["archive.tar.bz2", "archive.tbz2", "archive.tbz"]],
+      [xz, ["archive.tar.xz", "archive.txz"]],
+      [zst, ["archive.tar.zst", "archive.tar.zstd", "archive.tzst"]],
+    ] as const) {
+      for (const name of names) {
+        await expect(probeArchive(context(bytes, name))).resolves.toBe(2);
+      }
+    }
+    await expect(probeArchive(context(bz2, "plain.bz2"))).resolves.toBe(1);
+    await expect(probeArchive(context(xz, "plain.xz"))).resolves.toBe(1);
+    await expect(probeArchive(context(zst, "plain.zst"))).resolves.toBe(1);
+    const fake = new TextEncoder().encode("not compressed");
+    for (const name of ["fake.tar.bz2", "fake.tar.xz", "fake.tar.zst"]) {
+      await expect(probeArchive(context(fake, name))).resolves.toBe(0);
+    }
+  });
+
   it("propagates cancellation before reading", async () => {
     const controller = new AbortController();
     controller.abort();

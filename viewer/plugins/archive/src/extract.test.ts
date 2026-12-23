@@ -33,6 +33,9 @@ describe("archive ./extract", () => {
       { name: "archive.zip", filePath: resolve(EXAMPLES, "archive.zip"), invalidBytes: NOT_ARCHIVE, filter: "txt", smallMaxBytes: 160 },
       { name: "archive.tar", filePath: resolve(EXAMPLES, "archive.tar"), invalidBytes: NOT_ARCHIVE, filter: "payload" },
       { name: "package.tgz", filePath: resolve(EXAMPLES, "package.tgz"), targetId: "entry:payload/资料/说明.txt", smallMaxBytes: 32 },
+      { name: "archive.tar.bz2", filePath: resolve(EXAMPLES, "archive.tar.bz2"), targetId: "entry:payload/资料/说明.txt", smallMaxBytes: 32 },
+      { name: "archive.tar.xz", filePath: resolve(EXAMPLES, "archive.tar.xz"), targetId: "entry:payload/资料/说明.txt", smallMaxBytes: 32 },
+      { name: "archive.tar.zst", filePath: resolve(EXAMPLES, "archive.tar.zst"), targetId: "entry:payload/资料/说明.txt", smallMaxBytes: 32 },
       { name: "module.jmod", filePath: resolve(EXAMPLES, "module.jmod"), unsupportedFilterTargetId: "entry:README.txt" },
       { name: "archive.rar", filePath: resolve(EXAMPLES, "archive.rar"), invalidBytes: NOT_ARCHIVE },
       { name: "archive.7z", filePath: resolve(EXAMPLES, "archive.7z"), invalidBytes: NOT_ARCHIVE, filter: "readme", unsupportedFilterTargetId: "entry:docs/readme.txt" },
@@ -220,5 +223,46 @@ describe("archive ./extract", () => {
     const corrupted = new Uint8Array(readFileSync(resolve(EXAMPLES, "archive.7z")));
     corrupted[10] ^= 0xff;
     await expect(extractor.inspect(context("broken.7z", corrupted))).rejects.toMatchObject({ code: "invalid-file" });
+  });
+
+  it.each([
+    ["archive.tar.bz2", "bzip2 + TAR"],
+    ["archive.tar.xz", "XZ + TAR"],
+    ["archive.tar.zst", "Zstandard + TAR"],
+  ])("inspects, reads, and opens entries from %s", async (fileName, formatLabel) => {
+    const info = await extractor.inspect(context(fileName));
+    expect(info.metadata).toMatchObject({ format: formatLabel, kind: "archive" });
+    expect(info.targets.map(({ id }) => id)).toEqual(
+      expect.arrayContaining(["entries", "fields", "entry:payload/README.txt", "entry:payload/资料/说明.txt"]),
+    );
+
+    const listing = await read(fileName);
+    expect(listing.content).toContain("payload/README.txt");
+    expect(listing.content).toContain("payload/资料/说明.txt");
+
+    expect((await read(fileName, "entry:payload/README.txt")).content).toContain("Anyfile archive metadata viewer example.");
+    expect((await read(fileName, "entry:payload/资料/说明.txt")).content).toContain("不应读取其 payload");
+
+    const opened = await extractor.openEntry!(context(fileName), {
+      entry: "entry:payload/README.txt",
+      maxBytes: 1024,
+    });
+    expect(opened.name).toBe("README.txt");
+    expect(new TextDecoder().decode(opened.bytes)).toContain("Anyfile archive metadata viewer example.");
+
+    const bare = await extractor.openEntry!(context(fileName), {
+      entry: "payload/资料/说明.txt",
+      maxBytes: 1024,
+    });
+    expect(bare.name).toBe("说明.txt");
+    expect(new TextDecoder().decode(bare.bytes)).toContain("不应读取其 payload");
+
+    await expect(
+      extractor.openEntry!(context(fileName), { entry: "payload/README.txt", maxBytes: 8 }),
+    ).rejects.toMatchObject({ code: "resource-limit" });
+
+    await expect(
+      extractor.openEntry!(context(fileName), { entry: "missing.txt", maxBytes: 1024 }),
+    ).rejects.toMatchObject({ code: "target-not-found" });
   });
 });

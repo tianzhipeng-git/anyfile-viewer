@@ -16,6 +16,9 @@ const PDF_ATTACHMENT_SAMPLE = resolve(
 const SQLITE_SAMPLE = resolve(REPO_ROOT, "viewer/plugins/sqlite/examples/sample.sqlite");
 const SEVEN_ZIP_SAMPLE = resolve(REPO_ROOT, "viewer/plugins/archive/examples/archive.7z");
 const RAR_SAMPLE = resolve(REPO_ROOT, "viewer/plugins/archive/examples/archive.rar");
+const TAR_BZ2_SAMPLE = resolve(REPO_ROOT, "viewer/plugins/archive/examples/archive.tar.bz2");
+const TAR_XZ_SAMPLE = resolve(REPO_ROOT, "viewer/plugins/archive/examples/archive.tar.xz");
+const TAR_ZST_SAMPLE = resolve(REPO_ROOT, "viewer/plugins/archive/examples/archive.tar.zst");
 const PST_SAMPLE = resolve(REPO_ROOT, "viewer/plugins/pst/examples/dist-list.pst");
 
 describe("@anyfile/agent --entry routing and candidate fallback", { timeout: 60_000 }, () => {
@@ -188,5 +191,22 @@ describe("@anyfile/agent --entry routing and candidate fallback", { timeout: 60_
     const embeddedRead = await service.readFile(PST_SAMPLE, { entries: [embMatch![1]] });
     expect(embeddedRead.pluginId).toBe("ace-code-text");
     expect(embeddedRead.content).toContain("This is the appointment at 9");
+  });
+
+  it("inspects and reads nested files inside .tar.bz2, .tar.xz, and .tar.zst via --entry", async () => {
+    for (const [sample, format] of [
+      [TAR_BZ2_SAMPLE, "bzip2 + TAR"],
+      [TAR_XZ_SAMPLE, "XZ + TAR"],
+      [TAR_ZST_SAMPLE, "Zstandard + TAR"],
+    ] as const) {
+      const inspected = await service.inspectFile(sample);
+      expect(inspected.pluginId).toBe("archive-metadata-viewer");
+      expect(inspected.metadata.format).toBe(format);
+      expect(inspected.targets.map((target) => target.id)).toContain("entry:payload/README.txt");
+
+      const nested = await service.readFile(sample, { entries: ["payload/README.txt"] });
+      expect(nested.pluginId).toBe("ace-code-text");
+      expect(nested.content).toContain("Anyfile archive metadata viewer example.");
+    }
   });
 });

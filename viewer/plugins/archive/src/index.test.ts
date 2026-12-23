@@ -458,8 +458,9 @@ describe("archive metadata viewer", () => {
     ["package.egg", "README.txt"],
     ["application.pyz", "README.txt"],
     ["application.pyzw", "README.txt"],
-    ["archive.tar.xz", "未扫描内部归档"],
-    ["archive.tar.zst", "未扫描内部归档"],
+    ["archive.tar.bz2", "payload/README.txt"],
+    ["archive.tar.xz", "payload/README.txt"],
+    ["archive.tar.zst", "payload/README.txt"],
     ["sample.gz", "gzip"],
     ["sample.xz", "XZ"],
     ["sample.zst", "Zstandard"],
@@ -513,5 +514,46 @@ describe("archive metadata viewer", () => {
     });
     expect(rar.container.querySelector("[data-archive-preview]")).toBeNull();
     await rarController.dispose();
+  });
+
+  it.each([
+    ["archive.tar.bz2", "bzip2 + TAR"],
+    ["archive.tar.xz", "XZ + TAR"],
+    ["archive.tar.zst", "Zstandard + TAR"],
+  ])("streams inner TAR entries and previews members for %s", async (name, label) => {
+    const test = exampleContext(name);
+    const opened: Array<{ readonly file: File; readonly label?: string }> = [];
+    const controller = await archiveMetadataViewer.open({
+      ...test.context,
+      openNestedFile: (request) => opened.push(request),
+    });
+    expect(test.container.textContent).toContain(label);
+    expect(test.container.textContent).toContain("payload/资料/说明.txt");
+    const button = test.container.querySelector<HTMLButtonElement>('[data-archive-preview="payload/README.txt"]');
+    expect(button).not.toBeNull();
+    button!.click();
+    await vi.waitFor(() => expect(opened).toHaveLength(1));
+    expect(opened[0].file.name).toBe("README.txt");
+    expect(await opened[0].file.text()).toContain("Anyfile archive metadata viewer example.");
+    await controller.dispose();
+  });
+
+  it.each([
+    ["sample.bz2", "logs.tar.bz2", "bzip2"],
+    ["sample.xz", "logs.tar.xz", "XZ"],
+    ["sample.zst", "logs.tar.zst", "Zstandard"],
+  ])("falls back to wrapper metadata when %s renamed to %s is not TAR", async (sample, renamed, expected) => {
+    const bytes = Uint8Array.from(readFileSync(join(process.cwd(), "examples", sample)));
+    const test = contextFor(bytes, renamed);
+    const controller = await archiveMetadataViewer.open(test.context);
+    expect(test.container.textContent).toContain(expected);
+    expect(test.container.textContent).not.toContain("+ TAR");
+    await controller.dispose();
+  });
+
+  it("rejects oversized Zstandard window in compound TAR before decompressing", async () => {
+    const largeWindow = Uint8Array.of(0x28, 0xb5, 0x2f, 0xfd, 0, 0xf8, 0);
+    await expect(archiveMetadataViewer.open(contextFor(largeWindow, "bomb.tar.zst").context))
+      .rejects.toMatchObject({ code: "resource-limit" });
   });
 });
