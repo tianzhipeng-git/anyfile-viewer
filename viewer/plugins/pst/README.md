@@ -31,7 +31,7 @@
 ## 已知限制
 
 - 只读；不支持全文搜索与按列排序（列表按内容表存储顺序分页）。
-- 日历、联系人、任务等项目只显示通用邮件字段；内嵌邮件附件（attach method 5）只列出不展开；不解析命名属性映射。
+- 日历、联系人、任务等项目只显示通用邮件字段；Web 端内嵌邮件附件（attach method 5）只列出不展开，Agent `./extract` 支持通过 `openEntry`（`--entry attachment:<msgNid>:<attNid>`，含多层嵌套附件链）导出为 Markdown 读取；不解析命名属性映射。
 - 不支持高强度（cyclic）加密归档（probe 返回 0）；PST 密码仅由 Outlook 校验，不影响读取。
 - 上限：单节点数据 64 MiB、单附件 512 MiB、内嵌图片合计 32 MiB、子节点 10 万、单文件夹子文件夹 1 万；超出以 `resource-limit` 报错或跳过。
 - 未有可再分发的 ANSI 样例，ANSI 路径按规范实现、未经真实文件验证。

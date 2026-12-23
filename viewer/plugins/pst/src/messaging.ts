@@ -2,8 +2,9 @@
  * Messaging layer of [MS-PST]: message store, folder hierarchy, contents tables,
  * messages, recipients and attachments. All reads are lazy and bounded.
  */
+import { u32 } from "./header";
 import { NodeDatabase, type PstNode } from "./ndb";
-import { PropertyContext, TableContext, type PropValue, type TableRow } from "./ltp";
+import { PT, PropertyContext, TableContext, type PropValue, type TableRow } from "./ltp";
 import { PST_LIMITS, PstError, invalid } from "./types";
 
 const NID_MESSAGE_STORE = 0x21;
@@ -83,6 +84,10 @@ export interface AttachmentInfo {
   readonly contentId: string;
   readonly embeddedMessage: boolean;
 }
+
+export type AttachmentEntry =
+  | { readonly kind: "binary"; readonly attachment: AttachmentInfo; readonly bytes: Uint8Array }
+  | { readonly kind: "embedded-message"; readonly attachment: AttachmentInfo; readonly detail: MessageDetail };
 
 export interface MessageDetail {
   readonly nid: number;
@@ -210,6 +215,10 @@ export class PstArchive {
 
   async message(nid: number): Promise<MessageDetail> {
     const node = await this.requireNode(nid);
+    return this.readMessageNode(node);
+  }
+
+  private async readMessageNode(node: PstNode): Promise<MessageDetail> {
     const pc = await PropertyContext.open(this.ndb, node);
     const subnodes = await this.ndb.subnodes(node);
     const recipients: Recipient[] = [];
@@ -242,7 +251,7 @@ export class PstArchive {
     const html = decodeHtml(await pc.get(PROP.html), num(await pc.get(PROP.internetCodepage)));
     const rtf = await pc.get(PROP.rtfCompressed);
     return {
-      nid,
+      nid: node.nid,
       subject: cleanSubject(await pc.string(PROP.subject)),
       from: (await pc.string(PROP.senderName)) || (await pc.string(PROP.sentRepresentingName)),
       fromAddress: (await pc.string(PROP.senderSmtp)) || (await pc.string(PROP.senderEmail)),
@@ -269,6 +278,75 @@ export class PstArchive {
       contentId: await pc.string(PROP.attachContentId),
       embeddedMessage: (await pc.get(PROP.attachMethod)) === 5,
     };
+  }
+
+  private async embeddedMessageNode(attachmentNode: PstNode): Promise<PstNode> {
+    const pc = await PropertyContext.open(this.ndb, attachmentNode);
+    const raw = await pc.get(PROP.attachData);
+    if (pc.type(PROP.attachData) !== PT.object || typeof raw !== "number") {
+      throw new PstError("unsupported", "Embedded message attachment has no object data.");
+    }
+    const objectBytes = await pc.heap.hnid(raw);
+    if (objectBytes.length < 4) invalid("Corrupt embedded message object.");
+    const embeddedNid = u32(objectBytes, 0);
+    const embeddedNode = (await this.ndb.subnodes(attachmentNode)).get(embeddedNid);
+    if (!embeddedNode) invalid("Missing embedded message subnode.");
+    return embeddedNode;
+  }
+
+  private async findAttachmentSubnode(messageNode: PstNode, attachmentNid: number): Promise<PstNode | null> {
+    const subnodes = await this.ndb.subnodes(messageNode);
+    const attachmentTable = subnodes.get(NID_ATTACHMENT_TABLE);
+    if (!attachmentTable) return null;
+    const table = await TableContext.open(this.ndb, attachmentTable);
+    const rows = await table.rows(0, Math.min(table.rowCount, PST_LIMITS.maxAttachments), []);
+    for (const row of rows) {
+      if (num(row.get(0x67f2)) === attachmentNid) {
+        return subnodes.get(attachmentNid) ?? null;
+      }
+    }
+    return null;
+  }
+
+  /** Reads either a binary attachment or an embedded message attachment (following nested chains). */
+  async attachmentEntry(
+    messageNid: number,
+    attachmentNids: readonly number[],
+    limit: number = PST_LIMITS.maxAttachmentBytes,
+  ): Promise<AttachmentEntry | null> {
+    if (attachmentNids.length === 0) return null;
+    let currentMessage = await this.ndb.node(messageNid);
+    if (!currentMessage) return null;
+    let currentAttachmentNode: PstNode | null = null;
+    let currentAttachmentInfo: AttachmentInfo | null = null;
+
+    for (let i = 0; i < attachmentNids.length; i += 1) {
+      const sub = await this.findAttachmentSubnode(currentMessage, attachmentNids[i]);
+      if (!sub) return null;
+      const info = await this.attachmentInfo(sub);
+      currentAttachmentNode = sub;
+      currentAttachmentInfo = info;
+      if (i < attachmentNids.length - 1) {
+        if (!info.embeddedMessage) {
+          throw new PstError("unsupported", "Attachment is not an embedded message.");
+        }
+        currentMessage = await this.embeddedMessageNode(sub);
+      }
+    }
+
+    if (!currentAttachmentNode || !currentAttachmentInfo) return null;
+    if (currentAttachmentInfo.embeddedMessage) {
+      const embeddedNode = await this.embeddedMessageNode(currentAttachmentNode);
+      const detail = await this.readMessageNode(embeddedNode);
+      return { kind: "embedded-message", attachment: currentAttachmentInfo, detail };
+    }
+    if (currentAttachmentInfo.size !== null && currentAttachmentInfo.size > limit) {
+      throw new PstError("resource-limit", `Attachment exceeds the ${limit} byte extraction limit.`);
+    }
+    const pc = await PropertyContext.open(this.ndb, currentAttachmentNode);
+    const data = await pc.get(PROP.attachData, limit);
+    if (!(data instanceof Uint8Array)) throw new PstError("unsupported", "Attachment has no binary data.");
+    return { kind: "binary", attachment: currentAttachmentInfo, bytes: data };
   }
 
   /** Reads attachment bytes (by-value attachments only). */

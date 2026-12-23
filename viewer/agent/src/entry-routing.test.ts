@@ -15,6 +15,8 @@ const PDF_ATTACHMENT_SAMPLE = resolve(
 );
 const SQLITE_SAMPLE = resolve(REPO_ROOT, "viewer/plugins/sqlite/examples/sample.sqlite");
 const SEVEN_ZIP_SAMPLE = resolve(REPO_ROOT, "viewer/plugins/archive/examples/archive.7z");
+const RAR_SAMPLE = resolve(REPO_ROOT, "viewer/plugins/archive/examples/archive.rar");
+const PST_SAMPLE = resolve(REPO_ROOT, "viewer/plugins/pst/examples/dist-list.pst");
 
 describe("@anyfile/agent --entry routing and candidate fallback", { timeout: 60_000 }, () => {
   let tempDir = "";
@@ -165,5 +167,26 @@ describe("@anyfile/agent --entry routing and candidate fallback", { timeout: 60_
     const nested = await service.readFile(SEVEN_ZIP_SAMPLE, { entries: ["meta.json"] });
     expect(nested.pluginId).toBe("ace-code-text");
     expect(nested.content).toContain('"format":"7z"');
+  });
+
+  it("inspects and reads nested files inside a RAR archive and embedded PST messages via --entry", async () => {
+    const rarInspected = await service.inspectFile(RAR_SAMPLE);
+    expect(rarInspected.pluginId).toBe("archive-metadata-viewer");
+    expect(rarInspected.targets.map((target) => target.id)).toContain("entry:资料/说明.txt");
+
+    const rarRead = await service.readFile(RAR_SAMPLE, { entries: ["资料/说明.txt"] });
+    expect(rarRead.pluginId).toBe("ace-code-text");
+    expect(rarRead.content).toBe("unicode RAR payload\n");
+
+    const pstListing = await service.readFile(PST_SAMPLE);
+    const msgMatch = /\|\s*(message:[0-9a-f]+)\s*\|/i.exec(pstListing.content);
+    expect(msgMatch).not.toBeNull();
+    const pstMessage = await service.readFile(PST_SAMPLE, { target: msgMatch![1] });
+    const embMatch = /`(attachment:[0-9a-f]+:[0-9a-f]+)`/i.exec(pstMessage.content);
+    expect(embMatch).not.toBeNull();
+
+    const embeddedRead = await service.readFile(PST_SAMPLE, { entries: [embMatch![1]] });
+    expect(embeddedRead.pluginId).toBe("ace-code-text");
+    expect(embeddedRead.content).toContain("This is the appointment at 9");
   });
 });
