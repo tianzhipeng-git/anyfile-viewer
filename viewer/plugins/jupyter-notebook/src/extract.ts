@@ -1,24 +1,32 @@
+import jpeg from "jpeg-js";
 import {
   AgentError,
   abortError,
+  downscaleRgba,
   isViewerAbortError,
   paginateLines,
   parsePositionCursor,
   renderMarkdownTablePage,
   type ExtractContext,
+  type ExtractedEntryFile,
   type InspectPayload,
   type ReadParams,
   type ReadResult,
+  type RgbaImage,
   type StructuredExtractor,
   type TargetEntry,
 } from "@anyfile/viewer-protocol";
+import { decodePng } from "@anyfile/viewer-rendering/png-decode";
 
+import { decodeNotebookImage, MAX_SINGLE_IMAGE_BYTES } from "./images";
 import { readNotebook } from "./load";
-import type { NotebookCell, NotebookDocument } from "./parser";
+import type { NotebookCell, NotebookDocument, NotebookImage } from "./parser";
 
 const PLUGIN_ID = "jupyter-notebook";
 const MAX_CELL_TARGETS = 200;
+const MAX_IMAGE_TARGETS = 100;
 const MAX_CELL_SOURCE_BYTES = 64 * 1024;
+const MAX_RENDER_PIXELS = 64_000_000;
 const CELL_COLUMNS = ["#", "Type", "In", "Lines", "Outputs", "Preview"];
 
 async function load(context: ExtractContext): Promise<NotebookDocument> {
@@ -105,18 +113,117 @@ function cellDetail(cell: NotebookCell): string[] {
   return lines;
 }
 
+function imageDetail(image: NotebookImage): string[] {
+  const lines = [
+    `# Embedded Image ${image.index} (${image.label})`,
+    "",
+    `- **Target**: \`image:${image.index}\``,
+    `- **Filename**: \`${image.filename}\``,
+    `- **Cell**: \`cell:${image.cellIndex + 1}\` (output ${image.outputIndex + 1})`,
+    `- **MIME type**: ${image.mimeType}`,
+    `- **Estimated size**: ${image.byteLength} bytes`,
+    `- **Extract via**: \`--entry image:${image.index}\``,
+  ];
+  if (isRenderableRaster(image)) {
+    lines.push(`- **Render natively via**: \`render --target image:${image.index}\``);
+  }
+  return lines;
+}
+
+function isRenderableRaster(image: NotebookImage): boolean {
+  return image.mimeType === "image/png" || image.mimeType === "image/jpeg";
+}
+
+function resolveImageEntry(images: readonly NotebookImage[], entry: string): NotebookImage | undefined {
+  const trimmed = entry.trim();
+  const normalized = trimmed.startsWith("entry:") ? trimmed.slice("entry:".length) : trimmed;
+  const match = /^image:([1-9]\d*)$/.exec(normalized);
+  if (match) return images[Number(match[1]) - 1];
+  const lower = normalized.toLowerCase();
+  return images.find((image) => image.filename.toLowerCase() === lower);
+}
+
+function pngDimensions(bytes: Uint8Array): { width: number; height: number } | undefined {
+  if (
+    bytes.byteLength < 24 ||
+    bytes[0] !== 0x89 ||
+    bytes[1] !== 0x50 ||
+    bytes[2] !== 0x4e ||
+    bytes[3] !== 0x47
+  ) {
+    return undefined;
+  }
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  return { width: view.getUint32(16), height: view.getUint32(20) };
+}
+
+function decodeRasterImage(image: NotebookImage, bytes: Uint8Array): RgbaImage {
+  let width: number;
+  let height: number;
+  let data: Uint8ClampedArray;
+
+  if (image.mimeType === "image/png") {
+    const size = pngDimensions(bytes);
+    if (!size || size.width < 1 || size.height < 1) {
+      throw new AgentError("invalid-file", `Embedded PNG image:${image.index} is invalid.`, { pluginId: PLUGIN_ID });
+    }
+    if (size.width * size.height > MAX_RENDER_PIXELS) {
+      throw new AgentError("resource-limit", `Embedded PNG image:${image.index} exceeds the pixel limit.`, {
+        pluginId: PLUGIN_ID,
+      });
+    }
+    try {
+      const decoded = decodePng(bytes);
+      width = decoded.width;
+      height = decoded.height;
+      data = decoded.rgba;
+    } catch (error) {
+      throw new AgentError("invalid-file", `Embedded PNG image:${image.index} could not be decoded.`, {
+        pluginId: PLUGIN_ID,
+        cause: error,
+      });
+    }
+  } else if (image.mimeType === "image/jpeg") {
+    try {
+      const decoded = jpeg.decode(bytes, {
+        useTArray: true,
+        formatAsRGBA: true,
+        maxResolutionInMP: MAX_RENDER_PIXELS / 1_000_000,
+        maxMemoryUsageInMB: 256,
+      });
+      width = decoded.width;
+      height = decoded.height;
+      data = new Uint8ClampedArray(decoded.data.buffer, decoded.data.byteOffset, decoded.data.byteLength);
+    } catch (error) {
+      throw new AgentError("invalid-file", `Embedded JPEG image:${image.index} could not be decoded.`, {
+        pluginId: PLUGIN_ID,
+        cause: error,
+      });
+    }
+  } else {
+    throw new AgentError(
+      "unsupported-capability",
+      `Embedded image:${image.index} (${image.mimeType}) cannot be rasterized natively in Node; use --entry to inspect or render via Chromium.`,
+      { pluginId: PLUGIN_ID },
+    );
+  }
+
+  if (width < 1 || height < 1 || width * height > MAX_RENDER_PIXELS) {
+    throw new AgentError("resource-limit", `Embedded image:${image.index} exceeds the pixel limit.`, {
+      pluginId: PLUGIN_ID,
+    });
+  }
+  return { width, height, data };
+}
+
 const notebookExtractor: StructuredExtractor = {
   async inspect(context: ExtractContext): Promise<InspectPayload> {
     const document = await load(context);
     const counts = { code: 0, markdown: 0, raw: 0, unknown: 0 };
     let outputs = 0;
-    let images = 0;
     for (const cell of document.cells) {
       counts[cell.cellType] += 1;
       outputs += cell.outputs.length;
-      for (const output of cell.outputs) {
-        if (output.kind === "result") images += output.images.length;
-      }
     }
     const targets: TargetEntry[] = [
       { id: "cells", title: "Notebook cells", kind: "table", size: document.cells.length },
@@ -129,6 +236,15 @@ const notebookExtractor: StructuredExtractor = {
         size: cell.source.length,
       });
     }
+    for (const image of document.images.slice(0, MAX_IMAGE_TARGETS)) {
+      targets.push({
+        id: `image:${image.index}`,
+        title: `${image.filename} (cell ${image.cellIndex + 1}, ${image.label})`,
+        kind: "entry",
+        size: image.byteLength,
+      });
+    }
+    const truncated = document.cells.length > MAX_CELL_TARGETS || document.images.length > MAX_IMAGE_TARGETS;
     return {
       metadata: {
         nbformat: document.nbformat,
@@ -140,11 +256,11 @@ const notebookExtractor: StructuredExtractor = {
         markdownCellCount: counts.markdown,
         rawCellCount: counts.raw,
         outputCount: outputs,
-        imageCount: images,
+        imageCount: document.images.length,
         sizeBytes: context.source.size,
       },
       targets,
-      ...(document.cells.length > MAX_CELL_TARGETS ? { targetsTruncated: true } : {}),
+      ...(truncated ? { targetsTruncated: true } : {}),
     };
   },
 
@@ -152,11 +268,19 @@ const notebookExtractor: StructuredExtractor = {
     const document = await load(context);
     const target = params.target ?? "cells";
     if (target === "cells") return readCells(document.cells, params);
-    const match = /^cell:(\d+)$/.exec(target);
-    const index = match ? Number(match[1]) - 1 : -1;
-    const cell = document.cells[index];
-    if (!cell) throw new AgentError("target-not-found", `Notebook target not found: "${target}".`, { pluginId: PLUGIN_ID });
-    let lines = cellDetail(cell);
+
+    let lines: string[];
+    const cellMatch = /^cell:(\d+)$/.exec(target);
+    if (cellMatch) {
+      const cell = document.cells[Number(cellMatch[1]) - 1];
+      if (!cell) throw new AgentError("target-not-found", `Notebook target not found: "${target}".`, { pluginId: PLUGIN_ID });
+      lines = cellDetail(cell);
+    } else {
+      const image = resolveImageEntry(document.images, target);
+      if (!image) throw new AgentError("target-not-found", `Notebook target not found: "${target}".`, { pluginId: PLUGIN_ID });
+      lines = imageDetail(image);
+    }
+
     const needle = params.filter?.trim().toLowerCase();
     if (needle) lines = lines.filter((line) => line.toLowerCase().includes(needle));
     const page = paginateLines(lines, params.cursor, params.maxBytes, PLUGIN_ID);
@@ -167,6 +291,113 @@ const notebookExtractor: StructuredExtractor = {
       ...(page.nextCursor ? { nextCursor: page.nextCursor } : {}),
       ...(needle ? { filterApplied: true } : {}),
     };
+  },
+
+  async openEntry(
+    context: ExtractContext,
+    params: { readonly entry: string; readonly maxBytes: number },
+  ): Promise<ExtractedEntryFile> {
+    const document = await load(context);
+    const image = resolveImageEntry(document.images, params.entry);
+    if (!image) {
+      throw new AgentError("target-not-found", `Notebook embedded image not found: "${params.entry}".`, {
+        pluginId: PLUGIN_ID,
+      });
+    }
+    const decoded = decodeNotebookImage(image, params.maxBytes);
+    if (!decoded.ok) {
+      if (decoded.reason === "too-large") {
+        throw new AgentError(
+          "resource-limit",
+          `Notebook embedded image "${image.filename}" exceeds the ${params.maxBytes} byte extraction limit.`,
+          { pluginId: PLUGIN_ID },
+        );
+      }
+      throw new AgentError(
+        "invalid-file",
+        `Notebook embedded image "${image.filename}" could not be decoded safely.`,
+        { pluginId: PLUGIN_ID },
+      );
+    }
+    return {
+      name: image.filename,
+      bytes: decoded.bytes,
+      mimeType: decoded.mimeType,
+    };
+  },
+
+  async renderImage(
+    context: ExtractContext,
+    params: { readonly target?: string; readonly maxDimension: number },
+  ): Promise<RgbaImage> {
+    if (!Number.isFinite(params.maxDimension) || params.maxDimension < 1) {
+      throw new AgentError(
+        "invalid-argument",
+        `maxDimension must be a positive number, received ${params.maxDimension}.`,
+        { pluginId: PLUGIN_ID },
+      );
+    }
+    const document = await load(context);
+    const target = params.target;
+    let image: NotebookImage | undefined;
+
+    if (!target || target === "cells") {
+      image = document.images.find(isRenderableRaster);
+      if (!image) {
+        throw new AgentError(
+          "unsupported-capability",
+          "This notebook has no embedded PNG or JPEG output images to render natively.",
+          { pluginId: PLUGIN_ID },
+        );
+      }
+    } else {
+      const cellMatch = /^cell:(\d+)$/.exec(target);
+      if (cellMatch) {
+        const cell = document.cells[Number(cellMatch[1]) - 1];
+        if (!cell) {
+          throw new AgentError("target-not-found", `Notebook render target not found: "${target}".`, {
+            pluginId: PLUGIN_ID,
+          });
+        }
+        image = document.images.find((candidate) => candidate.cellIndex === cell.index && isRenderableRaster(candidate));
+        if (!image) {
+          throw new AgentError(
+            "unsupported-capability",
+            `Cell ${cell.index + 1} has no embedded PNG or JPEG output images to render natively.`,
+            { pluginId: PLUGIN_ID },
+          );
+        }
+      } else {
+        image = resolveImageEntry(document.images, target);
+        if (!image) {
+          throw new AgentError("target-not-found", `Notebook render target not found: "${target}".`, {
+            pluginId: PLUGIN_ID,
+          });
+        }
+        if (!isRenderableRaster(image)) {
+          throw new AgentError(
+            "unsupported-capability",
+            `Target "${target}" (${image.mimeType}) cannot be rasterized natively in Node; use --entry to inspect or render via Chromium.`,
+            { pluginId: PLUGIN_ID },
+          );
+        }
+      }
+    }
+
+    const decoded = decodeNotebookImage(image, MAX_SINGLE_IMAGE_BYTES);
+    if (!decoded.ok) {
+      if (decoded.reason === "too-large") {
+        throw new AgentError("resource-limit", `Embedded image:${image.index} exceeds the 16 MiB limit.`, {
+          pluginId: PLUGIN_ID,
+        });
+      }
+      throw new AgentError("invalid-file", `Embedded image:${image.index} could not be decoded.`, {
+        pluginId: PLUGIN_ID,
+      });
+    }
+
+    const rgba = decodeRasterImage(image, decoded.bytes);
+    return downscaleRgba(rgba, params.maxDimension, PLUGIN_ID);
   },
 };
 

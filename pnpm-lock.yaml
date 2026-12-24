@@ -1162,12 +1162,21 @@ importers:
       '@anyfile/dev-binary-core':
         specifier: workspace:*
         version: link:../../dev-binary-core
+      '@anyfile/safe-svg-viewer':
+        specifier: workspace:*
+        version: link:../svg
       '@anyfile/viewer-protocol':
         specifier: workspace:*
         version: link:../../protocol
+      '@anyfile/viewer-rendering':
+        specifier: workspace:*
+        version: link:../../rendering
       '@anyfile/viewer-ui':
         specifier: workspace:*
         version: link:../../ui
+      jpeg-js:
+        specifier: 0.4.4
+        version: 0.4.4
     devDependencies:
       '@anyfile/viewer-test':
         specifier: workspace:*

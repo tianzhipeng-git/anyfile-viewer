@@ -21,7 +21,7 @@
 | NumPy NPY（非 object）/ NPZ | `dev-array-viewer` | 2–3 | verified | 分页数值/布尔/字符串/Unicode/复数/结构化数组；NPZ stored 走 range read、DEFLATE 流式解至选中页；object dtype 降级为等级 1 且不读 Pickle |
 | WebAssembly (`.wasm`) | `dev-wasm-viewer` | 2 | verified | 标准段、type/import/function/memory/export/start/custom 与 code 体大小统计；不实例化 |
 | Source Map (`.map`) | `dev-source-map-viewer` | 3 | verified | ECMA-426 普通与 indexed map、内嵌源码、ignore list 与位置查询；禁止加载外部 URL |
-| Jupyter Notebook (`.ipynb`) | `jupyter-notebook` | 3 | verified | 按单元格展示 Markdown/代码/输出（stream、execute_result、display_data、error）；图片仅显示字节占位；`./extract` 提供 `cells` 表与 `cell:<n>` 目标；不执行任何代码 |
+| Jupyter Notebook (`.ipynb`) | `jupyter-notebook` | 3 | verified | 按单元格展示 Markdown/代码/输出（stream、execute_result、display_data、error）及内嵌输出图片（PNG/JPEG 与经安全清理的 SVG）；`./extract` 提供 `cells` 表、`cell:<n>`/`image:<n>` 目标、`openEntry` 字节提取与 PNG/JPEG `renderImage`；不执行任何代码或 HTML |
 | ELF / PE-COFF / Mach-O & Fat / Unix Archive (`.elf` `.so` `.o` `.out` `.exe` `.dll` `.obj` `.dylib` `.bundle` `.node` `.a` `.lib` `.rlib`) | `dev-native-binary-viewer` | 1 | verified | 头部、节/段表、动态依赖、导入导出、Universal Fat 切片、UUID/Build-ID/CodeView PDB、符号摘要与 `.a`/`.rlib` 成员嗅探 |
 | SPSS / Stata / SAS 数据集（`.sav` `.zsav` `.por` `.dta` `.sas7bdat` `.xpt`） | `statistical-data` | 3–4 | verified | 自建 ReadStat WASM 于 Worker 按需读文件；变量/值标签/缺失值/日期格式化、行与列窗口分页；不读 `.sas7bcat` |
 | 科学多维数据容器（`.h5` `.hdf5` `.nc` `.nc4` `.mat`） | `scientific-data` | 3–4 | implemented | HDF5/NetCDF-4/MATLAB v7.3 经 `h5wasm` Worker + `WORKERFS` 按需读取，NetCDF Classic/64-bit/CDF-5 与 MATLAB Level 4/5 纯 TS 按需切片；分组树、属性元数据、N 维切片分页表与 2D 热力图预览 |
