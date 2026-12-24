@@ -12,7 +12,17 @@ export type NotebookOutput =
   | { readonly kind: "error"; readonly name: string; readonly value: string; readonly traceback: string }
   | { readonly kind: "unknown"; readonly type: string };
 
-export type NotebookImage = { readonly mimeType: string; readonly byteLength: number; readonly placeholder: string };
+export type NotebookImage = {
+  readonly index: number;
+  readonly cellIndex: number;
+  readonly outputIndex: number;
+  readonly mimeType: string;
+  readonly label: string;
+  readonly filename: string;
+  readonly byteLength: number;
+  readonly payload: string;
+  readonly placeholder: string;
+};
 
 export type NotebookCell = {
   readonly index: number;
@@ -29,6 +39,7 @@ export type NotebookDocument = {
   readonly language: string | null;
   readonly kernelLanguage: string | null;
   readonly cells: readonly NotebookCell[];
+  readonly images: readonly NotebookImage[];
   readonly warnings: readonly string[];
 };
 
@@ -59,48 +70,79 @@ function clampText(value: string, limit: number, where: string, warnings: string
   return `${value.slice(0, limit)}\n… (truncated)`;
 }
 
-const IMAGE_MIME_TYPES: Record<string, string> = {
-  "image/png": "PNG",
-  "image/jpeg": "JPEG",
-  "image/gif": "GIF",
-  "image/webp": "WebP",
-  "image/svg+xml": "SVG",
-  "image/bmp": "BMP",
+const UTF8_ENCODER = new TextEncoder();
+
+const IMAGE_MIME_TYPES: Record<string, { readonly label: string; readonly ext: string }> = {
+  "image/png": { label: "PNG", ext: "png" },
+  "image/jpeg": { label: "JPEG", ext: "jpg" },
+  "image/gif": { label: "GIF", ext: "gif" },
+  "image/webp": { label: "WebP", ext: "webp" },
+  "image/svg+xml": { label: "SVG", ext: "svg" },
+  "image/bmp": { label: "BMP", ext: "bmp" },
 };
 
-function imagePlaceholder(mimeType: string, raw: string): NotebookImage {
-  const label = IMAGE_MIME_TYPES[mimeType] ?? mimeType;
-  // base64 payloads carry ~3/4 of their length as bytes; svg may be plain text so report chars.
-  const byteLength = mimeType === "image/svg+xml" ? new TextEncoder().encode(raw).byteLength : Math.floor(raw.length * 0.75);
-  return {
-    mimeType,
-    byteLength,
-    placeholder: `[${label} image, ${byteLength} bytes — not displayed]`,
-  };
+function estimateByteLength(mimeType: string, raw: string): number {
+  if (mimeType === "image/svg+xml") return UTF8_ENCODER.encode(raw).byteLength;
+  const cleaned = raw.replace(/\s+/g, "");
+  if (cleaned.length === 0) return 0;
+  const padding = cleaned.endsWith("==") ? 2 : cleaned.endsWith("=") ? 1 : 0;
+  return Math.max(0, Math.floor((cleaned.length * 3) / 4) - padding);
 }
 
-function parseDataOutput(data: JsonObject): { text: string; mimeTypes: string[]; images: NotebookImage[] } {
+function buildNotebookImage(
+  mimeType: string,
+  raw: string,
+  cellIndex: number,
+  outputIndex: number,
+  slot: number,
+  totalInOutput: number,
+  allImages: NotebookImage[],
+): NotebookImage {
+  const info = IMAGE_MIME_TYPES[mimeType] ?? { label: mimeType, ext: "bin" };
+  const index = allImages.length + 1;
+  const suffix = totalInOutput > 1 ? `-${slot + 1}` : "";
+  const filename = `cell-${cellIndex + 1}-output-${outputIndex + 1}${suffix}.${info.ext}`;
+  const byteLength = estimateByteLength(mimeType, raw);
+  const image: NotebookImage = {
+    index,
+    cellIndex,
+    outputIndex,
+    mimeType,
+    label: info.label,
+    filename,
+    byteLength,
+    payload: raw,
+    placeholder: `[${info.label} image, ${byteLength} bytes — target: image:${index}, file: ${filename}]`,
+  };
+  allImages.push(image);
+  return image;
+}
+
+function parseDataOutput(
+  data: JsonObject,
+  cellIndex: number,
+  outputIndex: number,
+  allImages: NotebookImage[],
+): { text: string; mimeTypes: string[]; images: NotebookImage[] } {
   const mimeTypes = Object.keys(data).sort();
-  const images: NotebookImage[] = [];
-  for (const mimeType of mimeTypes) {
-    if (IMAGE_MIME_TYPES[mimeType]) {
-      const raw = joinedText(data[mimeType]) ?? "";
-      images.push(imagePlaceholder(mimeType, raw));
-    }
-  }
+  const imageMimes = mimeTypes.filter((mimeType) => Boolean(IMAGE_MIME_TYPES[mimeType]));
+  const images: NotebookImage[] = imageMimes.map((mimeType, slot) => {
+    const raw = joinedText(data[mimeType]) ?? "";
+    return buildNotebookImage(mimeType, raw, cellIndex, outputIndex, slot, imageMimes.length, allImages);
+  });
   const textMime = ["text/plain", "text/markdown", "text/html", "application/json"].find((mime) => mime in data);
   const text = textMime ? textValue(data[textMime]) : "";
   return { text, mimeTypes: mimeTypes.filter((mime) => !IMAGE_MIME_TYPES[mime]), images };
 }
 
-function parseOutput(raw: unknown): NotebookOutput {
+function parseOutput(raw: unknown, cellIndex: number, outputIndex: number, allImages: NotebookImage[]): NotebookOutput {
   if (!isObject(raw)) return { kind: "unknown", type: "invalid" };
   const type = typeof raw.output_type === "string" ? raw.output_type : "unknown";
   if (type === "stream") {
     return { kind: "stream", name: typeof raw.name === "string" ? raw.name : "stdout", text: textValue(raw.text) };
   }
   if (type === "execute_result" || type === "display_data") {
-    if (isObject(raw.data)) return { kind: "result", ...parseDataOutput(raw.data) };
+    if (isObject(raw.data)) return { kind: "result", ...parseDataOutput(raw.data, cellIndex, outputIndex, allImages) };
     const text = textValue(raw.text);
     return { kind: "result", text, mimeTypes: text ? ["text/plain"] : [], images: [] };
   }
@@ -116,7 +158,7 @@ function parseOutput(raw: unknown): NotebookOutput {
   return { kind: "unknown", type };
 }
 
-function parseCell(raw: unknown, index: number, warnings: string[]): NotebookCell | null {
+function parseCell(raw: unknown, index: number, warnings: string[], allImages: NotebookImage[]): NotebookCell | null {
   if (!isObject(raw)) {
     warnings.push(`Cell ${index + 1} is not an object and was skipped.`);
     return null;
@@ -130,8 +172,8 @@ function parseCell(raw: unknown, index: number, warnings: string[]): NotebookCel
     : null;
   const rawOutputs = Array.isArray(raw.outputs) ? raw.outputs : [];
   const outputs: NotebookOutput[] = [];
-  for (const output of rawOutputs.slice(0, MAX_OUTPUTS_PER_CELL)) {
-    const parsed = parseOutput(output);
+  for (const [outputIndex, output] of rawOutputs.slice(0, MAX_OUTPUTS_PER_CELL).entries()) {
+    const parsed = parseOutput(output, index, outputIndex, allImages);
     outputs.push(parsed.kind === "stream"
       ? { ...parsed, text: clampText(parsed.text, MAX_TEXT_OUTPUT_CHARS, `Cell ${index + 1} output`, warnings) }
       : parsed.kind === "result"
@@ -161,8 +203,9 @@ export function parseNotebook(value: unknown): NotebookDocument {
 
   const warnings: string[] = [];
   const cells: NotebookCell[] = [];
+  const images: NotebookImage[] = [];
   value.cells.forEach((raw, index) => {
-    const cell = parseCell(raw, index, warnings);
+    const cell = parseCell(raw, index, warnings, images);
     if (cell) cells.push(cell);
   });
 
@@ -173,6 +216,7 @@ export function parseNotebook(value: unknown): NotebookDocument {
     language,
     kernelLanguage,
     cells,
+    images,
     warnings,
   };
 }
