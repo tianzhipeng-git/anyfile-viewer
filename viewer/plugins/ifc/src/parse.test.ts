@@ -8,6 +8,7 @@ import { parseIfc } from "./parse";
 import { ifcDocument } from "./adapter";
 import { isIfcHeader } from "./probe";
 const bytes = readFileSync(new URL("../fixtures/room.ifc", import.meta.url));
+const bimBytes = readFileSync(new URL("../fixtures/bim-building.ifc", import.meta.url));
 describe("IFC geometry", () => {
   it("parses real IFC with meter scaling, Y-up, placements, names and colors", async () => {
     const api = new IfcAPI(); await api.Init(); api.SetLogLevel(6);
@@ -74,6 +75,42 @@ describe("IFC geometry", () => {
       expect(() => parseIfc(api, new TextEncoder().encode("bad"))).toThrow("header");
       const empty = new TextEncoder().encode("ISO-10303-21; HEADER; FILE_SCHEMA(('IFC4')); ENDSEC; DATA; ENDSEC; END-ISO-10303-21;");
       expect(() => parseIfc(api, empty)).toThrow("No visible IFC geometry");
+    } finally { api.Dispose(); }
+  });
+  it("extracts BIM spatial hierarchy, property sets, quantities, and type-inherited properties", async () => {
+    const api = new IfcAPI(); await api.Init(); api.SetLogLevel(6);
+    try {
+      const data = parseIfc(api, bimBytes);
+      expect(data.elements).toHaveLength(3);
+      expect(data.bim).toBeDefined();
+      const bim = data.bim!;
+      expect(bim.spatialNodeCount).toBe(6);
+      expect(bim.storeyCount).toBe(2);
+      expect(bim.propertySetCount).toBe(4);
+      expect(bim.spatialRoots).toHaveLength(1);
+      const project = bim.spatialRoots[0]!;
+      expect(project.name).toBe("Campus Pavilion");
+      const building = project.children[0]!.children[0]!;
+      expect(building.name).toBe("Pavilion A");
+      expect(building.children.map((s) => ({ name: s.name, elevation: s.elevation }))).toEqual([
+        { name: "Level 1", elevation: 0 },
+        { name: "Level 2", elevation: 3200 },
+      ]);
+      const wall = bim.elements[36]!;
+      expect(wall.name).toBe("North Wall 北墙");
+      expect(wall.psetIds).toEqual(expect.arrayContaining([206, 222, 231]));
+      expect(bim.propertySets[206]!.properties).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ name: "IsExternal", value: "true" }),
+          expect.objectContaining({ name: "FireRating", value: "2HR" }),
+          expect.objectContaining({ name: "ThermalTransmittance", value: "0.24" }),
+          expect.objectContaining({ name: "AcousticRating", value: "STC50, ClassA" }),
+        ]),
+      );
+      expect(bim.propertySets[222]!.kind).toBe("quantity");
+      expect(bim.propertySets[231]!.properties).toEqual([
+        expect.objectContaining({ name: "StrengthClass", value: "C30/37" }),
+      ]);
     } finally { api.Dispose(); }
   });
 });
