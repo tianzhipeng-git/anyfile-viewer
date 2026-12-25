@@ -31,6 +31,14 @@ describe("DXF protocol", () => {
     context.abortController.abort(); await controller.dispose(); await controller.dispose();
     expect(context.container.childElementCount).toBe(0);
   });
+
+  it("opens Binary DXF drawings through the same viewer pipeline", async () => {
+    const context = contextFor(new File([readFileSync(join(process.cwd(), "examples/sample-binary.dxf"))], "sample-binary.dxf"));
+    const controller = await cad2dViewer.open(context.context);
+    expect(context.container.querySelector("canvas")).toBeTruthy();
+    await controller.dispose();
+    expect(context.container.childElementCount).toBe(0);
+  });
   it("rejects invalid and oversized input", async () => {
     const invalid = contextFor(new File(["plain text"], "bad.dxf"));
     await expect(cad2dViewer.open(invalid.context)).rejects.toMatchObject({ code: "invalid-file" });

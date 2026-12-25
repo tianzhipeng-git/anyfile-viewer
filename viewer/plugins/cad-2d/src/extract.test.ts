@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { AgentError, type ExtractContext, type VendorAssets } from "@anyfile/viewer-protocol";
@@ -6,6 +7,7 @@ import { assertExtractorCompliance, createBufferBinarySource } from "@anyfile/vi
 import cad2dExtractor from "./extract";
 
 const SAMPLE_DXF = resolve(__dirname, "../examples/sample.dxf");
+const SAMPLE_BINARY_DXF = resolve(__dirname, "../examples/sample-binary.dxf");
 const NOOP_VENDOR: VendorAssets = { url: async () => "", bytes: async () => new Uint8Array() };
 
 function makeContext(bytes: Uint8Array, name = "drawing.dxf"): ExtractContext {
@@ -48,12 +50,19 @@ const SYNTHETIC_DXF = [
 ].join("\n");
 
 describe("cad-2d Agent extractor", () => {
-  it("passes extractor compliance on examples/sample.dxf", async () => {
+  it("passes extractor compliance on ASCII and Binary DXF samples", async () => {
     await assertExtractorCompliance(cad2dExtractor, [
       {
         name: "sample.dxf",
         filePath: SAMPLE_DXF,
         invalidBytes: new TextEncoder().encode("not a dxf file"),
+        filter: "WALLS",
+        smallMaxBytes: 180,
+      },
+      {
+        name: "sample-binary.dxf",
+        filePath: SAMPLE_BINARY_DXF,
+        invalidBytes: new Uint8Array([...new TextEncoder().encode("AutoCAD Binary DXF\r\n"), 0x1a, 0x00]),
         filter: "WALLS",
         smallMaxBytes: 180,
       },
@@ -114,7 +123,28 @@ describe("cad-2d Agent extractor", () => {
     );
   });
 
-  it("rejects binary DXF files with invalid-file", async () => {
+  it("extracts metadata, layers, blocks, and texts from Binary DXF", async () => {
+    const ctx = makeContext(new Uint8Array(readFileSync(SAMPLE_BINARY_DXF)), "sample-binary.dxf");
+    const inspected = await cad2dExtractor.inspect(ctx);
+
+    expect(inspected.metadata.format).toBe("dxf");
+    expect(inspected.metadata.encoding).toBe("binary");
+    expect(inspected.metadata.acadVersion).toBe("AC1027");
+    expect(inspected.metadata.units).toBe("millimeters");
+    expect(inspected.metadata.textCount).toBe(1);
+
+    const summary = await cad2dExtractor.read(ctx, { target: "summary", maxBytes: 8192 });
+    expect(summary.content).toContain("Binary DXF");
+    expect(summary.content).toContain("AC1027");
+
+    const texts = await cad2dExtractor.read(ctx, { target: "texts", maxBytes: 8192 });
+    expect(texts.content).toContain("Binary DXF Sample");
+
+    const blocks = await cad2dExtractor.read(ctx, { target: "blocks", maxBytes: 8192 });
+    expect(blocks.content).toContain("MARKER");
+  });
+
+  it("rejects truncated binary DXF files with invalid-file", async () => {
     const binaryHeader = new Uint8Array([
       ...new TextEncoder().encode("AutoCAD Binary DXF\r\n"),
       0x1a,
