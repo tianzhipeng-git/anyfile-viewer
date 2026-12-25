@@ -8,17 +8,22 @@ import { assertExtractorCompliance, createBufferBinarySource } from "@anyfile/vi
 import extractor from "./extract";
 
 const EXAMPLES = resolve(process.cwd(), "examples");
+const FIXTURES = resolve(process.cwd(), "fixtures");
 const NOOP_VENDOR: VendorAssets = { url: async () => "", bytes: async () => new Uint8Array() };
 
-function createRoomContext() {
-  const filePath = resolve(EXAMPLES, "room.ifc");
+function createFixtureContext(dir: string, filename: string) {
+  const filePath = resolve(dir, filename);
   const bytes = new Uint8Array(readFileSync(filePath));
   return {
-    source: createBufferBinarySource(bytes, "room.ifc", filePath),
-    file: new File([bytes], "room.ifc"),
+    source: createBufferBinarySource(bytes, filename, filePath),
+    file: new File([bytes], filename),
     vendor: NOOP_VENDOR,
     signal: new AbortController().signal,
   };
+}
+
+function createRoomContext() {
+  return createFixtureContext(EXAMPLES, "room.ifc");
 }
 
 describe("ifc ./extract compliance", () => {
@@ -194,5 +199,74 @@ describe("ifc ./extract compliance", () => {
       uniqueEntityTypes: 2,
       namedElementCount: 1,
     });
+  });
+
+  it("extracts spatial hierarchy, property sets, quantities, and element details on bim-building.ifc", async () => {
+    await assertExtractorCompliance(extractor, [
+      {
+        name: "bim-building.ifc",
+        filePath: resolve(FIXTURES, "bim-building.ifc"),
+        invalidBytes: new TextEncoder().encode("not an ifc file"),
+        filter: "FireRating",
+        smallMaxBytes: 220,
+      },
+    ]);
+
+    const context = createFixtureContext(FIXTURES, "bim-building.ifc");
+    const inspected = await extractor.inspect(context);
+
+    expect(inspected.metadata).toMatchObject({
+      schema: "IFC4",
+      projectName: "Campus Pavilion",
+      spatialNodeCount: 6,
+      storeyCount: 2,
+      propertySetCount: 4,
+    });
+    expect(inspected.targets.map((t) => t.id)).toEqual(
+      expect.arrayContaining(["hierarchy", "properties", "pset:Pset_WallCommon", "pset:Qto_WallBaseQuantities"]),
+    );
+
+    const hierarchy = await extractor.read(context, { target: "hierarchy", maxBytes: DEFAULT_READ_MAX_BYTES });
+    expect(hierarchy.content).toContain("Campus Pavilion");
+    expect(hierarchy.content).toContain("North Campus");
+    expect(hierarchy.content).toContain("Pavilion A");
+    expect(hierarchy.content).toContain("Level 1");
+    expect(hierarchy.content).toContain("Level 2");
+    expect(hierarchy.content).toContain("[elevation: 3200]");
+    expect(hierarchy.content).toContain("North Wall 北墙");
+
+    const properties = await extractor.read(context, {
+      target: "properties",
+      filter: "FireRating",
+      maxBytes: DEFAULT_READ_MAX_BYTES,
+    });
+    expect(properties.filterApplied).toBe(true);
+    expect(properties.content).toContain("Pset_WallCommon");
+    expect(properties.content).toContain("2HR");
+
+    const pset = await extractor.read(context, {
+      target: "pset:Pset_WallCommon",
+      maxBytes: DEFAULT_READ_MAX_BYTES,
+    });
+    expect(pset.content).toContain("ThermalTransmittance");
+    expect(pset.content).toContain("0.24");
+    expect(pset.content).toContain("North Wall 北墙");
+
+    const element = await extractor.read(context, {
+      target: "element:#36",
+      maxBytes: DEFAULT_READ_MAX_BYTES,
+    });
+    expect(element.content).toContain("Campus Pavilion / North Campus / Pavilion A / Level 1");
+    expect(element.content).toContain("Pset_WallCommon");
+    expect(element.content).toContain("Qto_WallBaseQuantities");
+    expect(element.content).toContain("Pset_ConcreteElementGeneral");
+    expect(element.content).toContain("C30/37");
+
+    await expect(
+      extractor.read(context, { target: "pset:NoSuchPset", maxBytes: DEFAULT_READ_MAX_BYTES }),
+    ).rejects.toMatchObject({ code: "target-not-found" } satisfies Partial<AgentError>);
+    await expect(
+      extractor.read(context, { target: "element:999999", maxBytes: DEFAULT_READ_MAX_BYTES }),
+    ).rejects.toMatchObject({ code: "target-not-found" } satisfies Partial<AgentError>);
   });
 });

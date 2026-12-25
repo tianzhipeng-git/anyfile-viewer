@@ -14,6 +14,7 @@ export interface Rendering3dDocument {
   units?: string;
   description?: string;
   animations?: AnimationClip[];
+  hideObjectTree?: boolean;
 }
 
 // The runtime takes ownership of the document, including initialization failure.
@@ -129,7 +130,7 @@ export function create3dViewer(container: HTMLElement, doc: Rendering3dDocument,
     button.setAttribute("aria-pressed", String(wireframe)); schedule();
   });
   const objects = doc.root.children;
-  if (objects.length > 0 && objects.length <= 256) {
+  if (!doc.hideObjectTree && objects.length > 0 && objects.length <= 256) {
     ui.tree.hidden = false;
     const inputs: HTMLInputElement[] = [];
     const all = ui.button(ui.copy.all, () => { objects.forEach((object, i) => { object.visible = true; inputs[i].checked = true; }); schedule(); });
@@ -154,6 +155,9 @@ export function create3dViewer(container: HTMLElement, doc: Rendering3dDocument,
   resize(); fit(new Vector3(...directions[doc.planar ? 0 : 3]));
   return {
     root: ui.root,
+    requestRender() {
+      schedule();
+    },
     /** Off-screen PNG of the whole model; `target` picks a named view (top, front, right, iso). */
     captureImage(options: CaptureImageOptions): Promise<Blob> {
       if (disposed || lost) return Promise.reject(new ViewerError("open-failed", "The 3D viewer is no longer available."));

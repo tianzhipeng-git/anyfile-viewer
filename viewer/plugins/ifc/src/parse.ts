@@ -1,5 +1,6 @@
 import type { IfcAPI } from "web-ifc";
 import { isIfcHeader } from "./probe";
+import { parseIfcBimFromBytes } from "./step-scanner";
 import type { IfcData } from "./types";
 
 // Limits cover decoded output separately from the 128 MiB source allowance.
@@ -47,6 +48,7 @@ export function parseIfc(api: IfcAPI, bytes: Uint8Array): IfcData {
       }
     });
     if (!result.elements.length) throw new Error("No visible IFC geometry");
+    result.bim = parseIfcBimFromBytes(bytes);
     return result;
   } finally { api.CloseModel(model); }
 }
