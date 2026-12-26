@@ -60,6 +60,7 @@ describe("Multi-target batch render (CLI, MCP, AgentService)", { timeout: 60_000
     expect(expandRenderTargets(["page:1-3"])).toEqual(["page:1", "page:2", "page:3"]);
     expect(expandRenderTargets(["frame:2-2"])).toEqual(["frame:2"]);
     expect(expandRenderTargets(["composite", "sheet:2024", "top"])).toEqual(["composite", "sheet:2024", "top"]);
+    expect(() => expandRenderTargets(["page:9007199254740992-9007199254740992"])).toThrow(/safe integers/i);
   });
 
   it("validates CLI batch render flags and writes multiple targets via --out-dir", async () => {

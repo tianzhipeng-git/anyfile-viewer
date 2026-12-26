@@ -60,6 +60,9 @@ export function expandRenderTargets(targets: readonly string[]): readonly string
     const [, prefix, rawStart, rawEnd] = match;
     const start = Number(rawStart);
     const end = Number(rawEnd);
+    if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end)) {
+      throw new AgentError("invalid-argument", `Invalid target range "${target}": range endpoints must be safe integers.`);
+    }
     if (end < start) {
       throw new AgentError("invalid-argument", `Invalid target range "${target}": the end must not be less than the start.`);
     }
