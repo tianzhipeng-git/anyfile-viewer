@@ -5,7 +5,7 @@
 ## 基本介绍
 
 - **插件 ID**：`browser-video`
-- **格式入口**：`.mp4`、`.m4v`、`.mov`、`.qt`、`.3gp`、`.3g2`、`.webm`
+- **格式入口**：`.mp4`、`.m4v`、`.mov`、`.qt`、`.3gp`、`.3g2`、`.lrv`、`.webm`
 - **能力**：播放、暂停、进度跳转及浏览器原生音量控制；检查容器、音视频轨道和编码。
 - **数据处理**：文件在浏览器本地只读处理，不上传。
 
@@ -25,7 +25,7 @@
 
 ## 已知限制
 
-- 声明组合：MP4/M4V 的 AVC + AAC-LC、AVC 无音轨、HEVC + AAC-LC、AV1 + AAC-LC；MOV/QuickTime 与 3GP/3G2 的 AVC + AAC-LC；WebM 的 VP8 + Vorbis、VP9 + Opus、VP9 无音轨。
+- 声明组合：MP4/M4V 的 AVC + AAC-LC、AVC 无音轨、HEVC + AAC-LC、AV1 + AAC-LC；MOV/QuickTime 与 3GP/3G2 的 AVC + AAC-LC；WebM 的 VP8 + Vorbis、VP9 + Opus、VP9 无音轨。`.lrv` 代理视频按 MP4 或 QuickTime 容器走同一套组合（GoPro/DJI 的常规 LRV 视频）。
 - 解码能力依赖浏览器、操作系统和设备，扩展名相同不代表任意编码均可播放。
 - 不承诺字幕、多轨选择、HDR 色彩和专业时间线语义；组合级验证范围见[视频支持矩阵](../../../docs/domains/videos.md)。
 
