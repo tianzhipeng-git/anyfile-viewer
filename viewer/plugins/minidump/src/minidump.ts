@@ -7,7 +7,6 @@ import {
   describeStream,
   describeSuite,
   formatEpochSeconds,
-  formatFiletime,
   hex,
 } from "./descriptors";
 import {

@@ -14,7 +14,7 @@
 | 格式 | 插件 | 等级 | 状态 | 能力与边界 |
 |---|---|---:|---|---|
 | ZIP 及派生包（`.zip` `.jar` `.war` `.ear` `.whl` `.nupkg` `.snupkg` `.egg` `.pyz` `.pyzw`） | `archive-metadata-viewer` | 2 | verified | 有界中央目录清单；不执行包内脚本；路径穿越仅作文本标记 |
-| TAR / `.tar.gz` / `.tgz` / `.crate` / JMOD / RAR 4–5 | `archive-metadata-viewer` | 2 | verified | gzip+TAR 顺序解压至目录末尾（受输出与压缩比上限约束）；RAR 覆盖 SFX/加密头/CRC 校验 |
+| TAR / `.tar.gz` / `.tar.bz2` / `.tar.xz` / `.tar.zst` / `.tgz` / `.tbz2` / `.txz` / `.tzst` / `.crate` / JMOD / RAR 4–5 / 7z (`.7z` `.cb7`) | `archive-metadata-viewer` | 2 | verified | gzip/bzip2/xz/zstd + TAR 顺序解压至目录末尾（受输出与压缩比上限约束）；RAR 覆盖 SFX/加密头/CRC 校验；7z 复用同源 libarchive+liblzma WASM 读取目录与有界成员提取 |
 | 单流压缩（`.gz` `.xz` `.zst` `.bz2` `.lz4` `.zlib` `.deflate` `.br`） | `archive-metadata-viewer` | 1 | verified | 容器/流头检查，裸流仅展示可诚实取得的字段 |
 | ISO 9660 光盘镜像（`.iso`） | `iso-image` | 4 | implemented | 按扇区 `slice`/`read` 读取卷描述符与目录记录（Joliet SVD 优先，保留原始大小写）；卷标、块布局与可筛选目录树；`./extract` 经 `openEntry` 按路径按需读取单个文件字节；仅 ISO 9660，不展开 UDF/多会话/加密镜像 |
 | BSON / CBOR / MessagePack（`.bson` `.cbor` `.msgpack` `.mpk`） | `self-describing-binary` | 4 | implemented | 纯 JS 解码器还原为可展开树（映射/数组/整数/浮点/字符串/二进制/时间戳/布尔/空值）；BSON 按长度前缀文档校验，CBOR/MessagePack 按扩展名与前导字节识别；深度 2048、值 50 万、文件 64 MiB 上限；只读不写回 |
@@ -25,7 +25,7 @@
 | ELF / PE-COFF / Mach-O & Fat / Unix Archive (`.elf` `.so` `.o` `.out` `.exe` `.dll` `.obj` `.dylib` `.bundle` `.node` `.a` `.lib` `.rlib`) | `dev-native-binary-viewer` | 1 | verified | 头部、节/段表、动态依赖、导入导出、Universal Fat 切片、UUID/Build-ID/CodeView PDB、符号摘要与 `.a`/`.rlib` 成员嗅探 |
 | SPSS / Stata / SAS 数据集（`.sav` `.zsav` `.por` `.dta` `.sas7bdat` `.xpt`） | `statistical-data` | 3–4 | verified | 自建 ReadStat WASM 于 Worker 按需读文件；变量/值标签/缺失值/日期格式化、行与列窗口分页；不读 `.sas7bcat` |
 | 科学多维数据容器（`.h5` `.hdf5` `.nc` `.nc4` `.mat`） | `scientific-data` | 3–4 | implemented | HDF5/NetCDF-4/MATLAB v7.3 经 `h5wasm` Worker + `WORKERFS` 按需读取，NetCDF Classic/64-bit/CDF-5 与 MATLAB Level 4/5 纯 TS 按需切片；分组树、属性元数据、N 维切片分页表与 2D 热力图预览 |
-| DuckDB (`.duckdb` `.ddb`) | `duckdb-data` | 3 | verified | 只读表结构与分页查询，有界 probe |
+| DuckDB (`.duckdb` `.ddb`) | `duckdb-data` | 3 | verified | 只读表结构、分页查询与 Web 端只读 SQL 查询控制台，有界 probe |
 | Safetensors / GGUF 模型权重 (`.safetensors` `.gguf`) | `ml-weights` | 3 | implemented | 仅读文件头展示架构、参数量、量化类型、元数据与张量表（GGUF v2–v3 上限 200 MiB，safetensors 头部上限 100 MiB），不加载张量本体 |
 | Apple 属性列表 (`.plist`) | `apple-plist` | 3 | verified | 自研二进制 `bplist00`（trailer+对象表）与 XML 分词器解码为可展开树；字典/数组/字符串/整数/实数/布尔/日期/data/UID；深度 2048、对象 50 万、文件 64 MiB 上限，只读不写回 |
 | Outlook 邮箱归档（`.pst` `.ost`） | `outlook-pst` | 3 | verified | 自研 MS-PST NDB/LTP/消息层，`Blob.slice` 随机读取索引页与数据块；ANSI/Unicode/2013+ 4K 压缩 OST；文件夹树、内容表分页、正文（HTML 沙箱 + 远程引用拦截 / LZFu RTF / 纯文本）、收件人、邮件头与附件保存；不支持 cyclic 加密，日历/联系人仅通用字段，ANSI 待真实样例验证 |

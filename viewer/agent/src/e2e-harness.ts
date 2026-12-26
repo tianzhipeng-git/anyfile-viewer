@@ -1,7 +1,6 @@
 // Shared fixtures and process harnesses for the CLI/MCP end-to-end suites.
 import { execFile, spawn } from "node:child_process";
-import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { crc32 } from "node:zlib";

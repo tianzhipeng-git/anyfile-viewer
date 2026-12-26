@@ -7,7 +7,7 @@
 ```bash
 git fetch origin
 git checkout dev && git pull
-pnpm install --frozen-lockfile && pnpm check && pnpm build
+pnpm install --frozen-lockfile && pnpm prepare:assets && pnpm check && pnpm build
 git log --oneline origin/main..dev          # 本周提交
 git diff --stat origin/main...dev | tail -1  # 改动规模
 ```

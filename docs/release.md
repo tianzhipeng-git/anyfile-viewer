@@ -11,7 +11,7 @@
 
 由 `viewer/agent/scripts/build.mjs` 生成到 `viewer/agent/dist/`，**不含 Next.js 站点页面，也不含大体积 WASM 二进制**：
 
-- **Node 核心与 `./extract` chunks**：`cli.mjs`、`cli-main.mjs`、`index.mjs`、`worker.mjs` 与各插件 `extractors/<id>.mjs`（workspace 内部代码已由 esbuild 打包，唯一外部 npm 依赖为 `happy-dom`）。
+- **Node 核心与 `./extract` chunks**：`cli.mjs`、`cli-main.mjs`、`index.mjs`、`worker.mjs` 与各插件 `extractors/<id>.mjs`（workspace 内部代码已由 esbuild 打包，外部 npm 依赖为 `happy-dom` 与 `webp-wasm`）。
 - **渲染宿主 `renderer-host/`**：单一 Vite 构建产物，打包全部浏览器查看器插件与 worker，供 `anyfile render` 通过本机 Chromium 离屏出图。
 - **资产清单 `vendor-manifest.json`**：复制自 `public/vendor/manifest.json`，记录 `/vendor/` 大 WASM 资产的 SHA-256 与字节数；运行时按需下载至 `~/.cache/anyfile/vendor/` 并校验。
 - **元数据与文档**：生成的 `package.json`、`README.md`、`SKILL.md`（复制自 `skills/anyfile/SKILL.md`）、`LICENSE`、`licenses/`。

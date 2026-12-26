@@ -219,12 +219,13 @@ export function mountDatasetDetail(
       });
       if (disposed || isStale() || sToken !== sliceToken) return;
       const columns = slice.compoundColumns
-        ? [{ label: "#" }, ...slice.compoundColumns.map((name) => ({ label: name }))]
+        ? [{ label: "#", nowrap: true }, ...slice.compoundColumns.map((name) => ({ label: name, nowrap: true }))]
         : [
-            { label: "#" },
+            { label: "#", nowrap: true },
             ...Array.from({ length: slice.cols }, (_, c) => ({
               label: slice.totalCols === 1 ? copy.colValue : `[${slice.colOffset + c}]`,
               align: info.isNumeric ? ("end" as const) : ("start" as const),
+              nowrap: true,
             })),
           ];
       const table = createDataTable({

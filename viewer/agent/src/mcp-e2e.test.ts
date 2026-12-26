@@ -14,7 +14,6 @@ import {
   PLIST_SAMPLE,
   PSD_SAMPLE,
   REPO_ROOT,
-  runCli,
   SQLITE_SAMPLE,
   startMcpServer,
   toolText,
