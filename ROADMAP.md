@@ -12,7 +12,7 @@
 - 每周 review：`docs/dev-loop/agent-weekly-review.md`
 
 ## 需求
-- [ ] 低 | 修复 `.lrv` 视频在 `insta360` 与 `browser-video` 间误降级为 `probe-rejected:isobmff` | GA4 7d 真实用户 `.lrv`（10_100mb）出现 2 次 `probe-rejected:isobmff`（1 用户）；当前仅 `insta360` 声明 `.lrv` 且仅接受 2:1 SBS，导致双轨 `.lrv` 与 GoPro/DJI 常规 MP4 `.lrv` 代理视频降级至 `hex-viewer`
+- [x] 低 | 修复 `.lrv` 视频在 `insta360` 与 `browser-video` 间误降级为 `probe-rejected:isobmff` | GA4 7d 真实用户 `.lrv`（10_100mb）出现 2 次 `probe-rejected:isobmff`（1 用户）；当前仅 `insta360` 声明 `.lrv` 且仅接受 2:1 SBS，导致双轨 `.lrv` 与 GoPro/DJI 常规 MP4 `.lrv` 代理视频降级至 `hex-viewer`。已修：`insta360` 接受双轨 `.lrv`（同 `.insv` 的 dual-track 布局），`browser-video` 声明 `.lrv` 并接受 MP4/QuickTime 容器探查
 - [ ] 中 | 扩展 `photoshop-document` 支持超过 256 MiB 的大体积 `.psb` 文件预览 | GA4 7d 真实用户 `.psb`（over_1gb）触发 `resource-limit`（1 次，1595ms）；当前 `viewer/plugins/photoshop/src/index.ts` 上限 256 MiB，无法打开常规大体积 `.psb`
 - [ ] 低 | 为 `dji-osmo`（`.osv`）在浏览器缺少 HEVC 解码能力时提供降级元数据与预览图展示 | GA4 7d 真实用户 `.osv`（100mb_1gb）出现 3 次 `unsupported-environment`（1 用户）；当前环境不支持 HEVC 时直接报错失败，缺乏降级信息展示
 - [ ] 低 | 抽取 `@anyfile/viewer-rendering/node-image` 共享 Node 侧栅格解码与像素预算辅助 | 统一 `comic-book`、`jupyter-notebook`、`ora-krita`、`pixelmator-pxd` 重复的 PNG/JPEG/(可选 WebP) 嗅探、尺寸预检、像素上限与 `downscaleRgba` 逻辑，消除 4 处重复实现

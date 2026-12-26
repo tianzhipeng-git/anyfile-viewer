@@ -54,7 +54,7 @@ function classifyLayout(media: VideoFileInspection, extension: string, paired: b
   let layout: VideoLayout | undefined;
   if (media.videoTracks.length === 1 && width === height * 2) layout = "sbs";
   else if (extension === ".insv" && width === height && media.videoTracks.length === 1 && paired) layout = "paired-files";
-  else if (extension === ".insv" && width === height && media.videoTracks.length === 2) layout = "dual-track";
+  else if (width === height && media.videoTracks.length === 2) layout = "dual-track";
   return layout && height >= MIN_LENS_PIXELS && height <= MAX_LENS_PIXELS ? { layout, width, height } : undefined;
 }
 

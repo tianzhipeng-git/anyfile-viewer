@@ -158,6 +158,13 @@ describe("Insta360 probe", () => {
       .resolves.toMatchObject({ device: "X7", layout: "dual-track", width: 4096, projection: undefined });
   });
 
+  it("accepts dual-track files named .lrv as well as .insv", async () => {
+    const modern = modernInsvBytes({ model: "X5" });
+    await expect(inspectInsta360File(context(new File([modern.bytes], "x5.lrv"))))
+      .resolves.toMatchObject({ kind: "video", device: "X5", layout: "dual-track", width: 3840, height: 3840 });
+    await expect(probeInsta360(context(new File([modern.bytes], "x5.lrv")))).resolves.toBe(3);
+  });
+
   it("reads large (>16 MiB) moov boxes sparsely and caches probe results across open", async () => {
     const fixture = modernInsvBytes({
       model: "X5",
