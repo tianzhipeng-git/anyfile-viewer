@@ -48,6 +48,7 @@ const browserViewerLoaders: Readonly<Record<string, () => Promise<FileViewerPlug
   "word-document": async () => (await import("@anyfile/word-viewer")).wordViewer,
   "excel-workbook": async () => (await import("@anyfile/excel-viewer")).excelViewer,
   "powerpoint-presentation": async () => (await import("@anyfile/powerpoint-viewer")).powerpointViewer,
+  "opendocument": async () => (await import("@anyfile/opendocument-viewer")).openDocumentViewer,
   "iwork": async () => (await import("@anyfile/iwork-viewer")).iworkViewer,
   "legacy-office": async () => (await import("@anyfile/legacy-office-viewer")).legacyOfficeViewer,
   "calendar-contacts": async () => (await import("@anyfile/calendar-contacts-viewer")).calendarContactsViewer,

@@ -59,6 +59,7 @@ export const PLUGIN_FILE_KINDS: readonly PluginFileKind[] = [
   { id: "ffmpeg-video", kind: "video" },
 
   { id: "powerpoint-presentation", kind: "presentation" },
+  { id: "opendocument", kind: "presentation", only: [".odp"] },
   { id: "legacy-office", kind: "presentation", only: [".ppt"] },
   { id: "iwork", kind: "presentation", only: [".key"] },
 
@@ -67,6 +68,7 @@ export const PLUGIN_FILE_KINDS: readonly PluginFileKind[] = [
   { id: "xps-reader", kind: "document" },
   { id: "ofd-reader", kind: "document" },
   { id: "word-document", kind: "document" },
+  { id: "opendocument", kind: "document", only: [".odt"] },
   { id: "microsoft-project", kind: "document" },
   { id: "microsoft-publisher", kind: "document" },
   { id: "mobi-reader", kind: "document" },

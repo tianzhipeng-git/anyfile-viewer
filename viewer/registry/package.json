@@ -65,6 +65,7 @@
     "@anyfile/non-native-video-viewer": "workspace:*",
     "@anyfile/ofd-viewer": "workspace:*",
     "@anyfile/ofx-statement-viewer": "workspace:*",
+    "@anyfile/opendocument-viewer": "workspace:*",
     "@anyfile/pickle-inspector-viewer": "workspace:*",
     "@anyfile/ora-krita-viewer": "workspace:*",
     "@anyfile/pdf-viewer": "workspace:*",

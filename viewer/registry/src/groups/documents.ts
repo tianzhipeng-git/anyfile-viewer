@@ -6,6 +6,7 @@ import { legacyOfficeManifest } from "@anyfile/legacy-office-viewer/manifest";
 import { mindMapManifest } from "@anyfile/mind-map-viewer/manifest";
 import { mppManifest } from "@anyfile/mpp-viewer/manifest";
 import { ofdManifest } from "@anyfile/ofd-viewer/manifest";
+import { openDocumentManifest } from "@anyfile/opendocument-viewer/manifest";
 import { pdfManifest } from "@anyfile/pdf-viewer/manifest";
 import { postscriptManifest } from "@anyfile/postscript-viewer/manifest";
 import { powerpointManifest } from "@anyfile/powerpoint-viewer/manifest";
@@ -52,6 +53,10 @@ export const documentRegistryEntries: readonly ViewerRegistryEntry[] = [
   {
     manifest: powerpointManifest,
     async probe(context) { return (await import("@anyfile/powerpoint-viewer/probe")).probePowerPointPresentation(context); },
+  },
+  {
+    manifest: openDocumentManifest,
+    async probe(context) { return (await import("@anyfile/opendocument-viewer/probe")).probeOpenDocument(context); },
   },
   {
     manifest: iworkManifest,
