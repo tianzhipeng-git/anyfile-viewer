@@ -12,6 +12,9 @@
 - 每周 review：`docs/dev-loop/agent-weekly-review.md`
 
 ## 需求
+- [ ] 低 | 修复 `.lrv` 视频在 `insta360` 与 `browser-video` 间误降级为 `probe-rejected:isobmff` | GA4 7d 真实用户 `.lrv`（10_100mb）出现 2 次 `probe-rejected:isobmff`（1 用户）；当前仅 `insta360` 声明 `.lrv` 且仅接受 2:1 SBS，导致双轨 `.lrv` 与 GoPro/DJI 常规 MP4 `.lrv` 代理视频降级至 `hex-viewer`
+- [ ] 中 | 扩展 `photoshop-document` 支持超过 256 MiB 的大体积 `.psb` 文件预览 | GA4 7d 真实用户 `.psb`（over_1gb）触发 `resource-limit`（1 次，1595ms）；当前 `viewer/plugins/photoshop/src/index.ts` 上限 256 MiB，无法打开常规大体积 `.psb`
+- [ ] 低 | 为 `dji-osmo`（`.osv`）在浏览器缺少 HEVC 解码能力时提供降级元数据与预览图展示 | GA4 7d 真实用户 `.osv`（100mb_1gb）出现 3 次 `unsupported-environment`（1 用户）；当前环境不支持 HEVC 时直接报错失败，缺乏降级信息展示
 - [ ] 低 | 抽取 `@anyfile/viewer-rendering/node-image` 共享 Node 侧栅格解码与像素预算辅助 | 统一 `comic-book`、`jupyter-notebook`、`ora-krita`、`pixelmator-pxd` 重复的 PNG/JPEG/(可选 WebP) 嗅探、尺寸预检、像素上限与 `downscaleRgba` 逻辑，消除 4 处重复实现
 - [ ] 低 | 拆分 `viewer/agent/src/worker.ts` 并将多候选回退路由下沉至 Worker 内部 | `worker.ts` 已达 573 行（逼近 600 行门禁），拆分为 `worker-routing.ts`、`worker-vendor.ts` 与轻量分发器，并减少 `agent-core.ts` 跨 IPC 多次 `withCandidateFallback` 往返
 - [ ] 低 | 抽取 `@anyfile/viewer-rendering/colormap` 零依赖标量色表与拉伸辅助 | 统一 `scientific-data`（`heatmap-render.ts`）、`point-cloud`（`colormap.ts`）与 `fits`（`image.ts`）的调色板及线性/百分位拉伸逻辑，输出 RGBA8 或 Float32 RGB
@@ -20,6 +23,13 @@
 - [ ] 中 | 抽取共享 `./extract` 与 Inspector 插件工厂并在 `scripts/check-repo.mjs` 增加 `reportPreview` 门禁 | 在 `@anyfile/viewer-protocol` 抽取 `mapExtractorError` 与目标过滤分页辅助、在 `@anyfile/viewer-ui` 提供自动上报 `reportPreview` 的 `createInspectorViewer`，消除 34 处重复 `mapError` 与 27/76 插件漏报 `unmeasured` 问题
 - [ ] 中 | 推进 Manifest 驱动的插件接线与能力代码生成 | 将领域/图标/PWA 元数据收口至插件 `manifest.ts` 或 `policy.json`，扩展构建期 codegen 生成 Web 注册表、PWA 映射与更完整的 Agent `anyfile formats` 能力清单（含 `./extract`/`sql`/`renderImage`），将单插件接线从 ~10 文件降至 ~3 文件
 - [ ] 低 | 复验并修复 GoPro `.360` 超过 1 GB 大文件播放侧 `preview_error` | 大文件 `moov` 稀疏探测已修复，需使用真实 >1 GB GoPro `.360` 样例复验并排查播放阶段的 `preview_error`
+- [ ] 低 | 为 `opendocument`（`.odt` / `.odp`）补齐 `captureImage` 按 `target` 渲染支持 | 唯一缺失 `captureImage` 的办公文档插件（`viewer/plugins/opendocument/src/index.ts`），当前 `anyfile render` 指定 `section:`/`slide:` 会回退整页截图
+- [ ] 低 | 为 `viewer/agent/src/agent-core.ts` 的 `renderFile` 与 `renderFileBatch` 补齐多候选回退路由 | 当前 `inspectFile`/`readFile`/`searchFile`/`queryFile` 均已支持多候选回退，唯独渲染入口在错改后缀或多候选格式（如 `.ai`、`.doc`、实为 HEIC 的 `.jpg`）下直接报 `invalid-file`
+- [ ] 低 | 为 `excel-workbook`（`.xlsx` / `.xlsm` / `.ods`）的 `./extract` 补齐内嵌对象与媒体 `openEntry` 支持 | `word-document`/`powerpoint-presentation`/`opendocument`/`pdfjs-pdf` 均已支持 `--entry` 免解压读取内嵌资源，`viewer/plugins/excel/src/extract.ts` 尚缺该能力
+- [ ] 中 | 为 `statistical-data`（`.sav` / `.zsav` / `.por` / `.dta` / `.sas7bdat` / `.xpt`）的 `./extract` 补齐只读 SQL `query` 能力 | 统计数据集常含大量行列，当前 `viewer/plugins/stat-data/src/extract.ts` 仅支持分页读取，补齐只读 SQL 筛选聚合以对齐 `sqlite-database`/`duckdb-data`/`excel-workbook`
+- [ ] 低 | 为 `powerpoint-presentation`（`.pptx` / `.ppsx`）补齐演讲者备注与批注展示 | `viewer/plugins/powerpoint/README.md` 已知限制；演讲者备注与批注为演示稿高频阅读信息
+- [ ] 低 | 为 `photoshop-document`（`.psd` / `.psb`）补齐只读图层树信息侧栏 | `docs/domains/images.md` 已记录缺口；当前仅展示合成图，补齐图层结构、混合模式与显隐状态检查以对齐 `ora-krita` 与 `design-source`
+- [ ] 低 | 为 `browser-audio` / `non-native-audio` / `ffmpeg-audio` 补齐内嵌封面展示 | `docs/domains/audio.md` 候选；展示音频文件内嵌封面图，提升音频预览完整度
 - [ ] 中 | 新增商业智能报表查看器与 `./extract`（`.pbix` / `.pbit` / `.twb` / `.twbx`） | Power BI（macOS 无原生客户端）与 Tableau 属重型桌面软件且含企业机密指标严禁上传，支持本地检视数据模型、计算字段与页面结构
 - [ ] 中 | 新增 Windows 元文件矢量查看器（`.wmf` / `.emf`） | `docs/domains/images.md` 候选；遗留 Office 与 CAD 导出高频矢量格式，macOS/Linux 与浏览器原生无法打开（`open emf on mac` 搜索痛点强）
 - [ ] 中 | 新增性能剖析查看器（`.cpuprofile` / `.heapsnapshot` / `.pprof`） | `docs/domains/developer.md` 候选；纯本地展示热点与内存摘要，线上性能诊断数据敏感不愿上传
@@ -41,6 +51,14 @@
 - [ ] 中 | 新增操作系统安装包只读检视器及 `./extract`（`.msi` / `.deb` / `.rpm`） | Agent 供应链审计与跨平台高频需求；在 macOS/Linux/Windows 跨平台检视安装包元数据、文件清单与安装脚本无需执行不可信安装程序，避免安全风险且 Agent 无法直接读取二进制包头与数据库流
 - [ ] 高 | 新增 Rhino 3D 模型查看器及 `./extract`（`.3dm`） | 工业设计与建筑高频痛点；`open 3dm file without rhino` 搜索需求高，Rhinoceros 为昂贵商业桌面软件且设计模型属核心商业机密严禁上传云端，补齐 CAD/3D 覆盖
 - [ ] 高 | 新增汽车与测试测量 ASAM MDF4 波形查看器及 `./extract`（`.mf4` / `.mdf`） | 汽车电子与嵌入式高频二进制格式；依赖昂贵桌面套件（Vector CANoe/CANalyzer）且路测 CAN/ECU 数据严格保密，分块压缩二进制结构无法被 AI Agent 用短脚本解析
+- [ ] 中 | 新增 Procreate 作品查看器及 `./extract`（`.procreate`） | Procreate 仅限 iPad，`open procreate file on pc/mac/windows` 搜索需求极高，画稿属创作者隐私与商业资产不愿上传
+- [ ] 中 | 新增 Hancom Hangul 文档查看器及 `./extract`（`.hwp` / `.hwpx`） | 韩国政务与企业办公事实标准，`open hwp file on mac/online` 搜索痛点强且合同/政务文档涉密严禁上传，AI Agent 无法直接读取
+- [ ] 中 | 新增 Adobe InDesign 标记语言查看器及 `./extract`（`.idml`） | 出版与平面设计高频交付格式，`open idml without indesign` 搜索需求强且商业排版稿件涉密不愿上传，适合本地预览与 Agent 结构化提取
+- [ ] 低 | 新增 Electron 应用包只读检视器及 `./extract`（`.asar`） | 研发与安全审计高频格式，AI Agent 排查桌面应用依赖与资源时常需检查 `app.asar` 目录结构与文件清单
+- [ ] 中 | 新增 3D 打印与 CNC 刀路查看器及 `./extract`（`.gcode`） | `docs/domains/3d.md` 候选；当前仅在 `ace-code-text` 按纯文本打开，制造工艺文件涉密不愿上传且无需重型切片软件，支持本地 3D 路径预览与参数摘要
+- [ ] 中 | 新增 Java 序列化只读安全检视器及 `./extract`（`.ser`） | `docs/domains/developer.md` 候选；与 `pickle-inspector` 对齐，只读检查反序列化流结构与风险类引用（零实例化），服务 Web 与 Agent 安全审计
+- [ ] 中 | 新增 JVM 性能剖析与堆转储查看器及 `./extract`（`.jfr` / `.hprof`） | `docs/domains/developer.md` 已记录候选；常规依赖 JDK Mission Control / Eclipse MAT 等重型工具，生产环境线程与内存数据高度敏感不愿上传且 AI Agent 无法直接解析
+- [ ] 中 | 新增移动端与训练数据集 ML 格式查看器及 `./extract`（`.tflite` / `.tfrecord`） | AI Agent 高频需检查边缘模型结构/量化信息与训练样本，无 TensorFlow 环境时难以直接解析且私有模型与数据不便上传
 - [ ] 高 | 实现本地分屏文件对比（Side-by-Side Diff） | 法务/财务/研发/设计师高频需免上传对比两份敏感文件（PDF/DOCX 文档、表格、图片/PSD 卷帘与像素差值、代码/JSON）；跨插件复用现有渲染器，打造强差异化平台能力
 - [ ] 中 | 在 `@anyfile/runtime-assets` 新增 `createSerializedWorkerClient` 并渐进迁移插件 Worker | 与 `runWorkerTask` 配套覆盖一次性与常驻串行队列 Worker，优先迁移 `mesh-3d` 与 Librevenge 系插件，统一错误/中止/超时与生命周期管理
 - [ ] 中 | 抽取 Librevenge / Emscripten SVG-Paged 共享插件工厂并迁移 `publisher`/`coreldraw`/`visio` | 提供 `createSvgEngineWorker`、`createSvgEngineViewer`、`createSvgEngineExtractor` 共享工厂，收口三者重复的 Emscripten Worker、分页画布壳层与 `./extract` 样板
