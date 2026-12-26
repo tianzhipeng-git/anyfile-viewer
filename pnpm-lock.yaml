@@ -187,6 +187,9 @@ importers:
       '@anyfile/ofx-statement-viewer':
         specifier: workspace:*
         version: link:viewer/plugins/ofx-statement
+      '@anyfile/opendocument-viewer':
+        specifier: workspace:*
+        version: link:viewer/plugins/opendocument
       '@anyfile/ora-krita-viewer':
         specifier: workspace:*
         version: link:viewer/plugins/ora-krita
@@ -1455,6 +1458,28 @@ importers:
         specifier: workspace:*
         version: link:../../testing
 
+  viewer/plugins/opendocument:
+    dependencies:
+      '@anyfile/archive-metadata-viewer':
+        specifier: workspace:*
+        version: link:../archive
+      '@anyfile/runtime-assets':
+        specifier: workspace:*
+        version: link:../../runtime-assets
+      '@anyfile/viewer-protocol':
+        specifier: workspace:*
+        version: link:../../protocol
+      '@anyfile/viewer-ui':
+        specifier: workspace:*
+        version: link:../../ui
+    devDependencies:
+      '@anyfile/viewer-test':
+        specifier: workspace:*
+        version: link:../../testing
+      fflate:
+        specifier: 0.8.3
+        version: 0.8.3
+
   viewer/plugins/ora-krita:
     dependencies:
       '@anyfile/archive-metadata-viewer':
@@ -2083,6 +2108,9 @@ importers:
       '@anyfile/ofx-statement-viewer':
         specifier: workspace:*
         version: link:../plugins/ofx-statement
+      '@anyfile/opendocument-viewer':
+        specifier: workspace:*
+        version: link:../plugins/opendocument
       '@anyfile/ora-krita-viewer':
         specifier: workspace:*
         version: link:../plugins/ora-krita

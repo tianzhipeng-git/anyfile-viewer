@@ -90,6 +90,7 @@
     "@anyfile/modern-raster-viewer": "workspace:*",
     "@anyfile/non-native-video-viewer": "workspace:*",
     "@anyfile/non-native-audio-viewer": "workspace:*",
+    "@anyfile/opendocument-viewer": "workspace:*",
     "@anyfile/ora-krita-viewer": "workspace:*",
     "@anyfile/pdf-viewer": "workspace:*",
     "@anyfile/photoshop-viewer": "workspace:*",
