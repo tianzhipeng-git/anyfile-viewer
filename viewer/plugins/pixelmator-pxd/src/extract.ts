@@ -1,5 +1,4 @@
 import { BlobReader, Uint8ArrayWriter, ZipReader, type Entry, type FileEntry } from "@zip.js/zip.js/lib/zip-core-custom.js";
-import jpeg from "jpeg-js";
 import webp from "webp-wasm";
 import {
   AgentError,
@@ -17,7 +16,7 @@ import {
   type StructuredExtractor,
   type TargetEntry,
 } from "@anyfile/viewer-protocol";
-import { decodePng } from "@anyfile/viewer-rendering/png-decode";
+import { assertWithinPixelBudget, decodeJpegImage, decodePngImage } from "@anyfile/viewer-rendering/node-image";
 
 import { inspectPxd, isPxdPreviewName } from "./inspect";
 import { countPxdLayers, parsePxdMetadata, type PxdDocumentMetadata, type PxdLayerNode } from "./metadata";
@@ -28,6 +27,7 @@ const MAX_DIRECTORY_BYTES = 2 * 1024 * 1024;
 const MAX_METADATA_BYTES = 16 * 1024 * 1024;
 const MAX_PREVIEW_BYTES = 64 * 1024 * 1024;
 const MAX_RENDER_PIXELS = 64_000_000;
+const PREVIEW_BUDGET = { maxPixels: MAX_RENDER_PIXELS, pluginId: PLUGIN_ID } as const;
 const SQLITE_HEADER = "SQLite format 3\0";
 
 interface LoadedPxd {
@@ -183,77 +183,37 @@ function formatLayersLines(layers: readonly PxdLayerNode[]): string[] {
   return lines;
 }
 
-function pngDimensions(bytes: Uint8Array): { width: number; height: number } | undefined {
-  if (
-    bytes.byteLength < 24 ||
-    bytes[0] !== 0x89 ||
-    bytes[1] !== 0x50 ||
-    bytes[2] !== 0x4e ||
-    bytes[3] !== 0x47
-  ) {
-    return undefined;
-  }
-  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  return { width: view.getUint32(16), height: view.getUint32(20) };
-}
-
 async function decodePreviewBytes(bytes: Uint8Array, previewName: string, signal: AbortSignal): Promise<RgbaImage> {
   const format = previewFormatOf(previewName);
-  let width: number;
-  let height: number;
-  let data: Uint8ClampedArray;
+  let decoded: RgbaImage;
 
-  if (format === "WEBP") {
+  if (format === "PNG") {
+    decoded = decodePngImage(bytes, PREVIEW_BUDGET);
+  } else if (format === "JPEG") {
+    decoded = decodeJpegImage(bytes, PREVIEW_BUDGET);
+  } else if (format === "WEBP") {
     const tightBuffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
-    const decoded = await webp.decode(tightBuffer);
-    if (!decoded || decoded.width < 1 || decoded.height < 1) {
+    const result = await webp.decode(tightBuffer);
+    if (!result || result.width < 1 || result.height < 1) {
       throw new AgentError("invalid-file", "Embedded WebP preview could not be decoded.", { pluginId: PLUGIN_ID });
     }
-    width = decoded.width;
-    height = decoded.height;
-    data = decoded.data instanceof Uint8ClampedArray ? decoded.data : new Uint8ClampedArray(decoded.data);
-  } else if (format === "PNG") {
-    const size = pngDimensions(bytes);
-    if (!size || size.width < 1 || size.height < 1) {
-      throw new AgentError("invalid-file", "Embedded PNG preview is invalid.", { pluginId: PLUGIN_ID });
-    }
-    if (size.width * size.height > MAX_RENDER_PIXELS) {
-      throw new AgentError("resource-limit", "Embedded PNG preview exceeds the image pixel limit.", {
-        pluginId: PLUGIN_ID,
-      });
-    }
-    const decoded = decodePng(bytes);
-    width = decoded.width;
-    height = decoded.height;
-    data = decoded.rgba;
-  } else if (format === "JPEG") {
-    const decoded = jpeg.decode(bytes, {
-      useTArray: true,
-      formatAsRGBA: true,
-      maxResolutionInMP: MAX_RENDER_PIXELS / 1_000_000,
-      maxMemoryUsageInMB: 256,
-    });
-    width = decoded.width;
-    height = decoded.height;
-    data = new Uint8ClampedArray(decoded.data.buffer, decoded.data.byteOffset, decoded.data.byteLength);
+    decoded = {
+      width: result.width,
+      height: result.height,
+      data: result.data instanceof Uint8ClampedArray ? result.data : new Uint8ClampedArray(result.data),
+    };
   } else if (format === "TIFF" || format === "TIF") {
     const { decodeTiffBytes } = await import("@anyfile/general-raster-viewer/tiff");
-    const decoded = await decodeTiffBytes(bytes, 0, signal);
-    width = decoded.width;
-    height = decoded.height;
-    data = decoded.rgba;
+    const result = await decodeTiffBytes(bytes, 0, signal);
+    decoded = { width: result.width, height: result.height, data: result.rgba };
   } else {
     throw new AgentError("unsupported-capability", `Unsupported Pixelmator preview format: ${format}.`, {
       pluginId: PLUGIN_ID,
     });
   }
 
-  if (width < 1 || height < 1 || width * height > MAX_RENDER_PIXELS) {
-    throw new AgentError("resource-limit", "Embedded Pixelmator preview exceeds the image pixel limit.", {
-      pluginId: PLUGIN_ID,
-    });
-  }
-  return { width, height, data };
+  assertWithinPixelBudget(decoded, PREVIEW_BUDGET);
+  return decoded;
 }
 
 const pixelmatorPxdExtractor: StructuredExtractor = {

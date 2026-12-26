@@ -1,4 +1,3 @@
-import jpeg from "jpeg-js";
 import {
   AgentError,
   abortError,
@@ -16,7 +15,7 @@ import {
   type StructuredExtractor,
   type TargetEntry,
 } from "@anyfile/viewer-protocol";
-import { decodePng } from "@anyfile/viewer-rendering/png-decode";
+import { decodeJpegImage, decodePngImage, type NodeImageBudget } from "@anyfile/viewer-rendering/node-image";
 
 import { decodeNotebookImage, MAX_SINGLE_IMAGE_BYTES } from "./images";
 import { readNotebook } from "./load";
@@ -143,77 +142,16 @@ function resolveImageEntry(images: readonly NotebookImage[], entry: string): Not
   return images.find((image) => image.filename.toLowerCase() === lower);
 }
 
-function pngDimensions(bytes: Uint8Array): { width: number; height: number } | undefined {
-  if (
-    bytes.byteLength < 24 ||
-    bytes[0] !== 0x89 ||
-    bytes[1] !== 0x50 ||
-    bytes[2] !== 0x4e ||
-    bytes[3] !== 0x47
-  ) {
-    return undefined;
-  }
-  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  return { width: view.getUint32(16), height: view.getUint32(20) };
-}
+const IMAGE_BUDGET: NodeImageBudget = { maxPixels: MAX_RENDER_PIXELS, pluginId: PLUGIN_ID };
 
 function decodeRasterImage(image: NotebookImage, bytes: Uint8Array): RgbaImage {
-  let width: number;
-  let height: number;
-  let data: Uint8ClampedArray;
-
-  if (image.mimeType === "image/png") {
-    const size = pngDimensions(bytes);
-    if (!size || size.width < 1 || size.height < 1) {
-      throw new AgentError("invalid-file", `Embedded PNG image:${image.index} is invalid.`, { pluginId: PLUGIN_ID });
-    }
-    if (size.width * size.height > MAX_RENDER_PIXELS) {
-      throw new AgentError("resource-limit", `Embedded PNG image:${image.index} exceeds the pixel limit.`, {
-        pluginId: PLUGIN_ID,
-      });
-    }
-    try {
-      const decoded = decodePng(bytes);
-      width = decoded.width;
-      height = decoded.height;
-      data = decoded.rgba;
-    } catch (error) {
-      throw new AgentError("invalid-file", `Embedded PNG image:${image.index} could not be decoded.`, {
-        pluginId: PLUGIN_ID,
-        cause: error,
-      });
-    }
-  } else if (image.mimeType === "image/jpeg") {
-    try {
-      const decoded = jpeg.decode(bytes, {
-        useTArray: true,
-        formatAsRGBA: true,
-        maxResolutionInMP: MAX_RENDER_PIXELS / 1_000_000,
-        maxMemoryUsageInMB: 256,
-      });
-      width = decoded.width;
-      height = decoded.height;
-      data = new Uint8ClampedArray(decoded.data.buffer, decoded.data.byteOffset, decoded.data.byteLength);
-    } catch (error) {
-      throw new AgentError("invalid-file", `Embedded JPEG image:${image.index} could not be decoded.`, {
-        pluginId: PLUGIN_ID,
-        cause: error,
-      });
-    }
-  } else {
-    throw new AgentError(
-      "unsupported-capability",
-      `Embedded image:${image.index} (${image.mimeType}) cannot be rasterized natively in Node; use --entry to inspect or render via Chromium.`,
-      { pluginId: PLUGIN_ID },
-    );
-  }
-
-  if (width < 1 || height < 1 || width * height > MAX_RENDER_PIXELS) {
-    throw new AgentError("resource-limit", `Embedded image:${image.index} exceeds the pixel limit.`, {
-      pluginId: PLUGIN_ID,
-    });
-  }
-  return { width, height, data };
+  if (image.mimeType === "image/png") return decodePngImage(bytes, IMAGE_BUDGET);
+  if (image.mimeType === "image/jpeg") return decodeJpegImage(bytes, IMAGE_BUDGET);
+  throw new AgentError(
+    "unsupported-capability",
+    `Embedded image:${image.index} (${image.mimeType}) cannot be rasterized natively in Node; use --entry to inspect or render via Chromium.`,
+    { pluginId: PLUGIN_ID },
+  );
 }
 
 const notebookExtractor: StructuredExtractor = {

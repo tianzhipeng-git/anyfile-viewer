@@ -10,6 +10,7 @@
     "./fixed-layout": "./src/fixed-layout/index.ts",
     "./paged": "./src/paged/index.ts",
     "./png-decode": "./src/png-decode.ts",
+    "./node-image": "./src/node-image.ts",
     "./subtitles": "./src/subtitles/index.ts",
     "./media-subtitles": "./src/media-subtitles.ts",
     "./svg-page": "./src/paged/svg-page.ts",
@@ -17,6 +18,7 @@
   },
   "dependencies": {
     "@anyfile/runtime-assets": "workspace:*",
-    "@anyfile/viewer-protocol": "workspace:*"
+    "@anyfile/viewer-protocol": "workspace:*",
+    "jpeg-js": "0.4.4"
   }
 }

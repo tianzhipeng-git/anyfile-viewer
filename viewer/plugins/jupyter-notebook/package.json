@@ -14,10 +14,10 @@
     "@anyfile/safe-svg-viewer": "workspace:*",
     "@anyfile/viewer-protocol": "workspace:*",
     "@anyfile/viewer-rendering": "workspace:*",
-    "@anyfile/viewer-ui": "workspace:*",
-    "jpeg-js": "0.4.4"
+    "@anyfile/viewer-ui": "workspace:*"
   },
   "devDependencies": {
-    "@anyfile/viewer-test": "workspace:*"
+    "@anyfile/viewer-test": "workspace:*",
+    "jpeg-js": "0.4.4"
   }
 }
