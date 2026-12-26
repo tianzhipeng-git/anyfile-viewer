@@ -22,9 +22,8 @@
 |---|---|
 | `@anyfile/general-raster-viewer` | 按需解码 TIFF 内嵌预览 |
 | `@anyfile/viewer-protocol` | 插件协议、错误类型与本地化辅助 |
-| `@anyfile/viewer-rendering` | 共享图片视口、资源管理与 Node 侧 PNG 解码 |
+| `@anyfile/viewer-rendering` | 共享图片视口、资源管理与 Node 侧 PNG/JPEG 解码（`./node-image`） |
 | `@zip.js/zip.js@2.8.60` | ZIP 目录读取与所需条目解压 |
-| `jpeg-js@0.4.4` | Node 侧 `renderImage` 的 JPEG 内嵌预览解码 |
 | `webp-wasm@1.0.6` | Node 侧 `renderImage` 的 WebP 内嵌预览解码 |
 
 TIFF 解码按需复用 `@anyfile/general-raster-viewer/tiff`，不为普通 PNG/JPEG 预览加载 TIFF 路径。

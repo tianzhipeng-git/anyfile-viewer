@@ -22,8 +22,7 @@
 | `@anyfile/viewer-protocol` | 插件协议、错误类型与本地化辅助 |
 | `@anyfile/archive-metadata-viewer` | 复用电子书归档读取及 Worker 通信 |
 | `@anyfile/browser-image-viewer` | 复用浏览器图片识别与解码 |
-| `@anyfile/viewer-rendering` | 共享 Node 侧 PNG 解码（`./png-decode`） |
-| `jpeg-js` | Node 侧 `renderImage` 的 JPEG 解码 |
+| `@anyfile/viewer-rendering` | 共享 Node 侧栅格解码与像素预算（`./node-image`：PNG / JPEG 嗅探、尺寸预检与解码） |
 
 CBR/CB7 额外使用源码构建的 libarchive Worker/WASM；ZIP 和图片能力复用已有插件的专用导出。
 

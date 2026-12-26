@@ -24,9 +24,9 @@
 | `@anyfile/dev-binary-core` | 有界文件读取 |
 | `@anyfile/safe-svg-viewer` | 子路径 `./sanitize` 安全清理内嵌 SVG 输出 |
 | `@anyfile/viewer-protocol` | 插件协议、错误类型、`downscaleRgba` 与本地化辅助 |
-| `@anyfile/viewer-rendering` | 子路径 `./png-decode` 为 Agent `renderImage` 提供 Node 侧 PNG 解码 |
+| `@anyfile/viewer-rendering` | 子路径 `./node-image` 为 Agent `renderImage` 提供 Node 侧 PNG/JPEG 嗅探、像素上限与解码 |
 | `@anyfile/viewer-ui` | 共享 Inspector UI Kit 原语与宿主主题变量 |
-| `jpeg-js@0.4.4` | Node 侧 `renderImage` 的 JPEG 内嵌输出解码（BSD-3-Clause） |
+| `jpeg-js@0.4.4` | 测试夹具生成内嵌 JPEG 输出（BSD-3-Clause） |
 
 没有 Worker、WASM 或网络请求。
 
