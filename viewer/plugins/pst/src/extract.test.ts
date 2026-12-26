@@ -64,4 +64,56 @@ describe("pst ./extract compliance", () => {
       extractor.openEntry!(context, { entry: `attachment:${messageTarget!.slice(8)}:deadbeef`, maxBytes: 1024 }),
     ).rejects.toMatchObject({ code: "target-not-found" });
   });
+
+  it("lists and extracts embedded message attachments via openEntry", async () => {
+    const filePath = resolve(EXAMPLES, "dist-list.pst");
+    const bytes = new Uint8Array(readFileSync(filePath));
+    const context = {
+      source: createBufferBinarySource(bytes, "dist-list.pst", filePath),
+      file: new File([bytes], "dist-list.pst"),
+      vendor: createNodeVendorAssets(),
+      signal: new AbortController().signal,
+    };
+
+    const calendarListing = await extractor.read(context, { maxBytes: DEFAULT_READ_MAX_BYTES });
+    const msgMatch = /\|\s*(message:[0-9a-f]+)\s*\|/i.exec(calendarListing.content);
+    expect(msgMatch).not.toBeNull();
+
+    const message = await extractor.read(context, {
+      target: msgMatch![1],
+      maxBytes: DEFAULT_READ_MAX_BYTES,
+    });
+    const entryMatches = [...message.content.matchAll(/`(attachment:[0-9a-f]+:[0-9a-f]+)` — [^\n]+\(embedded message,/gi)];
+    expect(entryMatches).toHaveLength(2);
+
+    const first = await extractor.openEntry!(context, {
+      entry: entryMatches[0][1],
+      maxBytes: 64 * 1024,
+    });
+    expect(first.name).toBe("Untitled.md");
+    expect(first.mimeType).toBe("text/markdown");
+    const firstText = new TextDecoder().decode(first.bytes);
+    expect(firstText).toContain("## Body");
+    expect(firstText).toContain("This is the appointment at 9");
+
+    const second = await extractor.openEntry!(context, {
+      entry: entryMatches[1][1],
+      maxBytes: 64 * 1024,
+    });
+    expect(second.name).toBe("Untitled.md");
+    expect(second.mimeType).toBe("text/markdown");
+    expect(new TextDecoder().decode(second.bytes)).toContain("This is the one at 10");
+
+    await expect(
+      extractor.openEntry!(context, { entry: entryMatches[0][1], maxBytes: 16 }),
+    ).rejects.toMatchObject({ code: "resource-limit" });
+
+    await expect(
+      extractor.openEntry!(context, { entry: `${entryMatches[0][1]}:deadbeef`, maxBytes: 1024 }),
+    ).rejects.toMatchObject({ code: "target-not-found" });
+
+    await expect(
+      extractor.openEntry!(context, { entry: "attachment:1:2:3:4:5:6", maxBytes: 1024 }),
+    ).rejects.toMatchObject({ code: "resource-limit" });
+  });
 });

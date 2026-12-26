@@ -5,15 +5,12 @@ import {
   type OpenViewerContext,
   type ViewerController,
   abortError,
+  isViewerAbortError,
 } from "@anyfile/viewer-protocol";
 
 import { harManifest } from "./manifest";
 import { readHar } from "./parse";
 import { createHarView } from "./ui";
-
-function isAbortError(error: unknown) {
-  return typeof error === "object" && error !== null && "name" in error && error.name === "AbortError";
-}
 
 async function openHar(context: OpenViewerContext): Promise<ViewerController> {
   const { container, file, locale, reportProgress, signal } = context;
@@ -48,7 +45,7 @@ async function openHar(context: OpenViewerContext): Promise<ViewerController> {
     return { dispose };
   } catch (error) {
     dispose();
-    if (error instanceof ViewerError || isAbortError(error)) throw error;
+    if (error instanceof ViewerError || isViewerAbortError(error)) throw error;
     throw new ViewerError(
       "invalid-file",
       copy.invalid,

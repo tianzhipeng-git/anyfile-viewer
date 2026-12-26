@@ -2,6 +2,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
+import { strToU8, zipSync } from "fflate";
 import { DEFAULT_READ_MAX_BYTES, type ExtractContext, type VendorAssets } from "@anyfile/viewer-protocol";
 import { assertExtractorCompliance, createBufferBinarySource } from "@anyfile/viewer-test";
 
@@ -99,6 +100,62 @@ describe("powerpoint ./extract", () => {
     }
     await expect(extractor.inspect(contextFromBytes(payload, "locked.pptx"))).rejects.toMatchObject({
       code: "encrypted-file",
+    });
+  });
+
+  it("lists embedded media and objects as targets and reads them via openEntry", async () => {
+    const R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+    const P = "http://schemas.openxmlformats.org/presentationml/2006/main";
+    const A = "http://schemas.openxmlformats.org/drawingml/2006/main";
+    const REL = "http://schemas.openxmlformats.org/package/2006/relationships";
+    const image = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 9, 8, 7]);
+    const workbook = strToU8("PK\x03\x04-deck-workbook");
+    const bytes = zipSync({
+      "[Content_Types].xml": strToU8(
+        `<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/></Types>`,
+      ),
+      "_rels/.rels": strToU8(
+        `<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="${REL}"><Relationship Id="rId1" Type="${R}/officeDocument" Target="ppt/presentation.xml"/></Relationships>`,
+      ),
+      "ppt/presentation.xml": strToU8(
+        `<?xml version="1.0" encoding="UTF-8"?><p:presentation xmlns:p="${P}"><p:sldIdLst><p:sldId id="256" r:id="rId2" xmlns:r="${R}"/></p:sldIdLst></p:presentation>`,
+      ),
+      "ppt/_rels/presentation.xml.rels": strToU8(
+        `<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="${REL}"><Relationship Id="rId2" Type="${R}/slide" Target="slides/slide1.xml"/></Relationships>`,
+      ),
+      "ppt/slides/slide1.xml": strToU8(
+        `<?xml version="1.0" encoding="UTF-8"?><p:sld xmlns:p="${P}" xmlns:a="${A}"><p:cSld><p:spTree><p:sp><p:txBody><a:p><a:r><a:t>Deck with media</a:t></a:r></a:p></p:txBody></p:sp></p:spTree></p:cSld></p:sld>`,
+      ),
+      "ppt/media/image1.png": image,
+      "ppt/embeddings/Microsoft_Excel_Sheet1.xlsx": workbook,
+    });
+
+    const ctx = contextFromBytes(bytes, "embedded.pptx");
+    const inspected = await extractor.inspect(ctx);
+    expect(inspected.metadata.embeddedFileCount).toBe(2);
+    expect(inspected.targets).toEqual([
+      { id: "slide:1", title: "Slide 1: Deck with media", kind: "slide", size: 1 },
+      { id: "entry:ppt/media/image1.png", title: "ppt/media/image1.png", kind: "entry", size: image.byteLength },
+      {
+        id: "entry:ppt/embeddings/Microsoft_Excel_Sheet1.xlsx",
+        title: "ppt/embeddings/Microsoft_Excel_Sheet1.xlsx",
+        kind: "entry",
+        size: workbook.byteLength,
+      },
+    ]);
+
+    const opened = await extractor.openEntry!(ctx, { entry: "entry:ppt/media/image1.png", maxBytes: 1024 });
+    expect(opened.name).toBe("image1.png");
+    expect(Array.from(opened.bytes)).toEqual(Array.from(image));
+
+    const byBasename = await extractor.openEntry!(ctx, { entry: "Microsoft_Excel_Sheet1.xlsx", maxBytes: 1024 });
+    expect(byBasename.bytes.byteLength).toBe(workbook.byteLength);
+
+    await expect(extractor.openEntry!(ctx, { entry: "entry:ppt/media/image1.png", maxBytes: 3 })).rejects.toMatchObject({
+      code: "resource-limit",
+    });
+    await expect(extractor.openEntry!(ctx, { entry: "entry:ppt/media/missing.png", maxBytes: 1024 })).rejects.toMatchObject({
+      code: "target-not-found",
     });
   });
 });

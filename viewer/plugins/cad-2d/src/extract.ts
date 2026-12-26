@@ -15,11 +15,11 @@ import {
   type StructuredExtractor,
   type TargetEntry,
 } from "@anyfile/viewer-protocol";
+import { isBinaryDxfBytes } from "./binary-dxf";
 import { CAD_INPUT_LIMIT, decodeDxfBytes } from "./read";
 import { parseCadScene, type CadBounds, type CadPrimitive } from "./scene";
 
 const PLUGIN_ID = "cad-2d";
-const BINARY_DXF_PREFIX = "AutoCAD Binary DXF";
 const MAX_LAYER_TARGETS = 24;
 
 const INSUNITS_NAMES: Readonly<Record<number, string>> = {
@@ -79,6 +79,7 @@ interface DxfBlockRecord {
 }
 
 interface DxfAnalysis {
+  readonly encoding: "ascii" | "binary";
   readonly acadVersion?: string;
   readonly units?: string;
   readonly sizeBytes: number;
@@ -125,13 +126,23 @@ async function analyzeDxf(context: ExtractContext): Promise<DxfAnalysis> {
 
   const bytes = await readBlob(context.file, context.signal);
   if (context.signal.aborted) throw abortError();
-  if (bytes.includes(0)) {
-    throw new AgentError("invalid-file", "Binary DXF or non-ASCII file is not supported.", { pluginId: PLUGIN_ID });
-  }
 
-  const source = decodeDxfBytes(bytes).replace(/^\uFEFF/, "");
-  if (source.startsWith(BINARY_DXF_PREFIX) || !/(?:^|\r?\n)\s*0\s*\r?\n\s*SECTION\b/i.test(source)) {
-    throw new AgentError("invalid-file", "File is not a valid ASCII DXF drawing.", { pluginId: PLUGIN_ID });
+  const encoding: "ascii" | "binary" = isBinaryDxfBytes(bytes) ? "binary" : "ascii";
+  let source: string;
+  try {
+    source = decodeDxfBytes(bytes);
+  } catch (error) {
+    if (error instanceof RangeError) {
+      throw new AgentError("resource-limit", error.message, { pluginId: PLUGIN_ID, cause: error });
+    }
+    throw new AgentError(
+      "invalid-file",
+      error instanceof Error ? error.message : "File is not a valid DXF drawing.",
+      { pluginId: PLUGIN_ID, cause: error },
+    );
+  }
+  if (!/(?:^|\r?\n)\s*0\s*\r?\n\s*SECTION\b/i.test(source)) {
+    throw new AgentError("invalid-file", "File is not a valid DXF drawing.", { pluginId: PLUGIN_ID });
   }
 
   let parsed: ReturnType<DxfParser["parseSync"]>;
@@ -228,6 +239,7 @@ async function analyzeDxf(context: ExtractContext): Promise<DxfAnalysis> {
   );
 
   return {
+    encoding,
     acadVersion,
     units,
     sizeBytes: context.source.size,
@@ -246,6 +258,7 @@ async function analyzeDxf(context: ExtractContext): Promise<DxfAnalysis> {
 function buildDxfLines(analysis: DxfAnalysis, target: string): string[] {
   if (target === "summary") {
     const lines = ["# DXF Drawing Summary", ""];
+    lines.push(`- **Encoding**: ${analysis.encoding === "binary" ? "Binary DXF" : "ASCII DXF"}`);
     if (analysis.acadVersion) lines.push(`- **AutoCAD Version**: ${analysis.acadVersion}`);
     if (analysis.units) lines.push(`- **Units**: ${analysis.units}`);
     lines.push(`- **File Size**: ${analysis.sizeBytes.toLocaleString("en")} bytes`);
@@ -401,6 +414,7 @@ const cad2dExtractor: StructuredExtractor = {
 
     const metadata: Record<string, JsonValue> = {
       format: "dxf",
+      encoding: analysis.encoding,
       ...(analysis.acadVersion ? { acadVersion: analysis.acadVersion } : {}),
       ...(analysis.units ? { units: analysis.units } : {}),
       sizeBytes: analysis.sizeBytes,

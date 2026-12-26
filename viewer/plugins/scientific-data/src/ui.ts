@@ -17,6 +17,7 @@ import type { DatasetInfo, GroupInfo, ScientificDataSource, TreeNode } from "./t
 
 const extraStyles = `
   .anyfile-sci .anyfile-inspector__sidebar { padding: 8px; display: flex; flex-direction: column; gap: 8px; }
+  .anyfile-sci .anyfile-inspector__sidebar .anyfile-inspector__filter { flex: 0 0 auto; min-width: 0; width: 100%; }
   .anyfile-sci__tree-wrap { flex: 1; min-height: 0; overflow: auto; }
   .anyfile-sci__tree, .anyfile-sci__tree ul { list-style: none; margin: 0; padding: 0; }
   .anyfile-sci__tree ul { padding-inline-start: 14px; }

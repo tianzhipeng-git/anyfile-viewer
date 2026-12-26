@@ -1,6 +1,6 @@
 {
   "name": "@anyfile/agent",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "private": true,
   "type": "module",
   "bin": {
@@ -18,7 +18,8 @@
     "@anyfile/runtime-assets": "workspace:*",
     "@anyfile/viewer-protocol": "workspace:*",
     "@anyfile/viewer-registry": "workspace:*",
-    "happy-dom": "20.11.6"
+    "happy-dom": "20.11.6",
+    "webp-wasm": "1.0.6"
   },
   "devDependencies": {
     "@anyfile/viewer-test": "workspace:*"

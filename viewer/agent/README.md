@@ -25,7 +25,7 @@ anyfile search ./report.pdf --query "invoice"      # cross-target keyword search
 anyfile query ./data.duckdb --sql "SELECT * FROM items LIMIT 20"
 anyfile query ./sales.xlsx --sql 'SELECT "Region", SUM("Amount") FROM "Sales" GROUP BY "Region"'
 anyfile render ./drawing.dwg --out preview.png     # bounded PNG preview
-anyfile render ./report.pdf --target page:1 --target page:2 --out-dir ./pages  # batch-render targets in one browser session
+anyfile render ./report.pdf --target page:1-2 --out-dir ./pages  # batch-render a contiguous run in one browser session
 anyfile formats --json                             # supported plugins and their extensions
 anyfile doctor                                     # diagnose Node, browser, and vendor cache
 ```
@@ -45,7 +45,7 @@ anyfile doctor                                     # diagnose Node, browser, and
 }
 ```
 
-Tools: `list_directory`, `inspect_file`, `read_file`, `search_file`, `query_file`, `render_file`. Use `list_directory` to discover file paths in a directory (including mixed or extension-less files); large directories are paginated via `limit`/`cursor` and can be narrowed with `filter`. Pass a `paths` array to `inspect_file` to identify several files in one call, `search_file` to find keywords across all targets (pages, sheets, folders, tables) in one call, or a `targets` array to `render_file` to render multiple pages/views in one browser session. When `--allow-dir` is given, only those roots are readable; otherwise the process working directory is the sole readable root.
+Tools: `list_directory`, `inspect_file`, `read_file`, `search_file`, `query_file`, `render_file`. Use `list_directory` to discover file paths in a directory (including mixed or extension-less files); large directories are paginated via `limit`/`cursor` and can be narrowed with `filter`. Pass a `paths` array to `inspect_file` to identify several files in one call, `search_file` to find keywords across all targets (pages, sheets, folders, tables) in one call, or a `targets` array to `render_file` to render multiple pages/views (contiguous runs may be written as `"page:1-5"`) in one browser session. When `--allow-dir` is given, only those roots are readable; otherwise the process working directory is the sole readable root.
 
 ## Offline use
 

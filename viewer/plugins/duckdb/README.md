@@ -12,7 +12,7 @@
   - Arrow IPC（`.arrow`、`.feather`、`.ipc`）
   - DuckDB 数据库（`.duckdb`、`.ddb`）
 - **支持等级**：已声明格式均为 3（主要内容）；展示数据行与列，类型推断、嵌套值及数据库结构展示仍有局限。
-- **能力**：自动推断 schema、分页表格浏览（每页 100 行）、多表选择（DuckDB 库文件）
+- **能力**：自动推断 schema、分页表格浏览（每页 100 行）、多表选择（DuckDB 库文件）、只读 SQL 查询控制台（支持单条 `SELECT`/`WITH`/`FROM`/`VALUES`/`DESCRIBE`/`SHOW`/`SUMMARIZE`/`EXPLAIN` 并分页展示结果；单文件格式以视图/表 `data` 引用）
 - **示例文件**：`examples/people.csv`、`people.parquet`、`events.arrow`、`analytics.ddb`
 
 ## 实现原理
@@ -51,7 +51,7 @@
 - 需要浏览器支持 **WebAssembly + Web Worker**；不满足时报 `unsupported-environment`
 - 首次打开需加载 DuckDB Worker/WASM，冷启动时间受资产体积与网络缓存影响
 - 2 GiB 文件大小硬上限；超大文件可能 OOM
-- 界面仅提供内置分页查询，不开放用户 SQL 控制台或写入原文件；Arrow 数据在内存表中导入
+- 只读：界面提供只读 SQL 查询控制台，拒绝写入、DDL 与多语句，且不会写回原文件；Arrow 数据在内存表 `data` 中导入
 - 复杂嵌套 JSON 展平方式由 DuckDB 决定，可能与预期不完全一致
 - 压缩 CSV/JSON 依赖 DuckDB 内置解压，部分非标准压缩可能失败
 - Arrow 流式导入全量加载到内存表，大文件内存压力高

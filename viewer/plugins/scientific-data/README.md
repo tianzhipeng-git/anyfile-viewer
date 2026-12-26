@@ -41,7 +41,8 @@
 - `inspect`：格式、分组/数据集计数、NetCDF 维度、根属性；targets 为 `summary`、`group:<path>`、`dataset:<path>`（深度优先，最多 1,000 个节点、展开 200 个分组）。
 - `read summary`（默认）：根属性、维度与缩进树大纲；`read group:<path>`：子节点与属性。均按行分页并支持 `filter`。
 - `read dataset:<path>`：首页为 dtype、shape、分块/过滤器、维度名与属性，随后接数值 Markdown 表；N 维按 2D 切片成行（C 序取最后两轴、F 序取前两轴，其余轴逐索引展开，行首列为坐标如 `[0, 3, :]`），`row:` 游标翻页，每行最多 64 列。
-- 不支持：`query` / `renderImage`；超过 64 列的列窗口、2D 热力图。
+- `renderImage` / `captureImage`：按数据集目标（`dataset:<path>`、裸路径 `/<path>`，或对 3D+ 数据集追加 `:<i0>[,<i1>,...]` 指定外层轴切片索引；省略 `target` 时自动选取首个 2D+ 数值数据集）渲染 Viridis 2D 切片热力图（C 序取最后两轴、F 序取前两轴），按 `maxDimension` 有界降采样，Web 端 `captureImage` 与 Node 侧 `renderImage` 共用同一套像素渲染链路。
+- 不支持：`query`；超过 64 列的列窗口。
 
 ## 开发与验证
 

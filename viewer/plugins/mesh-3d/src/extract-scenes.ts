@@ -212,7 +212,7 @@ export async function analyzeGltf(context: ExtractContext, format: "gltf" | "glb
     const file = await context.workspace?.open(rel, { signal: context.signal });
     if (!file) throw new ViewerError("missing-related-file", `Missing related glTF buffer "${uri}".`);
     return file.arrayBuffer();
-  });
+  }, { vendor: context.vendor });
   if (context.signal.aborted) throw abortError();
 
   const extra: Record<string, JsonValue> = {

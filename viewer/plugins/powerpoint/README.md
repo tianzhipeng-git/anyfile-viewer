@@ -6,7 +6,7 @@
 
 - **插件 ID**：`powerpoint-presentation`
 - **支持格式**：`.pptx`（`application/vnd.openxmlformats-officedocument.presentationml.presentation`）、`.ppsx`（`application/vnd.openxmlformats-officedocument.presentationml.slideshow`，PowerPoint 放映文稿）
-- **能力**：幻灯片列表渲染、懒加载媒体与幻灯片、自适应缩放；支持 Agent `./extract` 结构化读取（演示文稿属性、按幻灯片读取正文/列表/表格、演讲者备注与批注）
+- **能力**：幻灯片列表渲染、懒加载媒体与幻灯片、自适应缩放；支持 Agent `./extract` 结构化读取（演示文稿属性、按幻灯片读取正文/列表/表格、演讲者备注与批注），并通过 `openEntry` 按 `entry:<包内路径>` 原样读取内嵌对象与媒体（如 `ppt/embeddings/Microsoft_Excel_Sheet1.xlsx`、`ppt/media/image1.png`）；`inspect` 把这些部件列为 `kind: "entry"` 目标
 - **示例文件**：`examples/demo.pptx`、`examples/demo.ppsx`（同一内容，`slideshow.main+xml` 内容类型）
 - **不支持**：旧版 `.ppt`、`.odp`、宏、动画播放（`.ppsx` 仅按普通轮播页展示，不自动进入放映）
 

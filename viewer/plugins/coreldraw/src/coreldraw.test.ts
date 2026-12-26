@@ -136,8 +136,8 @@ describe("CorelDRAW plugin lifecycle", () => {
       code: "target-not-found",
     });
 
-    controller.dispose();
-    controller.dispose();
+    await controller.dispose();
+    await controller.dispose();
     expect(container.children).toHaveLength(1);
     expect(container.firstChild).toBe(sibling);
     expect(FakeWorker.instances[0]!.terminate).toHaveBeenCalledTimes(1);

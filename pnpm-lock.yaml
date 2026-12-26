@@ -97,9 +97,15 @@ importers:
       '@anyfile/fictionbook-reader':
         specifier: workspace:*
         version: link:viewer/plugins/fictionbook
+      '@anyfile/fits-viewer':
+        specifier: workspace:*
+        version: link:viewer/plugins/fits
       '@anyfile/font-viewer':
         specifier: workspace:*
         version: link:viewer/plugins/font
+      '@anyfile/garmin-fit-viewer':
+        specifier: workspace:*
+        version: link:viewer/plugins/garmin-fit
       '@anyfile/general-raster-viewer':
         specifier: workspace:*
         version: link:viewer/plugins/general-raster
@@ -154,6 +160,9 @@ importers:
       '@anyfile/mind-map-viewer':
         specifier: workspace:*
         version: link:viewer/plugins/mind-map
+      '@anyfile/minidump-viewer':
+        specifier: workspace:*
+        version: link:viewer/plugins/minidump
       '@anyfile/ml-weights-viewer':
         specifier: workspace:*
         version: link:viewer/plugins/ml-weights
@@ -178,6 +187,9 @@ importers:
       '@anyfile/ofx-statement-viewer':
         specifier: workspace:*
         version: link:viewer/plugins/ofx-statement
+      '@anyfile/opendocument-viewer':
+        specifier: workspace:*
+        version: link:viewer/plugins/opendocument
       '@anyfile/ora-krita-viewer':
         specifier: workspace:*
         version: link:viewer/plugins/ora-krita
@@ -232,6 +244,9 @@ importers:
       '@anyfile/stat-data-viewer':
         specifier: workspace:*
         version: link:viewer/plugins/stat-data
+      '@anyfile/subtitle-viewer':
+        specifier: workspace:*
+        version: link:viewer/plugins/subtitles
       '@anyfile/viewer-protocol':
         specifier: workspace:*
         version: link:viewer/protocol
@@ -323,6 +338,9 @@ importers:
       typescript:
         specifier: ^5
         version: 5.9.3
+      typescript-eslint:
+        specifier: 8.68.0
+        version: 8.68.0(eslint@9.39.4(jiti@2.7.0))(typescript@5.9.3)
       vitest:
         specifier: 4.1.11
         version: 4.1.11(@types/node@24.19.4)(happy-dom@20.11.6)(vite@8.2.2(@types/node@24.19.4)(esbuild@0.28.1)(jiti@2.7.0))
@@ -356,6 +374,9 @@ importers:
       happy-dom:
         specifier: 20.11.6
         version: 20.11.6
+      webp-wasm:
+        specifier: 1.0.6
+        version: 1.0.6
     devDependencies:
       '@anyfile/viewer-test':
         specifier: workspace:*
@@ -368,6 +389,9 @@ importers:
       '@anyfile/viewer-protocol':
         specifier: workspace:*
         version: link:../protocol
+      '@anyfile/viewer-rendering':
+        specifier: workspace:*
+        version: link:../rendering
 
   viewer/i18n: {}
 
@@ -386,6 +410,9 @@ importers:
 
   viewer/plugins/archive:
     dependencies:
+      '@anyfile/runtime-assets':
+        specifier: workspace:*
+        version: link:../../runtime-assets
       '@anyfile/viewer-protocol':
         specifier: workspace:*
         version: link:../../protocol
@@ -395,6 +422,9 @@ importers:
       '@zip.js/zip.js':
         specifier: 2.8.60
         version: 2.8.60
+      fzstd:
+        specifier: 0.1.1
+        version: 0.1.1
     devDependencies:
       '@anyfile/viewer-test':
         specifier: workspace:*
@@ -446,6 +476,9 @@ importers:
       '@anyfile/viewer-protocol':
         specifier: workspace:*
         version: link:../../protocol
+      '@anyfile/viewer-rendering':
+        specifier: workspace:*
+        version: link:../../rendering
     devDependencies:
       '@anyfile/viewer-test':
         specifier: workspace:*
@@ -729,6 +762,9 @@ importers:
       dicom-parser:
         specifier: 1.8.21
         version: 1.8.21
+      jpeg-js:
+        specifier: 0.4.4
+        version: 0.4.4
     devDependencies:
       '@anyfile/viewer-test':
         specifier: workspace:*
@@ -889,11 +925,43 @@ importers:
         specifier: workspace:*
         version: link:../../testing
 
+  viewer/plugins/fits:
+    dependencies:
+      '@anyfile/runtime-assets':
+        specifier: workspace:*
+        version: link:../../runtime-assets
+      '@anyfile/viewer-protocol':
+        specifier: workspace:*
+        version: link:../../protocol
+      '@anyfile/viewer-rendering':
+        specifier: workspace:*
+        version: link:../../rendering
+      '@anyfile/viewer-ui':
+        specifier: workspace:*
+        version: link:../../ui
+    devDependencies:
+      '@anyfile/viewer-test':
+        specifier: workspace:*
+        version: link:../../testing
+
   viewer/plugins/font:
     dependencies:
       '@anyfile/viewer-protocol':
         specifier: workspace:*
         version: link:../../protocol
+    devDependencies:
+      '@anyfile/viewer-test':
+        specifier: workspace:*
+        version: link:../../testing
+
+  viewer/plugins/garmin-fit:
+    dependencies:
+      '@anyfile/viewer-protocol':
+        specifier: workspace:*
+        version: link:../../protocol
+      '@anyfile/viewer-ui':
+        specifier: workspace:*
+        version: link:../../ui
     devDependencies:
       '@anyfile/viewer-test':
         specifier: workspace:*
@@ -1097,12 +1165,21 @@ importers:
       '@anyfile/dev-binary-core':
         specifier: workspace:*
         version: link:../../dev-binary-core
+      '@anyfile/safe-svg-viewer':
+        specifier: workspace:*
+        version: link:../svg
       '@anyfile/viewer-protocol':
         specifier: workspace:*
         version: link:../../protocol
+      '@anyfile/viewer-rendering':
+        specifier: workspace:*
+        version: link:../../rendering
       '@anyfile/viewer-ui':
         specifier: workspace:*
         version: link:../../ui
+      jpeg-js:
+        specifier: 0.4.4
+        version: 0.4.4
     devDependencies:
       '@anyfile/viewer-test':
         specifier: workspace:*
@@ -1162,6 +1239,9 @@ importers:
       '@anyfile/rendering-3d':
         specifier: workspace:*
         version: link:../../rendering-3d
+      '@anyfile/runtime-assets':
+        specifier: workspace:*
+        version: link:../../runtime-assets
       '@anyfile/viewer-protocol':
         specifier: workspace:*
         version: link:../../protocol
@@ -1172,8 +1252,8 @@ importers:
         specifier: 0.18.13
         version: 0.18.13
       openskp:
-        specifier: 1.7.0
-        version: 1.7.0
+        specifier: 1.11.0
+        version: 1.11.0
       three:
         specifier: 0.185.1
         version: 0.185.1(patch_hash=9abf482b844c21e6c31369dc265cf0997f57ede97a577a83fae7ad69a24c6bdc)
@@ -1209,6 +1289,19 @@ importers:
       fflate:
         specifier: 0.8.3
         version: 0.8.3
+
+  viewer/plugins/minidump:
+    dependencies:
+      '@anyfile/viewer-protocol':
+        specifier: workspace:*
+        version: link:../../protocol
+      '@anyfile/viewer-ui':
+        specifier: workspace:*
+        version: link:../../ui
+    devDependencies:
+      '@anyfile/viewer-test':
+        specifier: workspace:*
+        version: link:../../testing
 
   viewer/plugins/ml-weights:
     dependencies:
@@ -1310,6 +1403,9 @@ importers:
       '@anyfile/viewer-protocol':
         specifier: workspace:*
         version: link:../../protocol
+      '@anyfile/viewer-rendering':
+        specifier: workspace:*
+        version: link:../../rendering
       mediabunny:
         specifier: 1.55.3
         version: 1.55.3
@@ -1361,6 +1457,28 @@ importers:
       '@anyfile/viewer-test':
         specifier: workspace:*
         version: link:../../testing
+
+  viewer/plugins/opendocument:
+    dependencies:
+      '@anyfile/archive-metadata-viewer':
+        specifier: workspace:*
+        version: link:../archive
+      '@anyfile/runtime-assets':
+        specifier: workspace:*
+        version: link:../../runtime-assets
+      '@anyfile/viewer-protocol':
+        specifier: workspace:*
+        version: link:../../protocol
+      '@anyfile/viewer-ui':
+        specifier: workspace:*
+        version: link:../../ui
+    devDependencies:
+      '@anyfile/viewer-test':
+        specifier: workspace:*
+        version: link:../../testing
+      fflate:
+        specifier: 0.8.3
+        version: 0.8.3
 
   viewer/plugins/ora-krita:
     dependencies:
@@ -1455,6 +1573,12 @@ importers:
       '@zip.js/zip.js':
         specifier: 2.8.60
         version: 2.8.60
+      jpeg-js:
+        specifier: 0.4.4
+        version: 0.4.4
+      webp-wasm:
+        specifier: 1.0.6
+        version: 1.0.6
     devDependencies:
       '@anyfile/viewer-test':
         specifier: workspace:*
@@ -1682,6 +1806,22 @@ importers:
         specifier: workspace:*
         version: link:../../testing
 
+  viewer/plugins/subtitles:
+    dependencies:
+      '@anyfile/viewer-protocol':
+        specifier: workspace:*
+        version: link:../../protocol
+      '@anyfile/viewer-rendering':
+        specifier: workspace:*
+        version: link:../../rendering
+      '@anyfile/viewer-ui':
+        specifier: workspace:*
+        version: link:../../ui
+    devDependencies:
+      '@anyfile/viewer-test':
+        specifier: workspace:*
+        version: link:../../testing
+
   viewer/plugins/svg:
     dependencies:
       '@anyfile/runtime-assets':
@@ -1881,9 +2021,15 @@ importers:
       '@anyfile/fictionbook-reader':
         specifier: workspace:*
         version: link:../plugins/fictionbook
+      '@anyfile/fits-viewer':
+        specifier: workspace:*
+        version: link:../plugins/fits
       '@anyfile/font-viewer':
         specifier: workspace:*
         version: link:../plugins/font
+      '@anyfile/garmin-fit-viewer':
+        specifier: workspace:*
+        version: link:../plugins/garmin-fit
       '@anyfile/general-raster-viewer':
         specifier: workspace:*
         version: link:../plugins/general-raster
@@ -1935,6 +2081,9 @@ importers:
       '@anyfile/mind-map-viewer':
         specifier: workspace:*
         version: link:../plugins/mind-map
+      '@anyfile/minidump-viewer':
+        specifier: workspace:*
+        version: link:../plugins/minidump
       '@anyfile/ml-weights-viewer':
         specifier: workspace:*
         version: link:../plugins/ml-weights
@@ -1959,6 +2108,9 @@ importers:
       '@anyfile/ofx-statement-viewer':
         specifier: workspace:*
         version: link:../plugins/ofx-statement
+      '@anyfile/opendocument-viewer':
+        specifier: workspace:*
+        version: link:../plugins/opendocument
       '@anyfile/ora-krita-viewer':
         specifier: workspace:*
         version: link:../plugins/ora-krita
@@ -2013,6 +2165,9 @@ importers:
       '@anyfile/stat-data-viewer':
         specifier: workspace:*
         version: link:../plugins/stat-data
+      '@anyfile/subtitle-viewer':
+        specifier: workspace:*
+        version: link:../plugins/subtitles
       '@anyfile/viewer-protocol':
         specifier: workspace:*
         version: link:../protocol
@@ -5358,9 +5513,10 @@ packages:
     resolution: {integrity: sha512-7x81NCL719oNbsq/3mh+hVrAWmFuEYUqrq/Iw3kUzH8ReypT9QQ0BLoJS7/G9k6N81XjW4qHWtjWwe/9eLy1EQ==}
     engines: {node: '>=12'}
 
-  openskp@1.7.0:
-    resolution: {integrity: sha512-QZTZBP/4+kZ7cAqG4aN84HBlv8l4u+B3sS/E3WbkUJcv1hgdw0jao4aMCHk+0P0c3qImOj4DfWeEAsZVyTua6Q==}
+  openskp@1.11.0:
+    resolution: {integrity: sha512-/IuWuQ1fFVP0JI2eLgMqVT3PxhSWnPoNd2XF57zUf52U3/5sr2xKa4ydh6bXFtA0jzVCimBGy7Nyvd288N7smA==}
     engines: {node: '>=22.12.0'}
+    hasBin: true
 
   optionator@0.9.4:
     resolution: {integrity: sha512-6IpQ7mKUxRcZNLIObR0hz7lxsapSSIYNZJwXPGeF0mTVqGKFIXj1DQcMoT22S3ROcLyY/rz0PWaWZ9ayWmad9g==}
@@ -6126,6 +6282,9 @@ packages:
 
   web-worker@1.5.0:
     resolution: {integrity: sha512-RiMReJrTAiA+mBjGONMnjVDP2u3p9R1vkcGz6gDIrOMT3oGuYwX2WRMYI9ipkphSuE5XKEhydbhNEJh4NY9mlw==}
+
+  webp-wasm@1.0.6:
+    resolution: {integrity: sha512-RqBXDs/pwLc4dCChFfOw9FvBULRW6o/XGKMSbkWaPuTVtQ0oQx12A/k0rtiKF9fSsb9dxzOFGT7kE2R3jxMszA==}
 
   whatwg-mimetype@3.0.0:
     resolution: {integrity: sha512-nt+N2dzIutVRxARx1nghPKGv1xHikU7HKdfafKkLNLindmPU/ch3U31NOCGGA/dmPcmb1VlofO0vnKAcsm0o/Q==}
@@ -9378,7 +9537,7 @@ snapshots:
       is-docker: 2.2.1
       is-wsl: 2.2.0
 
-  openskp@1.7.0:
+  openskp@1.11.0:
     dependencies:
       earcut: 3.2.4
       fflate: 0.8.3
@@ -10263,6 +10422,8 @@ snapshots:
   web-ifc@0.0.78: {}
 
   web-worker@1.5.0: {}
+
+  webp-wasm@1.0.6: {}
 
   whatwg-mimetype@3.0.0: {}
 

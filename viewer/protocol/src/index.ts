@@ -42,9 +42,16 @@ export {
   type PagedTextDocument,
 } from "./agent-format";
 export {
+  SQLITE_READ_ONLY_DIALECT,
   assertReadOnlySqliteSql,
   quoteSqliteIdent,
 } from "./agent-sql";
+export {
+  assertReadOnlySqlQuery,
+  type ExplainPolicy,
+  type ReadOnlySqlDialect,
+  type ReadOnlySqlQuery,
+} from "./read-only-sql";
 
 export type {
   AgentCapability,

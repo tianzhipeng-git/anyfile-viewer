@@ -12,7 +12,8 @@
   "dependencies": {
     "@anyfile/viewer-protocol": "workspace:*",
     "@anyfile/viewer-rendering": "workspace:*",
-    "dicom-parser": "1.8.21"
+    "dicom-parser": "1.8.21",
+    "jpeg-js": "0.4.4"
   },
   "devDependencies": {
     "@anyfile/viewer-test": "workspace:*"

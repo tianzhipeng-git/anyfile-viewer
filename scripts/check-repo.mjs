@@ -5,7 +5,7 @@ import { dirname, join, normalize } from "node:path";
 import { extractManifestId, loadGlobalPluginPolicy, readPluginPolicyFile } from "./plugin-policies.mjs";
 import { buildFormatMatrixMarkdown } from "./generate-format-matrix.mjs";
 
-const MAX_LINES = 1000;
+const MAX_LINES = 600;
 const MAX_FILE_BYTES = 2 * 1024 * 1024;
 const LINE_CHECKED = /\.(ts|tsx|mts|mjs|cjs|js|css|md|py|sh|c|cc|cpp|h|go)$/;
 const UNCHECKED_PATHS = /^(third_party|licenses|\.agents|public)\/|\/(examples|fixtures|validation)\//;
@@ -16,6 +16,8 @@ const UNPUBLISHED_PLUGINS = new Set([]);
 const SAMPLE_DIRECTORIES = ["examples", "fixtures"];
 const NON_SAMPLE = /^(readme|license|notice|sources?)(\.|$)|\.(md|json|txt|py|mjs|ts)$/i;
 const PROBE_BROWSER_GLOBALS = /\b(VideoDecoder|AudioDecoder|AudioContext|Worker|window|document|navigator|DOMParser|createImageBitmap|OffscreenCanvas|HTMLElement)\b/;
+// Heavy runtimes must not be reachable from a probe entry; they belong in the deferred viewer chunk.
+const PROBE_HEAVY_RUNTIME = /^(?:@zip\.js\/zip\.js|three|mediabunny|xlsx|@e965\/xlsx|pdfjs-dist|apache-arrow|@duckdb\/duckdb-wasm|web-ifc|sql\.js|h5wasm|ace-builds|geotiff|ag-psd|docx-preview|openskp|jxl-oxide-wasm|webp-wasm|ogv)(?:\/|$)/;
 const INLINE_WASM_URL = /new\s+URL\s*\([^)]*\.wasm["'`][^)]*import\.meta\.url/;
 const BUNDLER_IGNORE_COMMENT = /webpackIgnore|turbopackIgnore|@vite-ignore/;
 const RAW_DOM_PARSER = /\bnew\s+DOMParser\s*\(/;
@@ -87,6 +89,28 @@ function walk(directory) {
   });
 }
 
+// Every file reachable from a probe entry through relative imports, with any heavy package it imports.
+function probeHeavyImports(entryPath) {
+  const seen = new Set();
+  const found = [];
+  const pending = [entryPath];
+  while (pending.length > 0) {
+    const path = pending.pop();
+    if (seen.has(path)) continue;
+    seen.add(path);
+    for (const [, specifier] of read(path).matchAll(/(?:from|import\s*\()\s*["']([^"']+)["']/g)) {
+      if (specifier.startsWith(".")) {
+        const base = join(dirname(path), specifier);
+        const resolved = [`${base}.ts`, `${base}.tsx`, join(base, "index.ts")].find((candidate) => existsSync(candidate));
+        if (resolved) pending.push(resolved);
+      } else if (PROBE_HEAVY_RUNTIME.test(specifier)) {
+        found.push([path, specifier]);
+      }
+    }
+  }
+  return found;
+}
+
 for (const name of pluginDirectories) {
   const root = join("viewer/plugins", name);
   const pkg = readJson(join(root, "package.json"));
@@ -147,6 +171,14 @@ for (const name of pluginDirectories) {
     }
   }
 
+  for (const probeEntry of ["probe.ts", "browser-probe.ts"]) {
+    const probeEntryPath = join(root, "src", probeEntry);
+    if (!existsSync(probeEntryPath)) continue;
+    for (const [file, specifier] of probeHeavyImports(probeEntryPath)) {
+      fail(`${file}: probe entry (${probeEntry}) statically imports heavy runtime "${specifier}"; load it from the deferred viewer entry`);
+    }
+  }
+
   for (const path of sources) {
     const source = read(path);
     const isTest = /\.test\.tsx?$/.test(path);
@@ -204,6 +236,44 @@ if (existsSync("viewer/agent/src")) {
       fail(`${path}: Agent host (viewer/agent/) must not import Next.js or Web host (src/)`);
     }
   }
+}
+
+// Upstream credits and license asset versions must match installed npm packages.
+const npmVersions = new Map();
+for (const path of ["package.json", ...pluginDirectories.map((name) => join("viewer/plugins", name, "package.json"))]) {
+  const pkg = readJson(path);
+  for (const [name, spec] of Object.entries({ ...pkg.dependencies, ...pkg.devDependencies })) {
+    if (name.startsWith("@anyfile/") || name.startsWith("@types/")) continue;
+    const version = spec.startsWith("npm:") ? spec.slice(spec.lastIndexOf("@") + 1) : spec;
+    if (!/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(version)) continue;
+    npmVersions.set(name, (npmVersions.get(name) ?? new Set()).add(version));
+  }
+}
+for (const [name, versions] of npmVersions) {
+  if (versions.size > 1) fail(`npm dependency ${name} is declared with conflicting versions: ${[...versions].join(" / ")}`);
+}
+const upstreamKey = (text) => text.toLowerCase().replace(/[^a-z0-9]/g, "");
+for (const [, args] of read("src/content/plugins.ts").matchAll(/upstream\(((?:"[^"]*"\s*,?\s*)+)\)/g)) {
+  const [name, version, , , , , noticeUrl] = [...args.matchAll(/"([^"]*)"/g)].map((part) => part[1]);
+  const parts = version.split("/").map((part) => part.trim());
+  for (const [pkg, versions] of npmVersions) {
+    const key = upstreamKey(pkg.slice(pkg.lastIndexOf("/") + 1));
+    const target = upstreamKey(name);
+    if ((key !== target && !key.includes(target) && !target.includes(key)) || [...versions].some((item) => parts.includes(item))) continue;
+    fail(`src/content/plugins.ts: upstream "${name}" ${version} does not match installed ${pkg} ${[...versions].join(" / ")}`);
+  }
+  const licensePath = noticeUrl?.match(/^\/vendor\/licenses\/([^/]+)\/([^/]+)\//);
+  if (licensePath && !parts.includes(licensePath[2])) fail(`src/content/plugins.ts: upstream "${name}" ${version} does not match its notice URL ${noticeUrl}`);
+}
+const licenseAssetPaths = [
+  ...[...read("scripts/prepare-license-assets.mjs").matchAll(/licenses\/([^/"'\s]+)\/([^/"'\s]+)/g)].map((match) => [match[1], match[2]]),
+  ...(existsSync("licenses")
+    ? readdirSync("licenses", { withFileTypes: true }).filter((entry) => entry.isDirectory())
+      .flatMap((entry) => readdirSync(join("licenses", entry.name)).map((version) => [entry.name, version]))
+    : []),
+];
+for (const [pkg, version] of new Map(licenseAssetPaths.map((path) => [path.join("/"), path])).values()) {
+  if (!npmVersions.get(pkg)?.has(version)) fail(`license assets: ${pkg} ${version} does not match installed ${pkg} ${[...(npmVersions.get(pkg) ?? [])].join(" / ") || "(missing)"}`);
 }
 
 if (!existsSync("docs/format-matrix.md") || read("docs/format-matrix.md") !== buildFormatMatrixMarkdown(".")) {

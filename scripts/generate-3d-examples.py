@@ -22,3 +22,75 @@ for axis in range(3):
  struct.pack_into('<d',b,131+8*axis,.00001);struct.pack_into('<d',b,155+8*axis,[500000,4000000,100][axis])
 for i in range(5000):struct.pack_into('<iii',b,227+i*20,round(math.cos(i/20)*100000),round(math.sin(i/20)*100000),i*100)
 (p/'helix.las').write_bytes(b)
+
+# Authored binary & binary_compressed PCD fixtures with RGB and intensity.
+def lzf_compress(data: bytes) -> bytes:
+    out = bytearray()
+    n = len(data)
+    htab = {}
+    i = 0
+    lit = bytearray()
+    def flush_lit():
+        nonlocal lit
+        pos = 0
+        while pos < len(lit):
+            chunk = lit[pos:pos+32]
+            out.append(len(chunk) - 1)
+            out.extend(chunk)
+            pos += len(chunk)
+        lit = bytearray()
+    while i < n:
+        if i + 2 < n:
+            key = data[i:i+3]
+            ref = htab.get(key)
+            htab[key] = i
+            if ref is not None and 0 < i - ref <= 8192:
+                off = i - ref - 1
+                max_len = min(264, n - i)
+                match_len = 0
+                while match_len < max_len and data[ref + match_len] == data[i + match_len]:
+                    match_len += 1
+                if match_len >= 3:
+                    flush_lit()
+                    length = match_len - 2
+                    if length < 7:
+                        out.append((length << 5) | (off >> 8))
+                    else:
+                        out.append((7 << 5) | (off >> 8))
+                        out.append(length - 7)
+                    out.append(off & 0xff)
+                    i += match_len
+                    continue
+        lit.append(data[i])
+        i += 1
+    flush_lit()
+    return bytes(out)
+
+pcd_n = 2000
+bin_header = (
+    'VERSION .7\nFIELDS x y z rgb intensity\nSIZE 4 4 4 4 4\nTYPE F F F U F\n'
+    f'COUNT 1 1 1 1 1\nWIDTH {pcd_n}\nHEIGHT 1\nVIEWPOINT 0 0 0 1 0 0 0\nPOINTS {pcd_n}\nDATA binary\n'
+).encode('ascii')
+bin_body = bytearray(pcd_n * 20)
+xs, ys, zs, rgbs, ints = bytearray(pcd_n*4), bytearray(pcd_n*4), bytearray(pcd_n*4), bytearray(pcd_n*4), bytearray(pcd_n*4)
+for i in range(pcd_n):
+    t = i / (pcd_n - 1)
+    x, y, z = math.cos(i / 20), math.sin(i / 20), i / 400.0
+    r, g, b_col = round(255 * t), round(255 * (1 - abs(2 * t - 1))), round(255 * (1 - t))
+    packed = (r << 16) | (g << 8) | b_col
+    intensity = 10.0 + 90.0 * t
+    struct.pack_into('<fffIf', bin_body, i * 20, x, y, z, packed, intensity)
+    struct.pack_into('<f', xs, i * 4, x)
+    struct.pack_into('<f', ys, i * 4, y)
+    struct.pack_into('<f', zs, i * 4, z)
+    struct.pack_into('<I', rgbs, i * 4, packed)
+    struct.pack_into('<f', ints, i * 4, intensity)
+(p/'helix-binary.pcd').write_bytes(bin_header + bytes(bin_body))
+
+comp_header = (
+    'VERSION .7\nFIELDS x y z rgb intensity\nSIZE 4 4 4 4 4\nTYPE F F F F F\n'
+    f'COUNT 1 1 1 1 1\nWIDTH {pcd_n}\nHEIGHT 1\nVIEWPOINT 0 0 0 1 0 0 0\nPOINTS {pcd_n}\nDATA binary_compressed\n'
+).encode('ascii')
+planar = bytes(xs + ys + zs + rgbs + ints)
+compressed = lzf_compress(planar)
+(p/'helix-compressed.pcd').write_bytes(comp_header + struct.pack('<II', len(compressed), len(planar)) + compressed)

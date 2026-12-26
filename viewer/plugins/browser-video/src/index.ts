@@ -6,6 +6,7 @@ import {
   type ViewerController,
   abortError,
 } from "@anyfile/viewer-protocol";
+import { attachMediaSubtitles, type MediaSubtitlesController } from "@anyfile/viewer-rendering/media-subtitles";
 
 import { inspectVideoFile } from "./inspect";
 import { browserVideoManifest } from "./manifest";
@@ -49,12 +50,15 @@ async function openBrowserVideo(context: OpenViewerContext): Promise<ViewerContr
   let objectUrl: string | undefined;
   let root: HTMLElement | undefined;
   let video: HTMLVideoElement | undefined;
+  let subtitles: MediaSubtitlesController | undefined;
   let disposed = false;
 
   const dispose = () => {
     if (disposed) return;
     disposed = true;
     signal.removeEventListener("abort", dispose);
+    subtitles?.dispose();
+    subtitles = undefined;
     if (video) {
       try { video.pause(); } catch { /* Media state may already be detached. */ }
       video.querySelectorAll("source").forEach((source) => source.remove());
@@ -95,6 +99,17 @@ async function openBrowserVideo(context: OpenViewerContext): Promise<ViewerContr
     if (signal.aborted) throw abortError();
     if (!video.videoWidth || !video.videoHeight) throw new ViewerError("invalid-file", copy.noVideo);
     updateVideoMetadata(elements.metadata, inspection, video);
+    subtitles = attachMediaSubtitles({
+      file,
+      relativePath: context.relativePath,
+      workspace: context.workspace,
+      locale: context.locale,
+      signal,
+      toolbarContainer: elements.toolbar,
+      overlayContainer: elements.content,
+      mode: "video-native",
+      mediaElement: video,
+    });
     reportProgress({ stage: "ready", message: copy.ready });
     return { dispose };
   } catch (error) {

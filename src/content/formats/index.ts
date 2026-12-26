@@ -16,12 +16,14 @@ import { ttfFormat, woffFormat } from "./fonts";
 import { cadExchangeFormats } from "./cad-exchange";
 import { pointFormats } from "./point-cloud";
 import { meshFormats } from "./mesh-3d";
+import { subtitleFormats } from "./subtitles";
 import type { FormatContent } from "../types";
 
 import { goPro360Format } from "./360";
 import { goPro36pFormat } from "./36p";
 import { lotus123Format } from "./123";
 import { threeGpFormat } from "./3gp";
+import { sevenZipFormat } from "./7z";
 import { aacFormat } from "./aac";
 import { aiFormat } from "./ai";
 import { aifFormat } from "./aif";
@@ -77,6 +79,9 @@ import { figFormat, sketchFormat } from "./design-source";
 import { torrentFormat } from "./torrent";
 import { plistFormat } from "./plist";
 import { safetensorsFormat } from "./safetensors";
+import { fitFormat } from "./fit";
+import { minidumpFormat } from "./minidump";
+import { fitsFormat } from "./fits";
 import { ggufFormat } from "./gguf";
 import { certificateFormat } from "./certificates";
 import { icsFormat, vcfFormat } from "./calendar";
@@ -194,6 +199,7 @@ export const formatContents: readonly FormatContent[] = [
   goPro36pFormat,
   lotus123Format,
   threeGpFormat,
+  sevenZipFormat,
   aacFormat,
   aiFormat,
   aifFormat,
@@ -254,6 +260,9 @@ export const formatContents: readonly FormatContent[] = [
   plistFormat,
   safetensorsFormat,
   ggufFormat,
+  fitFormat,
+  minidumpFormat,
+  fitsFormat,
   certificateFormat,
   icsFormat, vcfFormat, pstFormat, ostFormat,
   heicFormat,
@@ -333,6 +342,7 @@ export const formatContents: readonly FormatContent[] = [
   dtaFormat,
   sas7bdatFormat,
   xptFormat,
+  ...subtitleFormats,
   svgFormat,
   cdrFormat,
   cmxFormat,

@@ -87,6 +87,27 @@ function rar4Header(type: number, flags: number, body: Uint8Array): Uint8Array {
   return header;
 }
 
+export function storedRar4Fixture(path = "folder/legacy.txt", content = "stored RAR4 payload\n"): Uint8Array {
+  const signature = Uint8Array.of(0x52, 0x61, 0x72, 0x21, 0x1a, 0x07, 0x00);
+  const main = rar4Header(0x73, 0, new Uint8Array(6));
+  const payload = encoder.encode(content);
+  const name = encoder.encode(path);
+  const fileBody = concatenate(
+    uint32(payload.length),
+    uint32(payload.length),
+    Uint8Array.of(3),
+    uint32(crc32(payload)),
+    uint32(0x579fbf7d),
+    Uint8Array.of(29, 0x30),
+    uint16(name.length),
+    uint32(0o100644),
+    name,
+  );
+  const file = rar4Header(0x74, 0x8000, fileBody);
+  const end = rar4Header(0x7b, 0, new Uint8Array());
+  return concatenate(signature, main, file, payload, end);
+}
+
 export function rar4Fixture() {
   const signature = Uint8Array.of(0x52, 0x61, 0x72, 0x21, 0x1a, 0x07, 0x00);
   const main = rar4Header(0x73, 0, new Uint8Array(6));

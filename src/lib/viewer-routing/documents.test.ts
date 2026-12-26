@@ -65,6 +65,20 @@ describe("document and office routing", () => {
     }
   });
 
+  it("routes OpenDocument .odt and .odp packages ahead of archive inspection", async () => {
+    const signal = new AbortController().signal;
+    const odt = readFileSync(join(process.cwd(), "viewer/plugins/opendocument/examples/sample.odt"));
+    const odp = readFileSync(join(process.cwd(), "viewer/plugins/opendocument/examples/sample.odp"));
+    for (const [bytes, name] of [[odt, "brief.odt"], [odp, "deck.odp"]] as const) {
+      const resolved = await resolveViewerRegistrations(new File([bytes], name), viewerRegistrations, { signal });
+      expect(resolved.map(({ registration, supportLevel }) => [registration.manifest.id, supportLevel]))
+        .toEqual([["opendocument", 3], ["archive-metadata-viewer", 2], ["hex-viewer", 1]]);
+    }
+    const zipBytes = readFileSync(join(process.cwd(), "viewer/plugins/archive/examples/archive.zip"));
+    const disguised = await resolveViewerRegistrations(new File([zipBytes], "disguised.odt"), viewerRegistrations, { signal });
+    expect(disguised.some(({ registration }) => registration.manifest.id === "opendocument")).toBe(false);
+  });
+
   it("routes iWork packages by content: IWA Pages/Keynote ahead of archive inspection, PEM keys away", async () => {
     const signal = new AbortController().signal;
     const pages = readFileSync(join(process.cwd(), "viewer/plugins/iwork/examples/testPages2013.pages"));

@@ -379,9 +379,9 @@ export function ViewerHost({
       <div className="flex min-h-14 items-center justify-between gap-4 border-b bg-background px-4 sm:px-6">
         {header}
         {supportLevel !== undefined && (
-          <div className="flex items-center gap-2">
+          <div className="flex shrink-0 items-center gap-2">
             {candidates.length > 1 && (
-              <label className="flex items-center gap-2 text-xs text-muted-foreground">
+              <label className="flex items-center gap-2 whitespace-nowrap text-xs text-muted-foreground">
                 {dictionary.viewerLabel}
                 <select
                   className="h-8 rounded-md border bg-background px-2 text-foreground"

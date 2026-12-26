@@ -43,8 +43,11 @@ async function openJxl(file: File) {
   return { width, height, frameCount, loops: image.numLoops ?? 0, ...renderFrame(0) };
 }
 
-worker.addEventListener("message", async (event: MessageEvent<JxlWorkerRequest>) => {
-  const request = event.data;
+worker.addEventListener("message", (event: MessageEvent<JxlWorkerRequest>) => {
+  void handleMessage(event.data);
+});
+
+async function handleMessage(request: JxlWorkerRequest): Promise<void> {
   try {
     if (request.type === "open") {
       const opened = await openJxl(request.file);
@@ -65,4 +68,4 @@ worker.addEventListener("message", async (event: MessageEvent<JxlWorkerRequest>)
     };
     worker.postMessage(response);
   }
-});
+}

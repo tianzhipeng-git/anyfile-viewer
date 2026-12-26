@@ -98,8 +98,8 @@ describe("scene3dViewer plugin lifecycle", () => {
       const png = await handle.captureImage?.({ maxDimension: 512 });
       expect(png?.type).toBe("image/png");
 
-      handle.dispose();
-      handle.dispose(); // idempotent
+      await handle.dispose();
+      await handle.dispose(); // idempotent
       expect(test.container.childElementCount).toBe(0);
     }
   });

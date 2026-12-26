@@ -1,70 +1,16 @@
 import { el } from "@anyfile/viewer-ui";
 import type { ScientificCopy } from "./copy";
+import {
+  computeRange,
+  PALETTES,
+  renderHeatmapRgba,
+  sampleColor,
+  type ColormapName,
+  type ScaleMode,
+} from "./heatmap-render";
 import { formatScalarValue, type HeatmapResult } from "./types";
 
-export type ColormapName = "viridis" | "grayscale" | "inferno" | "coolwarm";
-export type ScaleMode = "full" | "clipped";
-
-type RgbStop = readonly [number, number, number];
-
-const PALETTES: Record<ColormapName, readonly RgbStop[]> = {
-  viridis: [
-    [68, 1, 84],
-    [59, 82, 139],
-    [33, 145, 140],
-    [94, 201, 98],
-    [253, 231, 37],
-  ],
-  grayscale: [
-    [12, 12, 14],
-    [128, 128, 128],
-    [248, 248, 248],
-  ],
-  inferno: [
-    [0, 0, 4],
-    [87, 16, 110],
-    [188, 55, 84],
-    [249, 142, 9],
-    [252, 255, 164],
-  ],
-  coolwarm: [
-    [59, 76, 192],
-    [141, 176, 254],
-    [221, 221, 221],
-    [244, 154, 123],
-    [180, 4, 38],
-  ],
-};
-
-function sampleColor(palette: readonly RgbStop[], t: number): [number, number, number] {
-  const clamped = Math.max(0, Math.min(1, t));
-  const scaled = clamped * (palette.length - 1);
-  const idx = Math.min(palette.length - 2, Math.floor(scaled));
-  const frac = scaled - idx;
-  const a = palette[idx];
-  const b = palette[idx + 1];
-  return [
-    Math.round(a[0] + (b[0] - a[0]) * frac),
-    Math.round(a[1] + (b[1] - a[1]) * frac),
-    Math.round(a[2] + (b[2] - a[2]) * frac),
-  ];
-}
-
-function computeRange(result: HeatmapResult, mode: ScaleMode): { lo: number; hi: number } {
-  if (mode === "full" || result.finiteCount < 20) {
-    return { lo: result.min, hi: result.max };
-  }
-  const finite = new Float64Array(result.finiteCount);
-  let k = 0;
-  for (let i = 0; i < result.data.length; i += 1) {
-    const v = result.data[i];
-    if (Number.isFinite(v)) finite[k++] = v;
-  }
-  finite.sort();
-  const lo = finite[Math.floor(k * 0.02)] ?? result.min;
-  const hi = finite[Math.min(k - 1, Math.floor(k * 0.98))] ?? result.max;
-  return hi > lo ? { lo, hi } : { lo: result.min, hi: result.max };
-}
+export type { ColormapName, ScaleMode } from "./heatmap-render";
 
 function renderColorbar(canvas: HTMLCanvasElement, colormap: ColormapName) {
   canvas.width = 160;
@@ -151,26 +97,9 @@ export function createHeatmapView(
     renderColorbar(colorbar, colormap);
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
-    const img = ctx.createImageData(result.width, result.height);
-    const palette = PALETTES[colormap];
-    const span = hi > lo ? hi - lo : 1;
-    for (let i = 0; i < result.data.length; i += 1) {
-      const v = result.data[i];
-      const off = i * 4;
-      if (!Number.isFinite(v)) {
-        img.data[off] = 64;
-        img.data[off + 1] = 64;
-        img.data[off + 2] = 64;
-        img.data[off + 3] = 255;
-      } else {
-        const t = hi > lo ? (v - lo) / span : 0.5;
-        const [r, g, b] = sampleColor(palette, t);
-        img.data[off] = r;
-        img.data[off + 1] = g;
-        img.data[off + 2] = b;
-        img.data[off + 3] = 255;
-      }
-    }
+    const rgba = renderHeatmapRgba(result, { colormap, scaleMode });
+    const img = ctx.createImageData(rgba.width, rgba.height);
+    img.data.set(rgba.data);
     ctx.putImageData(img, 0, 0);
   };
 

@@ -453,7 +453,7 @@ export function FileWorkspace({ locale, dictionary, embedded = false }: { locale
                   )}
                   <div className="min-w-0">
                     <p className="truncate text-sm font-semibold">{selectedEntry?.displayPath ?? dictionary.workspace.preview}</p>
-                    {selectedFile && <p className="text-xs text-muted-foreground">{formatBytes(selectedFile.size, locale)} · {selectedFile.type || dictionary.workspace.unknownType}</p>}
+                    {selectedFile && <p className="truncate text-xs text-muted-foreground">{formatBytes(selectedFile.size, locale)} · {selectedFile.type || dictionary.workspace.unknownType}</p>}
                   </div>
                 </div>
               )}

@@ -87,6 +87,9 @@ export const PWA_FILE_HANDLER_GROUPS: readonly PwaFileHandlerGroup[] = [
       "application/x-dbf": [".dbf"],
       "application/x-numpy": [".npy", ".npz"],
       "application/x-ofx": [".ofx", ".qfx", ".qbo"],
+      "application/vnd.garmin.fit": [".fit"],
+      "application/x-minidump": [".dmp", ".mdmp"],
+      "image/fits": [".fits", ".fts"],
     },
   },
   {
@@ -208,6 +211,11 @@ export const PWA_FILE_HANDLER_GROUPS: readonly PwaFileHandlerGroup[] = [
       "audio/x-matroska": [".mka"],
       "audio/aiff": [".aif", ".aiff"],
       "audio/x-ms-wma": [".wma"],
+      "application/x-subrip": [".srt"],
+      "text/vtt": [".vtt"],
+      "text/x-ssa": [".ass", ".ssa"],
+      "application/ttml+xml": [".ttml", ".dfxp"],
+      "text/plain": [".lrc", ".sbv", ".sub"],
     },
   },
   {

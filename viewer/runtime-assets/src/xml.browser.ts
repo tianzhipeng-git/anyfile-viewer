@@ -9,3 +9,10 @@ export function parseXmlDocument(
 ): Document {
   return new DOMParser().parseFromString(source, mimeType);
 }
+
+/**
+ * Browser XML/SVG serializer backed by native XMLSerializer.
+ */
+export function serializeXmlDocument(document: Document): string {
+  return new XMLSerializer().serializeToString(document);
+}

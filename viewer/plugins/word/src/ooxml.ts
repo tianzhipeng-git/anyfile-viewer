@@ -8,8 +8,10 @@ import {
   paginateLines,
   paginateText,
   type ExtractContext,
+  type ExtractedEntryFile,
   type ReadParams,
   type ReadResult,
+  type TargetEntry,
 } from "@anyfile/viewer-protocol";
 import { openBookZip, ProtectedBookError, type BookZip } from "@anyfile/archive-metadata-viewer/zip-source";
 import { parseXmlDocument } from "@anyfile/runtime-assets/xml";
@@ -51,10 +53,21 @@ export interface OoxmlPackage {
   readText(path: string, maxBytes?: number): Promise<string>;
   readXml(path: string, maxBytes?: number): Promise<Element>;
   readOptionalXml(path: string, maxBytes?: number): Promise<Element | null>;
+  /** Non-XML package parts (media, embedded objects, thumbnails) available to `openEntry`. */
+  embeddedFiles(): readonly OoxmlEmbeddedFile[];
+  readBinary(path: string, maxBytes: number): Promise<Uint8Array>;
   relationships(partPath?: string): Promise<readonly OoxmlRelationship[]>;
   readProperties(): Promise<OoxmlProperties>;
   dispose(): Promise<void>;
 }
+
+export interface OoxmlEmbeddedFile {
+  readonly path: string;
+  readonly size: number;
+}
+
+export const OOXML_ENTRY_PREFIX = "entry:";
+const MAX_ENTRY_TARGETS = 50;
 
 function encodeUtf16Le(text: string): Uint8Array {
   const out = new Uint8Array(text.length * 2);
@@ -270,6 +283,23 @@ export async function openOoxmlPackage(
     }
   };
 
+  const embeddedFiles = (): OoxmlEmbeddedFile[] => {
+    const files: OoxmlEmbeddedFile[] = [];
+    for (const [name, entry] of zip.entries) {
+      if (entry.directory || /\.(?:xml|rels)$/i.test(name)) continue;
+      files.push({ path: name, size: entry.uncompressedSize });
+    }
+    return files;
+  };
+
+  const readBinary = async (path: string, maxBytes: number): Promise<Uint8Array> => {
+    const entryName = lookup(path);
+    if (!entryName) {
+      throw new AgentError("target-not-found", `Missing ${label} part: ${path}`, { pluginId });
+    }
+    return zip.read(entryName, maxBytes, context.signal);
+  };
+
   const relationships = async (partPath?: string): Promise<readonly OoxmlRelationship[]> => {
     const relsRoot = await readOptionalXml(relsPathForPart(partPath));
     if (!relsRoot) return [];
@@ -333,10 +363,71 @@ export async function openOoxmlPackage(
     readText,
     readXml,
     readOptionalXml,
+    embeddedFiles,
+    readBinary,
     relationships,
     readProperties,
     dispose: () => zip.dispose(),
   };
+}
+
+export function embeddedEntryTargets(files: readonly OoxmlEmbeddedFile[]): {
+  targets: TargetEntry[];
+  truncated: boolean;
+} {
+  const targets: TargetEntry[] = [];
+  let truncated = false;
+  for (const file of files) {
+    if (targets.length >= MAX_ENTRY_TARGETS) {
+      truncated = true;
+      break;
+    }
+    targets.push({ id: `${OOXML_ENTRY_PREFIX}${file.path}`, title: file.path, kind: "entry", size: file.size });
+  }
+  return { targets, truncated };
+}
+
+function resolveEmbeddedFile(
+  files: readonly OoxmlEmbeddedFile[],
+  entry: string,
+): OoxmlEmbeddedFile | undefined {
+  const raw = entry.startsWith(OOXML_ENTRY_PREFIX) ? entry.slice(OOXML_ENTRY_PREFIX.length) : entry;
+  const normalized = normalizePartPath(raw).toLowerCase();
+  const exact = files.find((file) => file.path.toLowerCase() === normalized);
+  if (exact) return exact;
+  const base = normalized.slice(normalized.lastIndexOf("/") + 1);
+  const byBase = files.filter((file) => file.path.toLowerCase().endsWith(`/${base}`));
+  return byBase.length === 1 ? byBase[0] : undefined;
+}
+
+/** Extracts one non-XML package part (embedded object, media, thumbnail) for Agent `--entry`. */
+export async function readEmbeddedEntry(
+  context: ExtractContext,
+  params: { readonly entry: string; readonly maxBytes: number },
+  pluginId: string,
+  label: string,
+): Promise<ExtractedEntryFile> {
+  let pkg: OoxmlPackage | undefined;
+  try {
+    pkg = await openOoxmlPackage(context, pluginId, label);
+    const file = resolveEmbeddedFile(pkg.embeddedFiles(), params.entry);
+    if (!file) {
+      throw new AgentError("target-not-found", `${label} embedded file not found: "${params.entry}".`, { pluginId });
+    }
+    if (file.size > params.maxBytes) {
+      throw new AgentError(
+        "resource-limit",
+        `${label} embedded file "${file.path}" exceeds the ${params.maxBytes} byte extraction limit.`,
+        { pluginId },
+      );
+    }
+    const bytes = await pkg.readBinary(file.path, params.maxBytes);
+    return { name: file.path.slice(file.path.lastIndexOf("/") + 1), bytes };
+  } catch (error) {
+    return mapOoxmlError(error, pluginId, label);
+  } finally {
+    await pkg?.dispose();
+  }
 }
 
 export function formatMarkdownTable(rows: readonly (readonly string[])[]): string {

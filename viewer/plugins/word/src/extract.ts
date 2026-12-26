@@ -13,6 +13,7 @@ import {
   attrByLocalName,
   childElements,
   childrenByLocalName,
+  embeddedEntryTargets,
   firstChildByLocalName,
   formatMarkdownTable,
   isSafeLinkUrl,
@@ -20,8 +21,10 @@ import {
   mapOoxmlError,
   openOoxmlPackage,
   paginateMarkdown,
+  readEmbeddedEntry,
   relIdOf,
   type OoxmlPackage,
+  type OoxmlEmbeddedFile,
   type OoxmlProperties,
   type OoxmlRelationship,
 } from "./ooxml";
@@ -65,6 +68,7 @@ interface WordDocumentModel {
   readonly footnotes: readonly WordNote[];
   readonly endnotes: readonly WordNote[];
   readonly headersFooters: readonly string[];
+  readonly embeddedFiles: readonly OoxmlEmbeddedFile[];
   readonly paragraphCount: number;
 }
 
@@ -422,6 +426,7 @@ async function loadWordDocument(context: ExtractContext): Promise<WordDocumentMo
       footnotes,
       endnotes,
       headersFooters,
+      embeddedFiles: pkg.embeddedFiles(),
       paragraphCount,
     };
   } catch (error) {
@@ -512,6 +517,7 @@ function buildTargets(doc: WordDocumentModel): TargetEntry[] {
 const wordExtractor: StructuredExtractor = {
   async inspect(context: ExtractContext): Promise<InspectPayload> {
     const doc = await loadWordDocument(context);
+    const entryList = embeddedEntryTargets(doc.embeddedFiles);
     return {
       metadata: {
         title: doc.properties.title ?? null,
@@ -529,6 +535,7 @@ const wordExtractor: StructuredExtractor = {
         commentCount: doc.comments.length,
         footnoteCount: doc.footnotes.length,
         endnoteCount: doc.endnotes.length,
+        embeddedFileCount: doc.embeddedFiles.length,
         outline: doc.sections.slice(0, MAX_OUTLINE_METADATA).map((section) => ({
           level: section.level,
           title: section.title,
@@ -536,7 +543,8 @@ const wordExtractor: StructuredExtractor = {
         })),
         sizeBytes: context.source.size,
       },
-      targets: buildTargets(doc),
+      targets: [...buildTargets(doc), ...entryList.targets],
+      ...(entryList.truncated ? { targetsTruncated: true } : {}),
     };
   },
 
@@ -577,6 +585,10 @@ const wordExtractor: StructuredExtractor = {
     }
 
     return paginateMarkdown(text, params, PLUGIN_ID);
+  },
+
+  openEntry(context: ExtractContext, params: { readonly entry: string; readonly maxBytes: number }) {
+    return readEmbeddedEntry(context, params, PLUGIN_ID, "DOCX");
   },
 };
 

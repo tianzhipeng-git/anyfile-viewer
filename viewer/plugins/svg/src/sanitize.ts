@@ -1,4 +1,4 @@
-import { parseXmlDocument } from "@anyfile/runtime-assets/xml";
+import { parseXmlDocument, serializeXmlDocument } from "@anyfile/runtime-assets/xml";
 
 export interface SanitizedSvg {
   readonly source: string;
@@ -95,5 +95,5 @@ export function sanitizeSvg(bytes: Uint8Array): SanitizedSvg | undefined {
     }
   }
 
-  return { source: new XMLSerializer().serializeToString(document), removedItems };
+  return { source: serializeXmlDocument(document), removedItems };
 }

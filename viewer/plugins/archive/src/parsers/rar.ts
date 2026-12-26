@@ -12,7 +12,7 @@ const MAX_RECORDS = 100_000;
 const MAX_PATH_BYTES = 16 * 1024;
 const MAX_TOTAL_PATH_BYTES = 32 * 1024 * 1024;
 
-type Signature = { readonly offset: number; readonly version: 4 | 5; readonly length: number };
+export type RarSignature = { readonly offset: number; readonly version: 4 | 5; readonly length: number };
 
 function checkedAdd(...values: readonly number[]): number {
   const result = values.reduce((total, value) => total + value, 0);
@@ -25,7 +25,7 @@ function matches(bytes: Uint8Array, offset: number, signature: Uint8Array): bool
   return signature.every((byte, index) => bytes[offset + index] === byte);
 }
 
-async function findSignature(reader: RangeReader): Promise<Signature> {
+export async function findRarSignature(reader: RangeReader): Promise<RarSignature> {
   const prefixLength = Math.min(reader.size, RAR5_SIGNATURE.length);
   const filePrefix = await reader.read(0, prefixLength, "header");
   if (matches(filePrefix, 0, RAR5_SIGNATURE)) return { offset: 0, version: 5, length: 8 };
@@ -82,7 +82,7 @@ function methodName(method: number): string {
   return ["存储", "最快", "较快", "标准", "较好", "最好"][method] ?? `未知 (${method})`;
 }
 
-function detectedBy(format: IdentifiedFormat, signature: Signature): string {
+function detectedBy(format: IdentifiedFormat, signature: RarSignature): string {
   if (signature.offset > 0) return `扩展名 ${format.extension} 与 SFX 内 RAR${signature.version} 签名`;
   return `扩展名 ${format.extension} 与 RAR${signature.version} 签名`;
 }
@@ -145,7 +145,7 @@ function readRar5Extras(block: Rar5Block): { encrypted: boolean; type?: string; 
   return { encrypted, type, linkTarget };
 }
 
-async function parseRar5(reader: RangeReader, format: IdentifiedFormat, signature: Signature): Promise<ArchiveMetadata> {
+async function parseRar5(reader: RangeReader, format: IdentifiedFormat, signature: RarSignature): Promise<ArchiveMetadata> {
   const entries: ArchiveEntry[] = [];
   const totalPathBytes = { value: 0 };
   let offset = signature.offset + signature.length;
@@ -279,7 +279,7 @@ function dosDate(value: number): Date | undefined {
   return new Date(year, month - 1, day, hour, minute, second);
 }
 
-async function parseRar4(reader: RangeReader, format: IdentifiedFormat, signature: Signature): Promise<ArchiveMetadata> {
+async function parseRar4(reader: RangeReader, format: IdentifiedFormat, signature: RarSignature): Promise<ArchiveMetadata> {
   const entries: ArchiveEntry[] = [];
   const totalPathBytes = { value: 0 };
   let offset = signature.offset + signature.length;
@@ -371,7 +371,7 @@ async function parseRar4(reader: RangeReader, format: IdentifiedFormat, signatur
 }
 
 export async function parseRar(reader: RangeReader, format: IdentifiedFormat): Promise<ArchiveMetadata> {
-  const signature = await findSignature(reader);
+  const signature = await findRarSignature(reader);
   return signature.version === 5
     ? parseRar5(reader, format, signature)
     : parseRar4(reader, format, signature);

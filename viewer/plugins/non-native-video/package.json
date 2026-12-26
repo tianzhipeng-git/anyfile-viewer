@@ -14,6 +14,7 @@
   "dependencies": {
     "@anyfile/media-extract": "workspace:*",
     "@anyfile/viewer-protocol": "workspace:*",
+    "@anyfile/viewer-rendering": "workspace:*",
     "mediabunny": "1.55.3",
     "ogv": "1.9.0"
   },

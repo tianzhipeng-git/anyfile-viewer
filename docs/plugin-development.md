@@ -17,7 +17,7 @@ viewer/plugins/<dir>/
   README.md             # 当前能力、实现、依赖、限制、验证命令；不写日期和验证流水
   examples/             # 真实样例 + README.md（来源、许可证、每个文件的用途）
   src/manifest.ts       # 纯数据，只能导入 @anyfile/viewer-protocol 和本地纯数据
-  src/probe.ts          # 有界读头/尾分片（<= 1 MiB，禁止整文件读取），不加载解析器/渲染器，严禁访问浏览器专属全局
+  src/probe.ts          # 有界读头/尾分片（<= 1 MiB，禁止整文件读取），不加载解析器/渲染器，严禁访问浏览器专属全局；probe 入口体积预算 20 KiB gzip、不得静态导入重型运行时
   src/browser-probe.ts  # 可选：需检测浏览器能力（如 WebCodecs）时才建，仅 Web 宿主调用
   src/extract.ts        # 可选：Node 结构化提取 / 只读 SQL / 纯像素解码（按 I/O 策略选用 context.source 或惰性 context.file，经共享 XML 与 context.vendor）
   src/index.ts          # 导出 FileViewerPlugin（open() 与可选 captureImage()）

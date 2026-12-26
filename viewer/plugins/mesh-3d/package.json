@@ -11,10 +11,11 @@
   },
   "dependencies": {
     "@anyfile/rendering-3d": "workspace:*",
+    "@anyfile/runtime-assets": "workspace:*",
     "@anyfile/viewer-protocol": "workspace:*",
     "fflate": "0.8.3",
     "linkedom": "0.18.13",
-    "openskp": "1.7.0",
+    "openskp": "1.11.0",
     "three": "0.185.1"
   },
   "devDependencies": {

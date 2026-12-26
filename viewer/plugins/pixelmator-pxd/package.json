@@ -6,13 +6,16 @@
   "exports": {
     ".": "./src/index.ts",
     "./manifest": "./src/manifest.ts",
-    "./probe": "./src/probe.ts"
+    "./probe": "./src/probe.ts",
+    "./extract": "./src/extract.ts"
   },
   "dependencies": {
     "@anyfile/general-raster-viewer": "workspace:*",
     "@anyfile/viewer-protocol": "workspace:*",
     "@anyfile/viewer-rendering": "workspace:*",
-    "@zip.js/zip.js": "2.8.60"
+    "@zip.js/zip.js": "2.8.60",
+    "jpeg-js": "0.4.4",
+    "webp-wasm": "1.0.6"
   },
   "devDependencies": {
     "@anyfile/viewer-test": "workspace:*",

@@ -47,7 +47,8 @@
     "prepare:readstat": "node scripts/prepare-readstat-assets.mjs",
     "prepare:h5wasm": "node scripts/prepare-h5wasm-assets.mjs",
     "prepare:duckdb": "node scripts/prepare-duckdb-assets.mjs",
-    "prepare:sqljs": "node scripts/prepare-sqljs-assets.mjs"
+    "prepare:sqljs": "node scripts/prepare-sqljs-assets.mjs",
+    "prepare:three-decoders": "node scripts/prepare-three-decoders-assets.mjs"
   },
   "dependencies": {
     "@anyfile/i18n": "workspace:*",
@@ -73,6 +74,9 @@
     "@anyfile/general-raster-viewer": "workspace:*",
     "@anyfile/gopro-max-viewer": "workspace:*",
     "@anyfile/gpu-texture-viewer": "workspace:*",
+    "@anyfile/garmin-fit-viewer": "workspace:*",
+    "@anyfile/minidump-viewer": "workspace:*",
+    "@anyfile/fits-viewer": "workspace:*",
     "@anyfile/har-viewer": "workspace:*",
     "@anyfile/mbox-viewer": "workspace:*",
     "@anyfile/hex-viewer": "workspace:*",
@@ -86,6 +90,7 @@
     "@anyfile/modern-raster-viewer": "workspace:*",
     "@anyfile/non-native-video-viewer": "workspace:*",
     "@anyfile/non-native-audio-viewer": "workspace:*",
+    "@anyfile/opendocument-viewer": "workspace:*",
     "@anyfile/ora-krita-viewer": "workspace:*",
     "@anyfile/pdf-viewer": "workspace:*",
     "@anyfile/photoshop-viewer": "workspace:*",
@@ -97,6 +102,7 @@
     "@anyfile/scene-3d-viewer": "workspace:*",
     "@anyfile/sqlite-viewer": "workspace:*",
     "@anyfile/stat-data-viewer": "workspace:*",
+    "@anyfile/subtitle-viewer": "workspace:*",
     "@anyfile/viewer-protocol": "workspace:*",
     "@anyfile/viewer-registry": "workspace:*",
     "@anyfile/viewer-rendering": "workspace:*",
@@ -155,6 +161,7 @@
     "playwright": "1.58.2",
     "tailwindcss": "^4",
     "typescript": "^5",
+    "typescript-eslint": "8.68.0",
     "vitest": "4.1.11"
   }
 }

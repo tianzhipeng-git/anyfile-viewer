@@ -5,6 +5,7 @@ import {
   type OpenViewerContext,
   type ViewerController,
   abortError,
+  isViewerAbortError,
 } from "@anyfile/viewer-protocol";
 
 import { fontManifest } from "./manifest";
@@ -15,10 +16,6 @@ import { createFontView, type FontView } from "./ui";
 /** FontFace needs the whole file in memory, so large CJK or emoji collections stay out. */
 const MAX_FILE_BYTES = 32 * 1024 * 1024;
 let sequence = 0;
-
-function isAbortError(error: unknown) {
-  return typeof error === "object" && error !== null && "name" in error && error.name === "AbortError";
-}
 
 async function openFont(context: OpenViewerContext): Promise<ViewerController> {
   const { container, file, locale, reportProgress, signal } = context;
@@ -84,7 +81,7 @@ async function openFont(context: OpenViewerContext): Promise<ViewerController> {
     return { dispose };
   } catch (error) {
     dispose();
-    if (error instanceof ViewerError || isAbortError(error)) throw error;
+    if (error instanceof ViewerError || isViewerAbortError(error)) throw error;
     if (error instanceof RangeError) throw new ViewerError("resource-limit", copy.tableLimit, { cause: error });
     throw new ViewerError("invalid-file", copy.invalid, { cause: error });
   }

@@ -4,35 +4,50 @@ import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
 import { buildInstancedScene } from "openskp";
 import { zipSync } from "fflate";
-import { parseSkpForViewer, validateSkpInput, validateSkpScene } from "./skp";
+import { InstancedMesh } from "three";
+import {
+  collectSkpTransferables,
+  convertInstancedScene,
+  isSkpLimitErrorMessage,
+  parseSkpForViewer,
+  validateSkpInput,
+  validateSkpScene,
+} from "./skp";
+import { buildSkpDocument } from "./skp-adapter";
 import { probeMesh3d } from "./probe";
-import { loadGltf } from "./gltf";
 import { disposeObject, inspectObject } from "@anyfile/rendering-3d";
-import { checkTexturePixelBudget } from "./image-budget";
+import { checkTexturePixelBudget, imagePixelsFromBytes } from "./image-budget";
 
 function fixture(name: string) {
   const bytes = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), "../examples", name));
   return new Uint8Array(bytes).buffer;
 }
 
-it.each(["chair-and-table.skp", "chapel-v17.skp", "model-v25.skp"])("parses %s through the actual SKP decoder into a placed scene", async name => {
+function makeContext() {
+  return {
+    file: new File([], "model.skp"),
+    container: document.createElement("div"),
+    signal: new AbortController().signal,
+    locale: "en" as const,
+    reportProgress() {},
+  };
+}
+
+it.each(["chair-and-table.skp", "chapel-v17.skp", "model-v25.skp"])("parses %s directly into a transferable instanced scene", async name => {
   const buffer = fixture(name);
   const file = new File([buffer], "model.SKP");
   expect(await probeMesh3d({ file, signal: new AbortController().signal })).toBe(3);
-  const { glb, texturesOmitted } = parseSkpForViewer(buffer);
-  expect(texturesOmitted).toBe(false);
-  const json = JSON.parse(new TextDecoder().decode(new Uint8Array(glb, 20, new DataView(glb).getUint32(12, true))));
-  expect(json.asset.version).toBe("2.0");
-  expect(json.meshes.length).toBeGreaterThan(0);
-  expect(json.nodes.length).toBeGreaterThan(0);
-  expect(json.buffers.every((buffer: { uri?: string }) => !buffer.uri)).toBe(true);
-  expect((json.images ?? []).every((image: { uri?: string }) => !image.uri)).toBe(true);
-  if (name === "chapel-v17.skp") expect(json.images.length).toBe(3);
+  const scene = parseSkpForViewer(buffer);
+  expect(scene.texturesOmitted).toBe(false);
+  expect(scene.resources.length).toBeGreaterThan(0);
+  expect(scene.materials.length).toBeGreaterThan(0);
+  expect(collectSkpTransferables(scene).length).toBeGreaterThan(0);
+  if (name === "chapel-v17.skp") expect(scene.textures.length).toBe(3);
 });
 
-it("preserves component placement, units and reusable meshes through the rendering adapter", async () => {
-  const { glb } = parseSkpForViewer(fixture("chair-and-table.skp"));
-  const doc = await loadGltf(glb, { file: new File([], "model.skp"), container: document.createElement("div"), signal: new AbortController().signal, locale: "en", reportProgress() {} });
+it("preserves component placement, units and reusable meshes through the direct SKP adapter", async () => {
+  const scene = parseSkpForViewer(fixture("chair-and-table.skp"));
+  const doc = await buildSkpDocument(scene, makeContext());
   try {
     expect(doc.units).toBe("m");
     const stats = inspectObject(doc.root);
@@ -43,11 +58,60 @@ it("preserves component placement, units and reusable meshes through the renderi
   } finally { disposeObject(doc.root); }
 });
 
+it("collapses 25,000 repeated instances into InstancedMesh draw calls and rejects >100,000 nodes", async () => {
+  const raw = buildInstancedScene(fixture("chair-and-table.skp"));
+  const placedChild = raw.sceneHierarchy.children.find((child) => child.meshResourceId) ?? raw.sceneHierarchy.children[0];
+  raw.sceneHierarchy.children = Array.from({ length: 25_000 }, (_, i) => ({
+    ...placedChild,
+    matrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, (i % 100) * 2, 0, Math.floor(i / 100) * 2, 1],
+    children: [],
+  }));
+  expect(validateSkpScene(raw)).toEqual({ includeTextures: true });
+  const parsed = convertInstancedScene(raw, true);
+  const doc = await buildSkpDocument(parsed, makeContext());
+  try {
+    let instancedCount = 0;
+    doc.root.traverse((obj) => { if (obj instanceof InstancedMesh) instancedCount++; });
+    expect(instancedCount).toBeGreaterThan(0);
+    const stats = inspectObject(doc.root);
+    expect(stats.draws).toBeLessThan(100);
+  } finally { disposeObject(doc.root); }
+
+  raw.sceneHierarchy.children = Array(100_001).fill({ ...placedChild, children: [] });
+  expect(() => validateSkpScene(raw)).toThrow(RangeError);
+});
+
+it("handles mirrored (negative-determinant) component placements accurately", async () => {
+  const raw = buildInstancedScene(fixture("chair-and-table.skp"));
+  const placed = raw.sceneHierarchy.children.find((child) => child.meshResourceId) ?? raw.sceneHierarchy.children[0];
+  raw.sceneHierarchy.children = [
+    { ...placed, matrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1], children: [] },
+    { ...placed, matrix: [-1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 10, 0, 0, 1], children: [] },
+    { ...placed, matrix: [-1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 20, 0, 0, 1], children: [] },
+  ];
+  const parsed = convertInstancedScene(raw, true);
+  const res = parsed.resources.find((r) => r.mirroredMatrices && r.mirroredMatrices.length === 32);
+  expect(res).toBeDefined();
+  const doc = await buildSkpDocument(parsed, makeContext());
+  try {
+    const stats = inspectObject(doc.root);
+    expect(stats.size.x).toBeGreaterThan(19);
+  } finally { disposeObject(doc.root); }
+});
+
 it("rejects renamed and truncated files", async () => {
   const bad = new File(["not a SketchUp model"], "bad.skp");
   expect(await probeMesh3d({ file: bad, signal: new AbortController().signal })).toBe(0);
   expect(() => parseSkpForViewer(fixture("model-v25.skp").slice(0, 100))).toThrow();
   expect(() => parseSkpForViewer(new ArrayBuffer(0))).toThrow();
+});
+
+it("accepts embedded ZIP starting beyond 256 bytes in the SKP header", () => {
+  const zip = zipSync({ "model.dat": new Uint8Array([1]) });
+  const bytes = new Uint8Array(512 + zip.length);
+  bytes.set(new Uint8Array(fixture("model-v25.skp"), 0, 64));
+  bytes.set(zip, 512);
+  expect(() => validateSkpInput(bytes)).not.toThrow();
 });
 
 it.each([512, 769])("checks %i MiB declared ZIP expansion before decoding", size => {
@@ -62,6 +126,12 @@ it.each([512, 769])("checks %i MiB declared ZIP expansion before decoding", size
   else expect(() => validateSkpInput(bytes)).toThrow(RangeError);
 });
 
+it("classifies OpenSKP safety ceiling and decompression bomb errors as resource limits", () => {
+  expect(isSkpLimitErrorMessage("ZIP entry 'model.dat' declares an implausible compression ratio - likely a decompression bomb")).toBe(true);
+  expect(isSkpLimitErrorMessage("ZIP entry 'model.dat' exceeds the 17179869184-byte safety ceiling")).toBe(true);
+  expect(isSkpLimitErrorMessage("Not a valid SketchUp file")).toBe(false);
+});
+
 it("allows the living-room texture workload and reports actual over-budget pixels", () => {
   expect(() => checkTexturePixelBudget(64_807_075, "en")).not.toThrow();
   expect(() => checkTexturePixelBudget(70_000_000, "en")).toThrow("70,000,000 pixels");
@@ -71,27 +141,14 @@ it("allows the living-room texture workload and reports actual over-budget pixel
 // Opt-in local regression: never copy a user's private model into the repository.
 it.skipIf(!process.env.SKP_TEST_FILE)("opens the supplied large model through SKP and texture preflight", async () => {
   const bytes = new Uint8Array(readFileSync(process.env.SKP_TEST_FILE!));
-  const { glb } = parseSkpForViewer(bytes.buffer);
-  const view = new DataView(glb);
-  const json = JSON.parse(new TextDecoder().decode(new Uint8Array(glb, 20, view.getUint32(12, true))));
-  expect(json.meshes.length).toBeGreaterThan(0);
-  const { imagePixels } = await import("./image-budget");
-  const start = 28 + view.getUint32(12, true);
+  const scene = parseSkpForViewer(bytes.buffer);
+  expect(scene.resources.length).toBeGreaterThan(0);
   let pixels = 0;
-  for (const image of json.images ?? []) {
-    const entry = json.bufferViews[image.bufferView];
-    pixels += await imagePixels(new Blob([glb.slice(start + (entry.byteOffset ?? 0), start + (entry.byteOffset ?? 0) + entry.byteLength)]));
+  for (const tex of scene.textures) {
+    pixels += imagePixelsFromBytes(tex.data.subarray(0, 256 * 1024));
   }
   checkTexturePixelBudget(pixels, "en");
 }, 60_000);
-
-it("permits 5,000 placed instances and rejects excessive instances before generating render buffers", () => {
-  const scene = buildInstancedScene(fixture("chair-and-table.skp"));
-  scene.sceneHierarchy.children = Array(5_000).fill({ ...scene.sceneHierarchy, children: [] });
-  expect(validateSkpScene(scene)).toEqual({ includeTextures: true });
-  scene.sceneHierarchy.children = Array(16_385).fill({ ...scene.sceneHierarchy, children: [] });
-  expect(() => validateSkpScene(scene)).toThrow(RangeError);
-});
 
 it("falls back to untextured geometry instead of failing when textures exceed memory budgets", () => {
   const scene = buildInstancedScene(fixture("chapel-v17.skp"));

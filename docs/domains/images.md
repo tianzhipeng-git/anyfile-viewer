@@ -4,7 +4,7 @@
 
 ## 1. 架构与渲染约定
 
-- **插件分族**：`browser-image`（原生栅格与可控动画）、`safe-svg`（安全清理 SVG/SVGZ）、`coreldraw`（CorelDRAW `.cdr`/`.cdt`/`.cmx` 矢量图）、`general-raster`（TGA/Netpbm/TIFF/BigTIFF/OME-TIFF）、`hdr-image`（OpenEXR/Radiance HDR 高动态范围与 360° HDRI）、`gpu-texture`（DDS/KTX/KTX2 GPU 纹理）、`modern-raster`（JPEG XL/HEIC）、`camera-raw`（LibRaw RAW）、`photoshop`（PSD/PSB 合成图）、`pixelmator-pxd`、`design-source`（Figma `.fig` 与 Sketch `.sketch` 设计源文件）、`ora-krita`（OpenRaster `.ora` 与 Krita `.kra` 分层图像）、`dicom`（医学影像）、`medical-volume`（NIfTI/NRRD 三维/四维体数据）、全景照片（`dji-osmo`、`gopro-max`、`insta360`）。
+- **插件分族**：`browser-image`（原生栅格与可控动画）、`safe-svg`（安全清理 SVG/SVGZ）、`coreldraw`（CorelDRAW `.cdr`/`.cdt`/`.cmx` 矢量图）、`general-raster`（TGA/Netpbm/TIFF/BigTIFF/OME-TIFF）、`hdr-image`（OpenEXR/Radiance HDR 高动态范围与 360° HDRI）、`gpu-texture`（DDS/KTX/KTX2 GPU 纹理）、`modern-raster`（JPEG XL/HEIC）、`camera-raw`（LibRaw RAW）、`photoshop`（PSD/PSB 合成图）、`pixelmator-pxd`、`design-source`（Figma `.fig` 与 Sketch `.sketch` 设计源文件）、`ora-krita`（OpenRaster `.ora` 与 Krita `.kra` 分层图像）、`dicom`（医学影像）、`medical-volume`（NIfTI/NRRD 三维/四维体数据）、`fits`（FITS 天文图像与数据表）、全景照片（`dji-osmo`、`gopro-max`、`insta360`）。
 - **像素契约**：不建设统一 `ImageDocument`；所有自解码路径必须明确位深、通道排列、alpha 预乘状态、方向与色彩空间，严禁重复应用 EXIF orientation、ICC 转换、alpha 预乘或 tone mapping。
 - **渲染器选型**：原生格式直接用 `<img>` + Object URL（避免 JS 复制整文件与额外 RGBA 缓冲，支持 ImageDecoder 的动画按需启用帧控制）；自解码栅格用 Worker 解码 + `Transferable` RGBA8 交给 `@anyfile/viewer-rendering`（`InteractiveViewport` / `CanvasSurface`）；全景与科学影像使用专用 WebGL/Canvas 渲染。
 - **安全与隐私**：`safe-svg` 拒绝 DOCTYPE 并移除脚本、`foreignObject`、SMIL 动画、事件属性、`<style>` 与非本地 URL 后以新 `image/svg+xml` Blob 交给 `<img>`；所有图片插件不请求文件内远程 URL。
@@ -30,8 +30,9 @@
 | Figma / Sketch | `.fig` `.sketch` | `design-source` | 2–3 | implemented | 纯 TS Kiwi（Deflate/Zstd）与 Sketch 43+ JSON 解析器；支持多页面/画板切换、交互式 2D 画布、可搜索图层树、尺寸/文字/色值/CSS 检查与内置缩略图切换；≤128 MiB / ≤60,000 节点 |
 | OpenRaster / Krita | `.ora` `.kra` | `ora-krita` | 3 / 2 | implemented | 只读 ZIP 容器：解析 `stack.xml`（OpenRaster）或 `maindoc.xml`（Krita）图层树，展示已保存合成图（`mergedimage.png`，回退缩略图）；不重新合成层内像素（Krita 分块 / ORA 图层）；≤512 MiB 归档 |
 | Pixelmator PXD | `.pxd` | `pixelmator-pxd` | 2 | implemented | 查看包内合成预览与元数据 |
-| DICOM | `.dcm` `.dicom` | `dicom` | 1 / 3 | implemented | Part 10 原生 8/16-bit 灰度、8-bit RGB、多帧与窗宽窗位；压缩传输语法/LUT 仅元数据 |
+| DICOM | `.dcm` `.dicom` | `dicom` | 1 / 3 | implemented | Part 10 原生、RLE Lossless、JPEG Baseline/8-bit Extended 与 JPEG Lossless（`.57`/`.70`）的 8/16-bit 灰度、8-bit RGB/`YBR_FULL`/`YBR_FULL_422`、多帧与窗宽窗位；JPEG-LS/JPEG 2000/12-bit JPEG Extended/LUT 仅元数据 |
 | NIfTI / NRRD 体数据 | `.nii` `.nii.gz` `.nrrd` `.nhdr` | `medical-volume` | 4 | implemented | 纯 TS 解码 NIfTI-1/2（含 gzip）与 NRRD（raw/gzip/ascii）；三视图 MPR 同步切片、十字线、窗宽窗位、伪彩、4D 时相与物理坐标读数；256 MiB 输入 / 512 MiB 解压 / 1.28 亿体素 |
+| FITS 天文图像与数据表 | `.fits` `.fts` | `fits` | 3 | implemented | 纯 TS 解析 HDU 头卡片、灰度图像拉伸预览（8/16/32/64 位整型与 32/64 位浮点，`BSCALE`/`BZERO`，线性 min–max）、数值统计与 WCS 字段、BINTABLE/ASCII 表分页行；256 MiB 输入 / 16 Mi 像素 / 4 MiB 头 / 64 HDU；不支持压缩图像 HDU（fpack）、分块与首平面以外的轴 |
 | 全景照片 | DJI OQ001 `.jpg` / GoPro MAX `.jpg` / GoPro MAX2 `.36p` / Insta360 `.insp` `.dng` | `dji-osmo` / `gopro-max` / `insta360` | 3–5 | verified / implemented | 按机型与元数据精确 probe，WebGL 球面查看 |
 
 ## 3. HEIC / HEIF 安全与许可记录
@@ -44,4 +45,4 @@
 
 - **分层设计图**：GIMP (`.xcf`)；PSD 图层树展示与层切换。
 - **GPU 纹理扩展**：KTX2 BasisLZ/UASTC（Basis WASM 转码）、ASTC/PVRTC 像素解码。
-- **科学/体数据与专业格式**：专用 GeoTIFF/COG（等级 5 空间交互）、FITS (`.fits`)、PFM、JPEG 2000 (`.jp2`/`.j2k`)、WMF/EMF、ICNS/ANI、PCX/DCX。
+- **科学/体数据与专业格式**：专用 GeoTIFF/COG（等级 5 空间交互）、PFM、JPEG 2000 (`.jp2`/`.j2k`)、WMF/EMF、ICNS/ANI、PCX/DCX。

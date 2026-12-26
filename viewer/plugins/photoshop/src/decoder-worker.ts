@@ -5,8 +5,11 @@ import type { PhotoshopWorkerRequest, PhotoshopWorkerResponse } from "./types";
 
 const worker = self as unknown as DedicatedWorkerGlobalScope;
 
-worker.addEventListener("message", async (event: MessageEvent<PhotoshopWorkerRequest>) => {
-  const request = event.data;
+worker.addEventListener("message", (event: MessageEvent<PhotoshopWorkerRequest>) => {
+  void handleMessage(event.data);
+});
+
+async function handleMessage(request: PhotoshopWorkerRequest): Promise<void> {
   if (request.type !== "decode") return;
   try {
     const decoded = decodePhotoshop(await request.file.arrayBuffer());
@@ -21,4 +24,4 @@ worker.addEventListener("message", async (event: MessageEvent<PhotoshopWorkerReq
     };
     worker.postMessage(response);
   }
-});
+}

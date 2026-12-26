@@ -9,5 +9,5 @@ export const ffmpegVideoManifest: ViewerPluginManifest = {
     { name: { en: "MPEG program stream video", "zh-CN": "MPEG 节目流视频" }, extensions: [".mpg", ".mpeg", ".vob"], mimeTypes: ["video/mpeg"] },
     { name: { en: "Flash Video", "zh-CN": "Flash 视频" }, extensions: [".flv"], mimeTypes: ["video/x-flv"] },
   ],
-  workspaceAccess: "none",
+  workspaceAccess: "optional",
 };

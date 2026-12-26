@@ -5,6 +5,7 @@ import {
   type ViewerController,
   abortError,
 } from "@anyfile/viewer-protocol";
+import { attachMediaSubtitles, type MediaSubtitlesController } from "@anyfile/viewer-rendering/media-subtitles";
 
 import { inspectOgg } from "./ogg-probe";
 import ogvRuntime from "../ogv-runtime.json";
@@ -75,7 +76,8 @@ function formatTime(seconds: number) {
 function createUi(fileName: string, copy: { play: string; pause: string; replay: string; seek: string; volume: string }) {
   const root = document.createElement("div");
   root.className = "anyfile-non-native-video-viewer anyfile-non-native-video-viewer--ogg";
-  root.innerHTML = `<style>
+  const style = document.createElement("style");
+  style.textContent = `
     .anyfile-non-native-video-viewer{box-sizing:border-box;display:flex;height:100%;min-height:0;width:100%;flex-direction:column;overflow:hidden;background:#000;color:#fff;font-family:var(--viewer-font-family,system-ui,sans-serif)}
     .anyfile-non-native-video-viewer__header{display:flex;min-width:0;flex:none;align-items:center;justify-content:space-between;gap:12px;border-bottom:1px solid var(--viewer-border,#333);padding:8px 12px;background:var(--viewer-background,#111);color:var(--viewer-foreground,#fff);font-size:13px}
     .anyfile-non-native-video-viewer__name,.anyfile-non-native-video-viewer__meta{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.anyfile-non-native-video-viewer__name{font-weight:600}.anyfile-non-native-video-viewer__meta{opacity:.68}
@@ -83,7 +85,7 @@ function createUi(fileName: string, copy: { play: string; pause: string; replay:
     .anyfile-non-native-video-viewer__controls{display:grid;grid-template-columns:auto minmax(80px,1fr) auto minmax(64px,120px);flex:none;align-items:center;gap:10px;padding:8px 12px;border-top:1px solid #333;background:#111}
     .anyfile-non-native-video-viewer__button{min-width:64px;border:1px solid #555;border-radius:6px;padding:5px 10px;background:#222;color:#fff;cursor:pointer}.anyfile-non-native-video-viewer__range{min-width:0;width:100%;accent-color:var(--viewer-accent,#60a5fa)}
     .anyfile-non-native-video-viewer__time{min-width:78px;font-variant-numeric:tabular-nums;font-size:12px;text-align:center}@media(max-width:520px),(max-height:420px){.anyfile-non-native-video-viewer__meta,.anyfile-non-native-video-viewer__volume{display:none}.anyfile-non-native-video-viewer__controls{grid-template-columns:auto minmax(60px,1fr) auto}}
-  </style>`;
+  `;
   const header = document.createElement("div");
   header.className = "anyfile-non-native-video-viewer__header";
   const name = document.createElement("span");
@@ -109,8 +111,8 @@ function createUi(fileName: string, copy: { play: string; pause: string; replay:
   volume.type = "range"; volume.min = "0"; volume.max = "1"; volume.step = "0.01"; volume.value = "1";
   volume.className = "anyfile-non-native-video-viewer__range anyfile-non-native-video-viewer__volume";
   volume.setAttribute("aria-label", copy.volume);
-  header.append(name, meta); controls.append(button, seek, time, volume); root.append(header, stage, controls);
-  return { root, stage, meta, button, seek, time, volume };
+  header.append(name, meta); controls.append(button, seek, time, volume); root.append(style, header, stage, controls);
+  return { root, header, stage, meta, button, seek, time, volume };
 }
 
 export async function openOggVideo(context: OpenViewerContext): Promise<ViewerController> {
@@ -147,17 +149,21 @@ export async function openOggVideo(context: OpenViewerContext): Promise<ViewerCo
   ui.stage.append(player);
   container.append(ui.root);
   const objectUrl = URL.createObjectURL(file);
+  let subtitles: MediaSubtitlesController | undefined;
   let disposed = false;
   const onAbort = () => void dispose();
   const update = () => {
     ui.seek.value = String(player.currentTime || 0);
     ui.time.textContent = `${formatTime(player.currentTime)} / ${formatTime(player.duration)}`;
     ui.button.textContent = player.ended ? copy.replay : player.paused ? copy.play : copy.pause;
+    subtitles?.updateTime(player.currentTime || 0);
   };
   const dispose = async () => {
     if (disposed) return;
     disposed = true;
     signal.removeEventListener("abort", onAbort);
+    subtitles?.dispose();
+    subtitles = undefined;
     player.pause();
     player.src = "";
     await audioContext?.close();
@@ -189,6 +195,17 @@ export async function openOggVideo(context: OpenViewerContext): Promise<ViewerCo
     ui.seek.addEventListener("input", () => { player.currentTime = Number(ui.seek.value); update(); });
     ui.volume.addEventListener("input", () => { player.volume = Number(ui.volume.value); });
     for (const event of ["timeupdate", "play", "pause", "ended"]) player.addEventListener(event, update);
+    subtitles = attachMediaSubtitles({
+      file,
+      relativePath: context.relativePath,
+      workspace: context.workspace,
+      locale: context.locale,
+      signal,
+      toolbarContainer: ui.header,
+      overlayContainer: ui.stage,
+      mode: "video-stage",
+      getCurrentTime: () => player.currentTime || 0,
+    });
     reportProgress({ stage: "ready", message: copy.ready });
     return { dispose };
   } catch (error) {

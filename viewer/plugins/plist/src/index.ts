@@ -5,16 +5,13 @@ import {
   type OpenViewerContext,
   type ViewerController,
   abortError,
+  isViewerAbortError,
 } from "@anyfile/viewer-protocol";
 
 import { plistManifest } from "./manifest";
 import { readPlist } from "./parse";
 import { PlistError } from "./types";
 import { createPlistView } from "./ui";
-
-function isAbortError(error: unknown) {
-  return typeof error === "object" && error !== null && "name" in error && error.name === "AbortError";
-}
 
 async function openPlist(context: OpenViewerContext): Promise<ViewerController> {
   const { container, file, locale, reportPreview, reportProgress, signal } = context;
@@ -57,7 +54,7 @@ async function openPlist(context: OpenViewerContext): Promise<ViewerController> 
     return { dispose };
   } catch (error) {
     dispose();
-    if (error instanceof ViewerError || isAbortError(error)) throw error;
+    if (error instanceof ViewerError || isViewerAbortError(error)) throw error;
     if (error instanceof PlistError) {
       const message = error.code === "resource-limit" ? copy.limit : copy.invalid;
       throw new ViewerError(error.code, message, { cause: error });

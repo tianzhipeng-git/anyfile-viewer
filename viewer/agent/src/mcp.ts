@@ -11,7 +11,7 @@ const SERVER_INSTRUCTIONS =
   "If you do not know the file paths (e.g. a directory of mixed or extension-less files), call list_directory to enumerate entries, then pass the file paths to inspect_file (which accepts a `paths` array to inspect several files at once). " +
   "Always call inspect_file first; it returns capabilities and target ids. Pass target ids and nextCursor values back exactly as returned. " +
   "Use read_file for structured text, search_file to find keywords across all targets (pages, sheets, folders, tables) in one call, query_file for read-only SQL when capabilities include \"query\", and render_file for a PNG preview of visual formats. " +
-  "For files embedded inside archives (ZIP/TAR/TGZ/JMOD) or Outlook PST email attachments, pass `entry` (or `entries` for nested containers) directly to inspect_file/read_file/search_file/query_file/render_file without extracting to disk.";
+  "For files embedded inside archives (ZIP/TAR/TGZ/JMOD), Outlook PST email attachments, or Office documents (DOCX/PPTX embedded objects and media), pass `entry` (or `entries` for nested containers) directly to inspect_file/read_file/search_file/query_file/render_file without extracting to disk.";
 
 const READ_ONLY_ANNOTATIONS = { readOnlyHint: true, openWorldHint: false } as const;
 
@@ -19,7 +19,7 @@ const ENTRY_PROPERTIES = {
   entry: {
     type: "string",
     description:
-      "Optional embedded entry id inside an archive (e.g. \"docs/report.pdf\" or \"entry:docs/report.pdf\") or Outlook PST email attachment (\"attachment:<msgHex>:<attHex>\") to open directly without extracting.",
+      "Optional embedded entry id inside an archive or Office document (e.g. \"docs/report.pdf\", \"entry:word/media/image1.png\") or Outlook PST email attachment (\"attachment:<msgHex>:<attHex>\") to open directly without extracting.",
   },
   entries: {
     type: "array",
@@ -153,7 +153,7 @@ const MCP_TOOLS = [
           type: "array",
           items: { type: "string" },
           description:
-            "Multiple target ids to render in one call, reusing a single browser and document load. Mutually exclusive with `target`.",
+            "Multiple target ids to render in one call, reusing a single browser and document load. A contiguous run may be written as a range (e.g. \"page:1-5\"). Mutually exclusive with `target`.",
         },
         maxDimension: { type: "number", description: "Max width or height in pixels (default 1600, max 4096)." },
       },

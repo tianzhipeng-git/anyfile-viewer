@@ -1,5 +1,6 @@
 import {
   ViewerError,
+  quoteSqliteIdent,
   selectMessages,
   type FileViewerPlugin,
   type OpenViewerContext,
@@ -25,6 +26,13 @@ type Copy = {
   invalid: string;
   tooLarge: string;
   unsupported: string;
+  sqlToggle: string;
+  sqlInput: string;
+  sqlPlaceholder: string;
+  sqlRun: string;
+  sqlReset: string;
+  sqlHint: string;
+  sqlEmpty: string;
 };
 
 function getCopy(locale: OpenViewerContext["locale"]): Copy {
@@ -41,6 +49,13 @@ function getCopy(locale: OpenViewerContext["locale"]): Copy {
       invalid: "The file is damaged or is not a supported SQLite database.",
       tooLarge: "The SQLite database exceeds the browser-safe resource limit.",
       unsupported: "This browser does not support WebAssembly.",
+      sqlToggle: "SQL",
+      sqlInput: "Read-only SQL query",
+      sqlPlaceholder: "Enter a read-only SELECT, WITH, VALUES, EXPLAIN, or PRAGMA query…",
+      sqlRun: "Run",
+      sqlReset: "Table View",
+      sqlHint: "Read-only · Cmd/Ctrl+Enter to run",
+      sqlEmpty: "The query returned no rows.",
     }, "zh-CN": {
     table: "选择数据表",
     previous: "上一页",
@@ -54,6 +69,13 @@ function getCopy(locale: OpenViewerContext["locale"]): Copy {
     invalid: "文件已损坏，或内容不是受支持的 SQLite 数据库。",
     tooLarge: "SQLite 数据库超过浏览器安全资源上限。",
     unsupported: "当前浏览器不支持 WebAssembly。",
+    sqlToggle: "SQL 查询",
+    sqlInput: "只读 SQL 查询",
+    sqlPlaceholder: "输入只读 SELECT、WITH、VALUES、EXPLAIN 或 PRAGMA 查询…",
+    sqlRun: "运行",
+    sqlReset: "返回表视图",
+    sqlHint: "只读模式 · Cmd/Ctrl+Enter 运行",
+    sqlEmpty: "该查询没有返回任何行。",
     } });
 }
 
@@ -81,6 +103,29 @@ async function mount(fileName: string, session: SQLiteSession, signal: AbortSign
           : copy.page(offset + 1, offset + page.rows.length, page.hasMore),
         emptyMessage: copy.empty,
       };
+    },
+    sqlConsole: {
+      toggleLabel: copy.sqlToggle,
+      inputLabel: copy.sqlInput,
+      placeholder: copy.sqlPlaceholder,
+      runLabel: copy.sqlRun,
+      resetLabel: copy.sqlReset,
+      hintLabel: copy.sqlHint,
+      defaultQuery: (table) => `SELECT * FROM ${quoteSqliteIdent(table)} LIMIT ${PAGE_SIZE};`,
+      async runQuery(sql, pageIndex) {
+        const offset = pageIndex * PAGE_SIZE;
+        const page = await session.executeSql(sql, offset, PAGE_SIZE);
+        return {
+          columns: page.columns.map((column) => ({ label: column.name, type: column.type })),
+          rows: page.rows,
+          rowOffset: offset,
+          hasMore: page.hasMore,
+          meta: page.rows.length === 0
+            ? "0"
+            : copy.page(offset + 1, offset + page.rows.length, page.hasMore),
+          emptyMessage: copy.sqlEmpty,
+        };
+      },
     },
   });
 }

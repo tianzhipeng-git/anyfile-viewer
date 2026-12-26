@@ -1,3 +1,34 @@
 {
-  "runtimeSets": []
+  "runtimeSets": [
+    {
+      "id": "three-gltf-decoders",
+      "version": "0.185.1",
+      "versionPackageJson": "viewer/plugins/mesh-3d/node_modules/three/package.json",
+      "assetPatterns": [
+        "public/vendor/three/0.185.1/draco/draco_wasm_wrapper.mjs",
+        "public/vendor/three/0.185.1/draco/draco_decoder.wasm",
+        "public/vendor/three/0.185.1/basis/basis_transcoder.mjs",
+        "public/vendor/three/0.185.1/basis/basis_transcoder.wasm"
+      ],
+      "coldStartGroups": [
+        {
+          "id": "gltf-draco",
+          "assetPatterns": [
+            "public/vendor/three/0.185.1/draco/draco_wasm_wrapper.mjs",
+            "public/vendor/three/0.185.1/draco/draco_decoder.wasm"
+          ]
+        },
+        {
+          "id": "gltf-basis",
+          "assetPatterns": [
+            "public/vendor/three/0.185.1/basis/basis_transcoder.mjs",
+            "public/vendor/three/0.185.1/basis/basis_transcoder.wasm"
+          ]
+        }
+      ],
+      "sources": [
+        "same-origin"
+      ]
+    }
+  ]
 }

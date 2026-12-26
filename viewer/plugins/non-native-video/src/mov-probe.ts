@@ -1,5 +1,7 @@
-import { MAX_TRACKS } from "./probe-limits";
-import type { ProbeSlices } from "./read-blob";
+import { locateIsoBmffMoov, readSparseIsoBmffMoov } from "@anyfile/media-extract/iso-bmff-sparse";
+import { readBlob } from "@anyfile/viewer-protocol";
+
+import { MAX_FULL_MOOV_BYTES, MAX_TRACKS } from "./probe-limits";
 
 interface Box {
   readonly type: string;
@@ -56,21 +58,12 @@ function childPath(bytes: Uint8Array, parent: Box, path: readonly string[]) {
   return current;
 }
 
-function containedMoov(bytes: Uint8Array) {
-  let offset = 0;
-  while (offset < bytes.length) {
-    const box = readBox(bytes, offset, bytes.length);
-    if (!box) break;
-    if (box.type === "moov") return bytes.subarray(box.start, box.end);
-    offset = box.end;
-  }
-  for (let typeOffset = bytes.lastIndexOf(0x6d, bytes.length - 4); typeOffset >= 4;
-    typeOffset = bytes.lastIndexOf(0x6d, typeOffset - 1)) {
-    if (ascii(bytes, typeOffset) !== "moov") continue;
-    const box = readBox(bytes, typeOffset - 4, bytes.length);
-    if (box?.type === "moov") return bytes.subarray(box.start, box.end);
-  }
-  return undefined;
+function isQuickTime(head: Uint8Array) {
+  const ftyp = readBox(head, 0, head.length);
+  if (!ftyp || ftyp.type !== "ftyp" || ftyp.payloadStart + 4 > ftyp.end) return false;
+  const brands = [ascii(head, ftyp.payloadStart)];
+  for (let offset = ftyp.payloadStart + 8; offset + 4 <= ftyp.end; offset += 4) brands.push(ascii(head, offset));
+  return brands.includes("qt  ");
 }
 
 function sampleEntry(bytes: Uint8Array, track: Box) {
@@ -87,15 +80,7 @@ function sampleEntry(bytes: Uint8Array, track: Box) {
   return { type, codec: entries[0].type } as const;
 }
 
-export function inspectMov({ head, tail }: ProbeSlices): MovInspection | undefined {
-  const ftyp = readBox(head, 0, head.length);
-  if (!ftyp || ftyp.type !== "ftyp" || ftyp.payloadStart + 4 > ftyp.end) return undefined;
-  const brands = [ascii(head, ftyp.payloadStart)];
-  for (let offset = ftyp.payloadStart + 8; offset + 4 <= ftyp.end; offset += 4) brands.push(ascii(head, offset));
-  if (!brands.includes("qt  ")) return undefined;
-
-  const moovBytes = containedMoov(head) ?? (tail ? containedMoov(tail) : undefined);
-  if (!moovBytes) return undefined;
+function inspectMoov(moovBytes: Uint8Array): MovInspection | undefined {
   const moov = readBox(moovBytes, 0, moovBytes.length);
   const tracks = moov && children(moovBytes, moov.payloadStart, moov.end)?.filter((box) => box.type === "trak");
   if (!tracks?.length || tracks.length > MAX_TRACKS) return undefined;
@@ -111,4 +96,21 @@ export function inspectMov({ head, tail }: ProbeSlices): MovInspection | undefin
     : audios[0].codec === "sowt" ? "pcm-s16"
       : audios[0].codec === "twos" ? "pcm-s16be" : undefined;
   return videoCodec && audioCodec !== undefined ? { videoCodec, audioCodec } : undefined;
+}
+
+/** Reads a QuickTime `moov` at any file offset, sparse post-`mdat` sample tables included. */
+export async function inspectMov(
+  file: File,
+  head: Uint8Array,
+  signal: AbortSignal,
+): Promise<MovInspection | undefined> {
+  if (!isQuickTime(head)) return undefined;
+  const moov = await locateIsoBmffMoov(file, head, signal);
+  if (!moov) return undefined;
+  const moovBytes = moov.end <= head.length
+    ? head.subarray(moov.start, moov.end)
+    : moov.size <= MAX_FULL_MOOV_BYTES
+      ? await readBlob(file.slice(moov.start, moov.end), signal)
+      : await readSparseIsoBmffMoov(file, moov, signal);
+  return moovBytes ? inspectMoov(moovBytes) : undefined;
 }

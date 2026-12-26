@@ -44,6 +44,7 @@ instructions, and license texts are published with
 | sql.js | 1.14.2 | MIT; SQLite is public domain | <https://github.com/sql-js/sql.js> |
 | tailwind-merge | 3.6.0 | MIT | <https://github.com/dcastil/tailwind-merge> |
 | tw-animate-css | 1.4.0 | MIT | <https://github.com/Wombosvideo/tw-animate-css> |
+| webp-wasm | 1.0.6 | MIT | <https://github.com/jhuckaby/webp-wasm> |
 
 Copyright and license notices shipped inside these packages remain applicable
 to them and to their transitive dependencies. Binary and minified browser

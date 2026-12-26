@@ -43,6 +43,12 @@ describe("GoPro MAX probe", () => {
     await expect(probeGoProMax(context(new File([goProMaxVideoBytes({ brand: false })], "capture.360")))).resolves.toBe(0);
   });
 
+  it("reads a moov larger than the full-read budget sparsely", async () => {
+    const bytes = goProMaxVideoBytes({ moovPadding: 3 * 1024 * 1024 });
+    await expect(inspectGoProMaxFile(context(new File([bytes], "long-capture.360"))))
+      .resolves.toMatchObject({ kind: "video", device: "MAX", width: 4096, height: 1344 });
+  });
+
   it("cancels and keeps declared probe reads bounded", async () => {
     const controller = new AbortController();
     controller.abort();

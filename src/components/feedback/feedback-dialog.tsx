@@ -90,7 +90,7 @@ export default function FeedbackDialog({ open, onOpenChange, triggerRef, locale,
             <Button type="button" onClick={() => { setReceipt(""); setError(""); }}>{t.another}</Button>
           </div>
         ) : (
-          <form onSubmit={submit} className="flex flex-col gap-5">
+          <form onSubmit={(event) => { void submit(event); }} className="flex flex-col gap-5">
             <fieldset disabled={sending || !endpoint} className="min-w-0">
               <FieldGroup>
                 <Field>

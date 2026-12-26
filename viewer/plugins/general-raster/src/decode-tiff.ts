@@ -1,5 +1,5 @@
 import { ViewerError } from "@anyfile/viewer-protocol";
-import { fromBlob, type GeoTIFF } from "geotiff";
+import { fromArrayBuffer, fromBlob, type GeoTIFF } from "geotiff";
 
 import { checkedPixelCount, MAX_TIFF_PAGES } from "./limits";
 import type { DecodedRaster } from "./types";
@@ -55,6 +55,13 @@ export async function decodeTiff(file: File, pageIndex: number, signal: AbortSig
   const tiff = await fromBlob(file, signal);
   const header = new Uint8Array(await file.slice(0, 4).arrayBuffer());
   return decodeTiffDocument(tiff, pageIndex, signal, header[0] === 0x49 ? header[2] === 43 : header[3] === 43);
+}
+
+/** Node-safe TIFF decode from raw bytes without FileReader. */
+export async function decodeTiffBytes(bytes: Uint8Array, pageIndex: number, signal: AbortSignal): Promise<DecodedRaster> {
+  const buf = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
+  const tiff = await fromArrayBuffer(buf);
+  return decodeTiffDocument(tiff, pageIndex, signal, bytes[0] === 0x49 ? bytes[2] === 43 : bytes[3] === 43);
 }
 
 /** Decodes one TIFF page from an opened document; shared by the browser Worker and the Node `./extract`. */

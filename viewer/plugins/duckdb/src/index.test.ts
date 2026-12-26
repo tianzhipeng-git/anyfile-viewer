@@ -34,11 +34,15 @@ function page(rows: readonly (readonly string[])[], hasMore = false): DataPage {
 function mockSession(
   pages: DataPage[] = [page([["Ada", "36"]])],
   dataSets: DataSession["dataSets"] = [{ id: "people", label: "people" }],
+  sqlPages: DataPage[] = [page([["Grace", "85"]], true), page([["Linus", "55"]])],
 ): DataSession {
   let index = 0;
+  let sqlIndex = 0;
   return {
     dataSets,
+    defaultQuery: (dataSetId, limit) => `SELECT * FROM "${dataSetId}" LIMIT ${limit};`,
     query: vi.fn(async () => pages[Math.min(index++, pages.length - 1)]),
+    executeSql: vi.fn(async () => sqlPages[Math.min(sqlIndex++, sqlPages.length - 1)]),
     dispose: vi.fn(async () => undefined),
   };
 }
@@ -107,6 +111,30 @@ describe("DuckDB data viewer", () => {
     select.value = "main.orders";
     select.dispatchEvent(new Event("change"));
     await vi.waitFor(() => expect(session.query).toHaveBeenLastCalledWith("main.orders", 0, 100));
+    await controller.dispose();
+  });
+
+  it("runs paginated read-only SQL queries from the console and resets to table view", async () => {
+    const session = mockSession();
+    mockedCreateSession.mockResolvedValue(session);
+    const context = testContext("people.csv", "en");
+    const controller = await duckdbViewer.open(context.context);
+
+    context.container.querySelector<HTMLButtonElement>("[data-sql-toggle]")!.click();
+    const sqlInput = context.container.querySelector<HTMLTextAreaElement>("[data-sql-input]")!;
+    expect(sqlInput.value).toBe('SELECT * FROM "people" LIMIT 100;');
+
+    sqlInput.value = "SELECT name, age FROM data WHERE age > 50";
+    context.container.querySelector<HTMLButtonElement>("[data-sql-run]")!.click();
+    await vi.waitFor(() => expect(context.container.querySelector("[data-viewport]")?.textContent).toContain("Grace"));
+    expect(session.executeSql).toHaveBeenLastCalledWith("SELECT name, age FROM data WHERE age > 50", 0, 100);
+
+    context.container.querySelector<HTMLButtonElement>("[data-next]")!.click();
+    await vi.waitFor(() => expect(context.container.querySelector("[data-viewport]")?.textContent).toContain("Linus"));
+    expect(session.executeSql).toHaveBeenLastCalledWith("SELECT name, age FROM data WHERE age > 50", 100, 100);
+
+    context.container.querySelector<HTMLButtonElement>("[data-sql-reset]")!.click();
+    await vi.waitFor(() => expect(context.container.querySelector("[data-viewport]")?.textContent).toContain("Ada"));
     await controller.dispose();
   });
 

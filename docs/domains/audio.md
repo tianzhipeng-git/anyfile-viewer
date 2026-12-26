@@ -49,4 +49,4 @@
 ## 5. 明确排除与后续候选
 
 - **不纳入音频播放范围**：MIDI、Tracker 模块、SoundFont、DRM、流媒体协议、编辑/转码/混音。
-- **后续增强候选**：有界封面显示、多音轨/章节/CUE、gapless/encoder delay、ReplayGain/R128、歌词、多声道、BWF/ADM。
+- **后续增强候选**：有界封面显示、多音轨/章节/CUE、gapless/encoder delay、ReplayGain/R128、内嵌歌词（同目录工作区外挂 `.lrc`/`.srt`/`.vtt`/`.ass` 等已自动发现并支持切换）、多声道、BWF/ADM。

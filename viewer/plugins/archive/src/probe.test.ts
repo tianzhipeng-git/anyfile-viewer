@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { gzipSync } from "fflate";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -49,6 +51,36 @@ describe("archive probe", () => {
   it("keeps compound gzip wrappers when streaming decompression is unavailable", async () => {
     vi.stubGlobal("DecompressionStream", undefined);
     await expect(probeArchive(context(gzipSync(tarFixture().bytes), "package.tgz"))).resolves.toBe(1);
+  });
+
+  it("recognizes 7z and CB7 headers and rejects disguised 7z files", async () => {
+    const sevenZip = new Uint8Array(readFileSync(resolve(process.cwd(), "examples/archive.7z")));
+    await expect(probeArchive(context(sevenZip, "archive.7z"))).resolves.toBe(2);
+    await expect(probeArchive(context(sevenZip, "comic.cb7"))).resolves.toBe(2);
+    await expect(probeArchive(context(new TextEncoder().encode("not a 7z"), "fake.7z"))).resolves.toBe(0);
+    await expect(probeArchive(context(zipFixture(), "misnamed.7z"))).resolves.toBe(1);
+  });
+
+  it("recognizes compound .tar.bz2, .tar.xz, and .tar.zst at level 2 while keeping plain wrappers at level 1", async () => {
+    const bz2 = new Uint8Array(readFileSync(resolve(process.cwd(), "examples/archive.tar.bz2")));
+    const xz = new Uint8Array(readFileSync(resolve(process.cwd(), "examples/archive.tar.xz")));
+    const zst = new Uint8Array(readFileSync(resolve(process.cwd(), "examples/archive.tar.zst")));
+    for (const [bytes, names] of [
+      [bz2, ["archive.tar.bz2", "archive.tbz2", "archive.tbz"]],
+      [xz, ["archive.tar.xz", "archive.txz"]],
+      [zst, ["archive.tar.zst", "archive.tar.zstd", "archive.tzst"]],
+    ] as const) {
+      for (const name of names) {
+        await expect(probeArchive(context(bytes, name))).resolves.toBe(2);
+      }
+    }
+    await expect(probeArchive(context(bz2, "plain.bz2"))).resolves.toBe(1);
+    await expect(probeArchive(context(xz, "plain.xz"))).resolves.toBe(1);
+    await expect(probeArchive(context(zst, "plain.zst"))).resolves.toBe(1);
+    const fake = new TextEncoder().encode("not compressed");
+    for (const name of ["fake.tar.bz2", "fake.tar.xz", "fake.tar.zst"]) {
+      await expect(probeArchive(context(fake, name))).resolves.toBe(0);
+    }
   });
 
   it("propagates cancellation before reading", async () => {

@@ -6,14 +6,14 @@
 
 - **插件 ID**：`point-cloud`
 - **格式入口**：`.pcd`、`.xyz`、`.las`、`.laz`
-- **能力**：ASCII PCD/XYZ、LAS、LAZ；渐进显示读取进度和最多 20 万个采样点。
+- **能力**：PCD（`ascii` / `binary` / `binary_compressed` LZF）、XYZ、LAS、LAZ；支持 RGB 颜色、强度与高程着色切换，渐进显示读取进度和最多 20 万个采样点；Agent `./extract` 同步支持结构化摘要、字段表与含颜色/强度的采样点提取。
 - **数据处理**：文件在浏览器本地只读处理，不上传。
 
 ## 实现原理
 
-1. [src/points.worker.ts](src/points.worker.ts) 在可终止 Worker 中读取坐标；PCD/XYZ/LAS 采用流式路径。
+1. [src/points.worker.ts](src/points.worker.ts) 在可终止 Worker 中读取坐标与属性；ASCII/binary PCD、XYZ 与 LAS 采用流式/分块路径，`binary_compressed` PCD 在 Worker 内经纯 TS LZF 解压并按列平面解码。
 2. LAZ 按需使用源码构建的 laz-perf Worker 运行时，先读入压缩文件再解码。
-3. 通过确定性蓄水池采样限制驻留点数；测绘坐标在转 Float32 前重定位原点，输出交给共享三维视口。
+3. 通过确定性蓄水池采样限制驻留点数；测绘坐标在转 Float32 前重定位原点，支持 RGB、强度、高程与纯色切换并交给共享三维视口。
 
 ## 依赖
 
@@ -27,9 +27,9 @@ LAZ 除包依赖外需要已部署的 laz-perf 审核资产；普通文本和 LA
 
 ## 已知限制
 
-- PCD/XYZ/LAS 输入最多 2 GiB；LAZ 压缩输入最多 128 MiB，WASM 堆上限 256 MiB。
+- PCD（`ascii` / `binary`）/XYZ/LAS 输入最多 2 GiB；压缩输入（LAZ 与 `binary_compressed` PCD）最多 128 MiB（LAZ WASM 堆与 `binary_compressed` 解压上限 256 MiB）。
 - 当前为等级 2 代表性采样，不展示全部点，也没有完整空间 LOD。
-- 不展示颜色、强度或分类属性；不支持 binary PCD 和 E57。
+- 不展示分类筛选或法线向量；不支持 E57。
 
 ## 开发与验证
 

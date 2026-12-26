@@ -111,7 +111,7 @@ describe("Insta360 viewer protocol lifecycle", () => {
     const controller = await insta360Viewer.open(context.context);
     expect(context.container.textContent).toContain("6080 × 3040 · ONE X2 照片 · 左右双鱼眼");
     expect(decode.mock.calls.slice(1).map((call) => call.slice(1))).toEqual([[0, 0, 3040, 3040], [3040, 0, 3040, 3040]]);
-    controller.dispose();
+    await controller.dispose();
   });
 
   it("decodes, splits and renders an X3 photo, then releases all resources", async () => {

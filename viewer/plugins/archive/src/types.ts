@@ -41,6 +41,7 @@ export type ArchiveMetadata = {
 export type ArchiveFormatId =
   | "zip"
   | "jmod"
+  | "7z"
   | "rar"
   | "tar"
   | "gzip"

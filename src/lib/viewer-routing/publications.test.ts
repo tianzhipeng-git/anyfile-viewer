@@ -29,7 +29,7 @@ describe("publication routing", () => {
       .toEqual([["fictionbook-reader", 4], ["archive-metadata-viewer", 2], ["hex-viewer", 1]]);
   });
 
-  it.each(["rar4.cbr", "rar5.cbr", "pages.cbt"])("keeps the archive alternative for %s", async (name) => {
+  it.each(["rar4.cbr", "rar5.cbr", "pages.cbt", "pages.cb7"])("keeps the archive alternative for %s", async (name) => {
     const file = new File([readFileSync(join(process.cwd(), "viewer/plugins/comic-book/examples", name))], name);
     const result = await resolveViewerRegistrations(file, viewerRegistrations, { signal: new AbortController().signal });
     expect(result.map(({ registration, supportLevel }) => [registration.manifest.id, supportLevel]))

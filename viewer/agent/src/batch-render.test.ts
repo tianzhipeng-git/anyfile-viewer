@@ -7,7 +7,7 @@ import { PassThrough } from "node:stream";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { AgentService, MAX_RENDER_BATCH_TARGETS } from "./agent-core";
+import { AgentService, expandRenderTargets, MAX_RENDER_BATCH_TARGETS } from "./agent-core";
 import { buildBatchOutputFileName } from "./cli-main";
 import { runMcpServer } from "./mcp";
 import { readPngDimensions } from "./png";
@@ -17,6 +17,7 @@ const AGENT_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const REPO_ROOT = resolve(AGENT_ROOT, "../..");
 const CLI_ENTRY = resolve(AGENT_ROOT, "src/cli.ts");
 const PSD_SAMPLE = resolve(REPO_ROOT, "viewer/plugins/photoshop/examples/sample_640×426.psd");
+const DICOM_SAMPLE = resolve(REPO_ROOT, "viewer/plugins/dicom/examples/synthetic-multiframe.dcm");
 
 async function runCli(args: readonly string[], env?: Record<string, string | undefined>) {
   try {
@@ -53,6 +54,13 @@ describe("Multi-target batch render (CLI, MCP, AgentService)", { timeout: 60_000
     expect(buildBatchOutputFileName(0, 100, "top")).toBe("001-top.png");
     expect(buildBatchOutputFileName(1, 2, "../escape/secret")).toBe("02-escape_secret.png");
     expect(buildBatchOutputFileName(0, 2, "///")).toBe("01-target.png");
+  });
+
+  it("expands contiguous target ranges and leaves other ids untouched", () => {
+    expect(expandRenderTargets(["page:1-3"])).toEqual(["page:1", "page:2", "page:3"]);
+    expect(expandRenderTargets(["frame:2-2"])).toEqual(["frame:2"]);
+    expect(expandRenderTargets(["composite", "sheet:2024", "top"])).toEqual(["composite", "sheet:2024", "top"]);
+    expect(() => expandRenderTargets(["page:9007199254740992-9007199254740992"])).toThrow(/safe integers/i);
   });
 
   it("validates CLI batch render flags and writes multiple targets via --out-dir", async () => {
@@ -116,9 +124,47 @@ describe("Multi-target batch render (CLI, MCP, AgentService)", { timeout: 60_000
       await expect(service.renderFileBatch(PSD_SAMPLE, { targets: tooMany })).rejects.toMatchObject({
         code: "resource-limit",
       });
+      await expect(service.renderFileBatch(PSD_SAMPLE, { targets: ["page:5-3"] })).rejects.toMatchObject({
+        code: "invalid-argument",
+      });
+      await expect(
+        service.renderFileBatch(PSD_SAMPLE, { targets: [`page:1-${MAX_RENDER_BATCH_TARGETS + 1}`] }),
+      ).rejects.toMatchObject({ code: "resource-limit" });
     } finally {
       await service.dispose();
     }
+  });
+
+  it("renders a contiguous --target range into numbered files without a browser", async () => {
+    const outDir = join(tempDir, "dicom-range");
+    const res = await runCli(
+      ["render", DICOM_SAMPLE, "--target", "frame:1-3", "--max-dim", "96", "--out-dir", outDir],
+      { ANYFILE_BROWSER_PATH: "/nonexistent/browser-must-not-run" },
+    );
+    expect(res.exitCode).toBe(0);
+    const summary = JSON.parse(res.stdout) as {
+      pluginId: string;
+      engine: string;
+      results: Array<{ target: string; out: string; width: number; height: number }>;
+    };
+    expect(summary.pluginId).toBe("dicom");
+    expect(summary.engine).toBe("node-pixel");
+    expect(summary.results.map((item) => item.target)).toEqual(["frame:1", "frame:2", "frame:3"]);
+    expect(summary.results.map((item) => item.out)).toEqual([
+      join(resolve(outDir), "01-frame_1.png"),
+      join(resolve(outDir), "02-frame_2.png"),
+      join(resolve(outDir), "03-frame_3.png"),
+    ]);
+    for (const item of summary.results) {
+      const dims = readPngDimensions(new Uint8Array(await readFile(item.out)));
+      expect(dims.width).toBe(item.width);
+      expect(dims.height).toBe(item.height);
+      expect(Math.max(dims.width, dims.height)).toBeLessThanOrEqual(96);
+    }
+
+    const missingOutDir = await runCli(["render", DICOM_SAMPLE, "--target", "frame:1-2"]);
+    expect(missingOutDir.exitCode).toBe(1);
+    expect(JSON.parse(missingOutDir.stderr).code).toBe("invalid-argument");
   });
 
   it("supports MCP render_file with targets array and rejects conflicting target/targets", async () => {

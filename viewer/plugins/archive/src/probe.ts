@@ -49,8 +49,13 @@ function tarHeader(bytes: Uint8Array) {
   return checksum === Number.parseInt(checksumText, 8);
 }
 
+function sevenZipMagic(bytes: Uint8Array) {
+  return bytes.length >= 6 && bytes[0] === 0x37 && bytes[1] === 0x7a &&
+    bytes[2] === 0xbc && bytes[3] === 0xaf && bytes[4] === 0x27 && bytes[5] === 0x1c;
+}
+
 function recognizedArchiveMagic(bytes: Uint8Array) {
-  if (zipMagic(bytes) || gzipMagic(bytes) || tarHeader(bytes)) return true;
+  if (zipMagic(bytes) || gzipMagic(bytes) || tarHeader(bytes) || sevenZipMagic(bytes)) return true;
   if (bytes.length >= 8 && bytes.slice(0, 8).join(",") === "82,97,114,33,26,7,1,0") return true;
   if (bytes.length >= 7 && bytes.slice(0, 7).join(",") === "82,97,114,33,26,7,0") return true;
   if (bytes.length >= 8 && bytes[0] === 0x4a && bytes[1] === 0x4d &&
@@ -101,6 +106,7 @@ export async function probeArchive({ file, signal }: ProbeViewerContext): Promis
       prefix[2] === 1 && prefix[3] === 0 && zipMagic(prefix.subarray(4)) ? 2 : recognizedArchiveMagic(prefix) ? 1 : 0;
   }
   if (expected === "tar") return tarHeader(prefix) ? 2 : recognizedArchiveMagic(prefix) ? 1 : 0;
+  if (expected === "7z") return sevenZipMagic(prefix) ? 2 : recognizedArchiveMagic(prefix) ? 1 : 0;
   if (expected === "rar") {
     const signature = Array.from(prefix.subarray(0, 8));
     return signature.slice(0, 7).join(",") === "82,97,114,33,26,7,0" ||
@@ -112,9 +118,27 @@ export async function probeArchive({ file, signal }: ProbeViewerContext): Promis
       [".tgz", ".crate"].some((suffix) => file.name.toLowerCase().endsWith(suffix));
     return compound && await gzipTarHeader(file, signal) ? 2 : 1;
   }
-  if (expected === "xz") return prefix.length >= 6 && prefix.slice(0, 6).join(",") === "253,55,122,88,90,0" ? 1 : recognizedArchiveMagic(prefix) ? 1 : 0;
-  if (expected === "zstd") return prefix.length >= 4 && little32(prefix) === 0xfd2fb528 ? 1 : recognizedArchiveMagic(prefix) ? 1 : 0;
-  if (expected === "bzip2") return prefix.length >= 4 && prefix[0] === 0x42 && prefix[1] === 0x5a && prefix[2] === 0x68 ? 1 : recognizedArchiveMagic(prefix) ? 1 : 0;
+  if (expected === "xz") {
+    if (!(prefix.length >= 6 && prefix.slice(0, 6).join(",") === "253,55,122,88,90,0")) {
+      return recognizedArchiveMagic(prefix) ? 1 : 0;
+    }
+    const lower = file.name.toLowerCase();
+    return lower.endsWith(".tar.xz") || lower.endsWith(".txz") ? 2 : 1;
+  }
+  if (expected === "zstd") {
+    if (!(prefix.length >= 4 && little32(prefix) === 0xfd2fb528)) {
+      return recognizedArchiveMagic(prefix) ? 1 : 0;
+    }
+    const lower = file.name.toLowerCase();
+    return lower.endsWith(".tar.zst") || lower.endsWith(".tar.zstd") || lower.endsWith(".tzst") ? 2 : 1;
+  }
+  if (expected === "bzip2") {
+    if (!(prefix.length >= 4 && prefix[0] === 0x42 && prefix[1] === 0x5a && prefix[2] === 0x68 && prefix[3] >= 0x31 && prefix[3] <= 0x39)) {
+      return recognizedArchiveMagic(prefix) ? 1 : 0;
+    }
+    const lower = file.name.toLowerCase();
+    return lower.endsWith(".tar.bz2") || lower.endsWith(".tbz2") || lower.endsWith(".tbz") ? 2 : 1;
+  }
   if (expected === "lz4") return prefix.length >= 4 && little32(prefix) === 0x184d2204 ? 1 : recognizedArchiveMagic(prefix) ? 1 : 0;
   if (expected === "zlib") {
     return recognizedArchiveMagic(prefix) ? 1 : 0;

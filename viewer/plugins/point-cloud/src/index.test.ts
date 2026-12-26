@@ -133,4 +133,40 @@ describe("point-cloud viewer", () => {
     await controller.dispose();
     await expect(waitingDispose).rejects.toBeInstanceOf(ViewerError);
   });
+
+  it("auto-selects RGB or intensity coloring and lets the user switch color modes", async () => {
+    const test = contextFor("colored.pcd");
+    const opening = pointCloudViewer.open(test.context);
+    await vi.waitFor(() => expect(TestWorker.instances).toHaveLength(1));
+    TestWorker.instances[0]!.onmessage!({
+      data: {
+        positions: new Float32Array([0, 0, 0, 1, 0, 2]),
+        colors: new Float32Array([1, 0, 0, 0, 1, 0]),
+        intensities: new Float32Array([10, 90]),
+        intensityRange: [10, 90],
+        origin: [0, 0, 0],
+        count: 2,
+        done: true,
+      },
+    });
+    const controller = await opening;
+    const select = test.container.querySelector("select");
+    expect(select).not.toBeNull();
+    expect(Array.from(select!.options).map((o) => o.value)).toEqual(["rgb", "intensity", "elevation", "solid"]);
+    expect(select!.value).toBe("rgb");
+
+    select!.value = "intensity";
+    select!.dispatchEvent(new Event("change"));
+    expect(viewerHooks.refresh).toHaveBeenCalledTimes(1);
+
+    select!.value = "elevation";
+    select!.dispatchEvent(new Event("change"));
+    expect(viewerHooks.refresh).toHaveBeenCalledTimes(2);
+
+    select!.value = "solid";
+    select!.dispatchEvent(new Event("change"));
+    expect(viewerHooks.refresh).toHaveBeenCalledTimes(3);
+
+    await controller.dispose();
+  });
 });
