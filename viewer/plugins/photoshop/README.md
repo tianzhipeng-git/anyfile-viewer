@@ -11,8 +11,8 @@
 
 ## 实现原理
 
-1. [src/index.ts](src/index.ts) 读取头部，检查文件大小和像素预算，然后启动解码 Worker。
-2. [src/decode.ts](src/decode.ts) 调用 ag-psd，跳过图层像素、缩略图和链接文件数据，读取合成图及图层元数据。
+1. [src/index.ts](src/index.ts) 读取文件头后启动解码 Worker，不整文件预检大小上限。
+2. 64 MiB 且 64 Mi 像素以内的文件走 [src/decode.ts](src/decode.ts)（`ag-psd` 跳过图层像素、缩略图与链接文件数据解码合成图）；超过 64 MiB（含 >256 MiB / >1 GiB `.psb`）或超大画布走 [src/range-inspect.ts](src/range-inspect.ts) 与 [src/composite-decode.ts](src/composite-decode.ts)，按范围读取跳过 Section 4 图层像素载荷，仅读取 Section 5 合成图扫描线并在超出像素/边长预算时自动按比例降采样预览。
 3. 16-bit/浮点像素转为 RGBA8，经 ImageBitmap 交给视口；销毁时释放位图和 Worker。
 
 ## 依赖
@@ -28,7 +28,7 @@ ag-psd 仅在完整插件路径使用，解码在专用 Worker 中完成。
 
 ## 已知限制
 
-- 文件最大 256 MiB，图像最多 64 Mi 像素；解析器解码预算为 256 MiB。
+- 不限制总文件体积（支持 >256 MiB / >1 GiB 大体积 `.psb`）；合成图在 64 Mi 像素与 16,384 px 边长内全分辨率解码，超出时自动按比例降采样至 ≤16 Mi 像素 / ≤8,192 px 预览（单扫描线与 RLE 行表均受有界内存预算保护）。
 - 需要可用的合成图；不重建图层混合效果，不提供图层编辑、智能对象编辑或 Photoshop 完整排版。
 - 高位深内容仅转为 8-bit 预览，不能视为专业 HDR 或完整色彩管理输出。
 

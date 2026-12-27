@@ -3,6 +3,8 @@ import { inspectPhotoshopDocument, type PhotoshopLayerSummary } from "./decode";
 import { inspectPhotoshopHeader, PHOTOSHOP_HEADER_BYTES, type PhotoshopHeader } from "./format";
 import type { PhotoshopDocumentInfo } from "./types";
 
+export type AsyncBinarySource = Pick<BinarySource, "name" | "size" | "read">;
+
 const MAX_AG_PSD_METADATA_BYTES = 32 * 1024 * 1024;
 const MAX_LAYER_RECORDS = 10_000;
 const MAX_EXTRA_DATA_READ_BYTES = 2 * 1024 * 1024;
@@ -71,7 +73,7 @@ function readLength(bytes: Uint8Array, offset: number, size: 4 | 8): number {
   return Number(value);
 }
 
-async function readExact(source: BinarySource, offset: number, length: number, signal: AbortSignal): Promise<Uint8Array> {
+async function readExact(source: AsyncBinarySource, offset: number, length: number, signal: AbortSignal): Promise<Uint8Array> {
   if (signal.aborted) throw abortError();
   if (offset < 0 || length < 0 || offset + length > source.size) {
     throw new Error("Unexpected end of Photoshop document.");
@@ -171,7 +173,7 @@ function buildLayerSummaries(records: readonly RawLayerRecord[]): {
 }
 
 async function readLargeLayerRecords(
-  source: BinarySource,
+  source: AsyncBinarySource,
   header: PhotoshopHeader,
   layerSectionStart: number,
   layerSectionEnd: number,
@@ -259,19 +261,40 @@ async function readLargeLayerRecords(
   return { info, channels: header.channels, layers };
 }
 
+export interface PhotoshopRangeInspection {
+  readonly header: PhotoshopHeader;
+  readonly info: PhotoshopDocumentInfo;
+  readonly channels: number;
+  readonly layers: readonly PhotoshopLayerSummary[];
+  readonly colorModeOffset: number;
+  readonly colorModeLength: number;
+  readonly compositeOffset: number;
+  readonly hasGlobalAlpha: boolean;
+}
+
+async function readGlobalAlphaFlag(
+  source: AsyncBinarySource,
+  layerSectionStart: number,
+  layerSectionEnd: number,
+  lenSize: 4 | 8,
+  signal: AbortSignal,
+): Promise<boolean> {
+  if (layerSectionStart + lenSize + 2 > layerSectionEnd) return false;
+  const infoLenBytes = await readExact(source, layerSectionStart, lenSize, signal);
+  const layerInfoLen = readLength(infoLenBytes, 0, lenSize);
+  if (layerInfoLen < 2 || layerSectionStart + lenSize + layerInfoLen > layerSectionEnd) return false;
+  const countBytes = await readExact(source, layerSectionStart + lenSize, 2, signal);
+  return new DataView(countBytes.buffer, countBytes.byteOffset, 2).getInt16(0, false) < 0;
+}
+
 /**
  * Inspects PSD/PSB header and layer tree via range reads, skipping Section 5 (composite image data)
  * completely and skipping layer channel pixel data when the layer section exceeds 32 MiB.
  */
 export async function inspectPhotoshopFromSource(
-  source: BinarySource,
+  source: AsyncBinarySource,
   signal: AbortSignal,
-): Promise<{
-  readonly header: PhotoshopHeader;
-  readonly info: PhotoshopDocumentInfo;
-  readonly channels: number;
-  readonly layers: readonly PhotoshopLayerSummary[];
-}> {
+): Promise<PhotoshopRangeInspection> {
   if (signal.aborted) throw abortError();
   const headerBytes = await source.read(0, PHOTOSHOP_HEADER_BYTES, signal);
   if (signal.aborted) throw abortError();
@@ -282,7 +305,8 @@ export async function inspectPhotoshopFromSource(
   let pos = PHOTOSHOP_HEADER_BYTES;
 
   const colorLen = readLength(await readExact(source, pos, 4, signal), 0, 4);
-  pos += 4 + colorLen;
+  const colorModeOffset = pos + 4;
+  pos = colorModeOffset + colorLen;
   const resLen = readLength(await readExact(source, pos, 4, signal), 0, 4);
   pos += 4 + resLen;
   const layerMaskLen = readLength(await readExact(source, pos, lenSize, signal), 0, lenSize);
@@ -303,15 +327,35 @@ export async function inspectPhotoshopFromSource(
       },
       channels: header.channels,
       layers: [],
+      colorModeOffset,
+      colorModeLength: colorLen,
+      compositeOffset: layerSectionEnd,
+      hasGlobalAlpha: false,
     };
   }
+
+  const hasGlobalAlpha = await readGlobalAlphaFlag(source, layerSectionStart, layerSectionEnd, lenSize, signal);
 
   if (layerSectionEnd <= MAX_AG_PSD_METADATA_BYTES) {
     const prefix = await readExact(source, 0, layerSectionEnd, signal);
     const doc = inspectPhotoshopDocument(prefix);
-    return { header, ...doc };
+    return {
+      header,
+      ...doc,
+      colorModeOffset,
+      colorModeLength: colorLen,
+      compositeOffset: layerSectionEnd,
+      hasGlobalAlpha,
+    };
   }
 
   const doc = await readLargeLayerRecords(source, header, layerSectionStart, layerSectionEnd, signal);
-  return { header, ...doc };
+  return {
+    header,
+    ...doc,
+    colorModeOffset,
+    colorModeLength: colorLen,
+    compositeOffset: layerSectionEnd,
+    hasGlobalAlpha,
+  };
 }
