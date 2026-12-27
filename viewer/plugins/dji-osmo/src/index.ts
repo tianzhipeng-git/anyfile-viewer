@@ -7,13 +7,20 @@ import {
   abortError,
 } from "@anyfile/viewer-protocol";
 
+import { decodeDjiOsmoCover } from "./cover-image";
 import { decodeDjiOsmoPhoto } from "./image-source";
 import { inspectDjiOsmoFile } from "./inspection";
 import { djiOsmoManifest } from "./manifest";
 import { DjiOsmoPanoramaRenderer } from "./panorama-renderer";
 import { DjiOsmoPlayback } from "./playback";
 
-import { createDjiOsmoViewerElements, djiOsmoUiCopy, showFatalError, type DjiOsmoViewerElements } from "./ui";
+import {
+  createDjiOsmoViewerElements,
+  djiOsmoUiCopy,
+  showDegradedVideoPreview,
+  showFatalError,
+  type DjiOsmoViewerElements,
+} from "./ui";
 
 function copyFor(locale: OpenViewerContext["locale"]) {
   return selectMessages(locale, {
@@ -76,9 +83,31 @@ async function openDjiOsmo(context: OpenViewerContext): Promise<ViewerController
       renderer.setEquirectangularSource(bitmap, bitmap.width, bitmap.height);
     } else {
       reportProgress({ stage: "loading-media", message: copy.loading });
-      playback = await DjiOsmoPlayback.open(file, inspection, renderer, elements, djiOsmoUiCopy(context.locale), signal);
-      playback.onPlayback = () => context.reportPreview?.({ outcome: "success", kind: "video_playback" });
-      playback.onFailure = () => context.reportPreview?.({ outcome: "failure", reason: "open-failed" });
+      try {
+        playback = await DjiOsmoPlayback.open(file, inspection, renderer, elements, djiOsmoUiCopy(context.locale), signal);
+        playback.onPlayback = () => context.reportPreview?.({ outcome: "success", kind: "video_playback" });
+        playback.onFailure = () => context.reportPreview?.({ outcome: "failure", reason: "open-failed" });
+      } catch (error) {
+        if (!(error instanceof ViewerError) || error.code !== "unsupported-environment") throw error;
+        if (signal.aborted) throw abortError();
+        renderer.dispose();
+        renderer = undefined;
+        if (inspection.cover) {
+          try {
+            bitmap = await decodeDjiOsmoCover(file, inspection.cover, signal, copy.invalid, copy.unsupported);
+          } catch {
+            if (signal.aborted) throw abortError();
+            bitmap = undefined;
+          }
+        }
+        showDegradedVideoPreview(elements, inspection, context.locale, bitmap);
+        bitmap?.close();
+        bitmap = undefined;
+        if (signal.aborted) throw abortError();
+        reportProgress({ stage: "ready", message: copy.ready });
+        context.reportPreview?.({ outcome: "success", kind: "static" });
+        return { dispose };
+      }
     }
     if (signal.aborted) throw abortError();
     reportProgress({ stage: "ready", message: copy.ready });

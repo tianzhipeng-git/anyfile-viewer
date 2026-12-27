@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createViewerTestContext, type ViewerTestContext } from "@anyfile/viewer-test";
+import { ViewerError } from "@anyfile/viewer-protocol";
 
 const playbackMocks = vi.hoisted(() => ({ open: vi.fn(), dispose: vi.fn() }));
 vi.mock("./playback", () => ({ DjiOsmoPlayback: { open: playbackMocks.open } }));
@@ -77,6 +78,50 @@ describe("DJI Osmo viewer lifecycle", () => {
   it("rejects a lookalike file and leaves no DOM behind", async () => {
     const test = context(new File([djiOsmoPhotoBytes("Other")], "panorama.jpg"));
     await expect(djiOsmoViewer.open(test.context)).rejects.toMatchObject({ code: "invalid-file" });
+    expect(test.container.children).toHaveLength(0);
+  });
+
+  it("shows degraded metadata and the cover thumbnail when HEVC decoding is unavailable", async () => {
+    playbackMocks.open.mockRejectedValue(new ViewerError("unsupported-environment", "HEVC unavailable"));
+    const drawImage = vi.fn();
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(function (this: HTMLCanvasElement, type: string) {
+      return type === "2d" ? { drawImage } as unknown as CanvasRenderingContext2D : fakeGl() as unknown as WebGLRenderingContext;
+    });
+    const close = vi.fn();
+    vi.stubGlobal("createImageBitmap", vi.fn().mockResolvedValue({ width: 344, height: 612, close }));
+    const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]);
+    const test = context(new File([djiOsmoVideoBytes({ coverJpeg: jpeg })], "capture.osv"));
+
+    const controller = await djiOsmoViewer.open(test.context);
+    const panel = test.container.querySelector(".anyfile-dji-osmo-viewer__degraded");
+    expect(panel).not.toBeNull();
+    expect(panel?.textContent).toContain("HEVC");
+    expect(panel?.textContent).toContain("3840 × 3840");
+    expect(panel?.textContent).toContain("HEVC / H.265");
+    expect(panel?.textContent).toContain("MP4");
+    expect(panel?.textContent).toContain("AAC");
+    expect(test.container.querySelector(".anyfile-dji-osmo-viewer__controls")).toBeNull();
+    expect(drawImage).toHaveBeenCalledOnce();
+    expect(close).toHaveBeenCalledOnce();
+    expect(test.progress.map(({ stage }) => stage)).toEqual(["reading", "loading-media", "ready"]);
+
+    await controller.dispose();
+    expect(test.container.children).toHaveLength(0);
+  });
+
+  it("keeps the metadata-only degraded view when no cover thumbnail exists", async () => {
+    playbackMocks.open.mockRejectedValue(new ViewerError("unsupported-environment", "HEVC unavailable"));
+    const test = context(new File([djiOsmoVideoBytes()], "capture.osv"));
+    const controller = await djiOsmoViewer.open(test.context);
+    expect(test.container.querySelector(".anyfile-dji-osmo-viewer__degraded")?.textContent).toContain("3840 × 3840");
+    expect(test.container.querySelector(".anyfile-dji-osmo-viewer__degraded-cover")).toBeNull();
+    await controller.dispose();
+  });
+
+  it("does not hide other playback failures behind the degraded view", async () => {
+    playbackMocks.open.mockRejectedValue(new ViewerError("resource-limit", "Too big"));
+    const test = context(new File([djiOsmoVideoBytes()], "capture.osv"));
+    await expect(djiOsmoViewer.open(test.context)).rejects.toMatchObject({ code: "resource-limit" });
     expect(test.container.children).toHaveLength(0);
   });
 });

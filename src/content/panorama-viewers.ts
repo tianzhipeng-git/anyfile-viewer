@@ -132,7 +132,7 @@ export const panoramaViewerContents: readonly PanoramaViewerContent[] = [
         highlights: ["Direct local viewing of camera-original OSV", "Measured focal, optical-center and rotation calibration per lens", "AAC stereo playback, seeking, volume and view controls"],
         openingSteps: ["Choose the original OSV recording or a verified Osmo 360 panorama JPEG.", "Anyfile checks DJI camera metadata and the dual-track layout.", "Both lens tracks are decoded locally and rendered as one interactive view."],
         requirements: ["OSV playback requires WebGL and WebCodecs.", "The browser and operating system must expose HEVC Main 10 decoding.", "Large 8K-class originals require sufficient graphics and decoder resources."],
-        limitations: ["Only the verified OQ001 layout is declared.", "Gyro stabilization, HDR-accurate output and DJI private metadata are not applied.", "This viewer does not edit, reframe or export footage."],
+        limitations: ["Only the verified OQ001 layout is declared.", "Without HEVC Main 10 decoding the viewer falls back to file details and the cover thumbnail.", "Gyro stabilization, HDR-accurate output and DJI private metadata are not applied.", "This viewer does not edit, reframe or export footage."],
         faq: [
           { question: "Can I view an OSV file without exporting it from DJI Studio?", answer: "Yes, when it matches the verified Osmo 360 layout and the browser provides HEVC Main 10 decoding." },
           { question: "Why will an OSV file not play in an ordinary video player?", answer: "An OSV original contains two separate lens tracks that need camera-specific projection before they look like a normal 360° panorama." },
@@ -154,7 +154,7 @@ export const panoramaViewerContents: readonly PanoramaViewerContent[] = [
         highlights: ["直接在本地查看相机原始 OSV", "应用实测的逐镜头焦距、光心与旋转标定", "支持 AAC 立体声、播放、定位、音量与视角控制"],
         openingSteps: ["选择原始 OSV 录像或已验证的 Osmo 360 全景 JPEG。", "Anyfile 会检查 DJI 相机元数据与双轨布局。", "两路镜头轨在本地解码，并渲染为一个可交互视图。"],
         requirements: ["OSV 播放需要 WebGL 与 WebCodecs。", "浏览器和操作系统必须提供 HEVC Main 10 解码能力。", "8K 级大型原片需要足够的图形与解码资源。"],
-        limitations: ["只声明已验证的 OQ001 布局。", "不应用陀螺仪防抖、HDR 精确输出与 DJI 私有元数据。", "不提供剪辑、重新取景或导出。"],
+        limitations: ["只声明已验证的 OQ001 布局。", "缺少 HEVC Main 10 解码时降级显示文件信息与封面缩略图。", "不应用陀螺仪防抖、HDR 精确输出与 DJI 私有元数据。", "不提供剪辑、重新取景或导出。"],
         faq: [
           { question: "不从 DJI Studio 导出，可以直接查看 OSV 吗？", answer: "可以，前提是文件匹配已验证的 Osmo 360 布局，且浏览器提供 HEVC Main 10 解码。" },
           { question: "为什么普通播放器不能正常播放 OSV？", answer: "OSV 原片包含两条独立镜头轨，需要经过相机专用投影才能呈现为正常的 360° 全景。" },
