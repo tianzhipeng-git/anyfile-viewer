@@ -5,6 +5,8 @@ export interface PhotoshopDocumentInfo {
   readonly colorMode: string;
   readonly layerCount: number;
   readonly visibleLayerCount: number;
+  readonly previewWidth?: number;
+  readonly previewHeight?: number;
 }
 
 export type PhotoshopWorkerRequest = {

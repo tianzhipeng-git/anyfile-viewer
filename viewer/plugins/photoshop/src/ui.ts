@@ -35,8 +35,8 @@ function button(label: string, text: string) {
 
 export function createPhotoshopElements(fileName: string, info: PhotoshopDocumentInfo, locale: Locale): PhotoshopElements {
   const copy = selectMessages(locale, {
-    en: { layers: "layers", visible: "visible", zoomOut: "Zoom out", zoomIn: "Zoom in", fit: "Fit", actual: "Actual size", rotateLeft: "Rotate left", rotateRight: "Rotate right", canvas: "Photoshop composite preview, draggable and zoomable" },
-    "zh-CN": { layers: "图层", visible: "可见", zoomOut: "缩小", zoomIn: "放大", fit: "适合窗口", actual: "实际大小", rotateLeft: "向左旋转", rotateRight: "向右旋转", canvas: "Photoshop 合成图预览，可拖动和缩放" },
+    en: { layers: "layers", visible: "visible", preview: "preview", zoomOut: "Zoom out", zoomIn: "Zoom in", fit: "Fit", actual: "Actual size", rotateLeft: "Rotate left", rotateRight: "Rotate right", canvas: "Photoshop composite preview, draggable and zoomable" },
+    "zh-CN": { layers: "图层", visible: "可见", preview: "预览", zoomOut: "缩小", zoomIn: "放大", fit: "适合窗口", actual: "实际大小", rotateLeft: "向左旋转", rotateRight: "向右旋转", canvas: "Photoshop 合成图预览，可拖动和缩放" },
   });
   const root = document.createElement("div"); root.className = "anyfile-photoshop-viewer";
   const style = document.createElement("style"); style.textContent = styles;
@@ -44,7 +44,15 @@ export function createPhotoshopElements(fileName: string, info: PhotoshopDocumen
   const identity = document.createElement("div"); identity.className = "anyfile-photoshop-viewer__identity";
   const name = document.createElement("strong"); name.className = "anyfile-photoshop-viewer__name"; name.textContent = fileName; name.title = fileName;
   const metadata = document.createElement("span"); metadata.className = "anyfile-photoshop-viewer__meta";
-  metadata.textContent = [`${info.width} × ${info.height}`, `${info.depth} bit`, info.colorMode, `${info.layerCount} ${copy.layers}`, `${info.visibleLayerCount} ${copy.visible}`].join(" · ");
+  const metaParts = [
+    `${info.width} × ${info.height}`,
+    ...(info.previewWidth && info.previewHeight ? [`${copy.preview} ${info.previewWidth} × ${info.previewHeight}`] : []),
+    `${info.depth} bit`,
+    info.colorMode,
+    `${info.layerCount} ${copy.layers}`,
+    `${info.visibleLayerCount} ${copy.visible}`,
+  ];
+  metadata.textContent = metaParts.join(" · ");
   identity.append(name, metadata);
   const controls = document.createElement("div"); controls.className = "anyfile-photoshop-viewer__controls";
   const zoomOut = button(copy.zoomOut, "−"); const zoomValue = document.createElement("output"); zoomValue.className = "anyfile-photoshop-viewer__zoom"; zoomValue.setAttribute("aria-live", "polite");

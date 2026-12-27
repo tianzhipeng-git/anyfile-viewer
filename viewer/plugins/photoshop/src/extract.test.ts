@@ -144,4 +144,69 @@ describe("photoshop ./extract compliance & renderImage", () => {
     expect(inspected.metadata).toMatchObject({ format: "psd", width: 640, height: 426 });
     expect(bytesRead).toBeLessThan(psdBytes.byteLength);
   });
+
+  it("renders a >1 GiB virtual PSB via range reads without loading Section 4", async () => {
+    const layerSectionBytes = 1100 * 1024 * 1024;
+    const prefix = new Uint8Array(26 + 4 + 4 + 8);
+    prefix.set([0x38, 0x42, 0x50, 0x53], 0);
+    const pv = new DataView(prefix.buffer);
+    pv.setUint16(4, 2, false); // PSB
+    pv.setUint16(12, 3, false); // RGB
+    pv.setUint32(14, 2, false); // height
+    pv.setUint32(18, 2, false); // width
+    pv.setUint16(22, 8, false); // 8-bit
+    pv.setUint16(24, 3, false); // RGB
+    pv.setBigUint64(34, BigInt(layerSectionBytes), false);
+
+    // Section 5: Raw RGB 2x2 (R=200, G=100, B=50)
+    const section5 = new Uint8Array(2 + 3 * 4);
+    section5.set([200, 200, 200, 200, 100, 100, 100, 100, 50, 50, 50, 50], 2);
+    const compositeOffset = prefix.byteLength + layerSectionBytes;
+    const totalSize = compositeOffset + section5.byteLength;
+
+    let bytesRead = 0;
+    const sparseSource: ExtractContext["source"] = {
+      name: "giant.psb",
+      size: totalSize,
+      readSync() {
+        throw new Error("readSync should not be called in async range test");
+      },
+      async read(offset, length) {
+        bytesRead += length;
+        const out = new Uint8Array(length);
+        for (let i = 0; i < length; ) {
+          const pos = offset + i;
+          if (pos < prefix.byteLength) {
+            const n = Math.min(length - i, prefix.byteLength - pos);
+            out.set(prefix.subarray(pos, pos + n), i);
+            i += n;
+          } else if (pos < prefix.byteLength + 10) {
+            // Empty layer info length (8 bytes = 0)
+            i += 1;
+          } else if (pos < compositeOffset) {
+            throw new Error(`Should not read Section 4 payload at ${pos}`);
+          } else {
+            const rel = pos - compositeOffset;
+            const n = Math.min(length - i, section5.byteLength - rel);
+            out.set(section5.subarray(rel, rel + n), i);
+            i += n;
+          }
+        }
+        return out;
+      },
+    };
+
+    const ctx: ExtractContext = {
+      source: sparseSource,
+      file: new File([], "giant.psb"),
+      vendor: NOOP_VENDOR,
+      signal: new AbortController().signal,
+    };
+
+    const rendered = await extractor.renderImage!(ctx, { maxDimension: 64 });
+    expect(rendered.width).toBe(2);
+    expect(rendered.height).toBe(2);
+    expect(Array.from(rendered.data.subarray(0, 4))).toEqual([200, 100, 50, 255]);
+    expect(bytesRead).toBeLessThan(1024);
+  });
 });
