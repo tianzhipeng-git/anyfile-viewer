@@ -76,6 +76,20 @@ describe("DJI Osmo probe", () => {
     await expect(probeDjiOsmo(context(faststart))).resolves.toBe(3);
   });
 
+  it("recognizes the leading free covr span for the cover thumbnail", async () => {
+    const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]);
+    const bytes = djiOsmoVideoBytes({ coverJpeg: jpeg });
+    const file = new File([bytes], "cover.osv");
+    const inspection = await inspectDjiOsmoFile(context(file));
+    expect(inspection).toMatchObject({ kind: "video" });
+    const cover = (inspection as { cover?: { offset: number; size: number } }).cover;
+    expect(cover).toEqual({ offset: bytes.length - jpeg.length - 24, size: jpeg.length });
+    expect(new DataView(bytes.buffer).getUint32(cover!.offset)).toBe(jpeg.length + 24);
+    expect(new TextDecoder().decode(bytes.subarray(cover!.offset + 4, cover!.offset + 8))).toBe("covr");
+    expect(Array.from(bytes.subarray(cover!.offset + 24))).toEqual(Array.from(jpeg));
+    await expect(inspectDjiOsmoFile(context(new File([djiOsmoVideoBytes()], "no-cover.osv")))).resolves.not.toHaveProperty("cover");
+  });
+
   it("rejects MP4 lookalikes and unsupported layouts", async () => {
     await expect(probeDjiOsmo(context(new File([djiOsmoVideoBytes({ signature: false })], "capture.osv")))).resolves.toBe(0);
     await expect(probeDjiOsmo(context(new File([djiOsmoVideoBytes({ videoTracks: 1 })], "capture.osv")))).resolves.toBe(0);

@@ -21,6 +21,12 @@ const latin1Decoder = new TextDecoder("latin1");
 
 export type DjiOsmoVideoCodec = "hevc" | "avc";
 
+/** Byte range of the DJI `covr` cover thumbnail (JPEG) referenced from a leading `free` box. */
+export interface DjiOsmoCoverSpan {
+  readonly offset: number;
+  readonly size: number;
+}
+
 export interface DjiOsmoVideoInspection {
   readonly kind: "video";
   readonly device: "Osmo 360";
@@ -28,6 +34,7 @@ export interface DjiOsmoVideoInspection {
   readonly height: number;
   readonly videoCodec: DjiOsmoVideoCodec;
   readonly media: VideoFileInspection;
+  readonly cover?: DjiOsmoCoverSpan;
 }
 
 function ascii(bytes: Uint8Array, offset: number, length = 4) {
@@ -130,6 +137,36 @@ function supportedLayout(media: VideoFileInspection): { width: number; height: n
   return { width: best.width, height: best.height, videoCodec: best.codec };
 }
 
+/**
+ * Real Osmo 360 recordings start with a `free` box whose payload is a table of 16-byte
+ * `(name, 0, uint32 offset, uint32 size)` spans: `covr` (cover JPEG), `snal` and `camd`.
+ * Returns the `covr` span when it points at a complete JPEG inside the file.
+ */
+function findCoverSpan(head: Uint8Array, fileSize: number): DjiOsmoCoverSpan | undefined {
+  const view = new DataView(head.buffer, head.byteOffset, head.byteLength);
+  let offset = 0;
+  while (offset + 8 <= head.length) {
+    const size32 = view.getUint32(offset);
+    const type = ascii(head, offset + 4);
+    const headerBytes = size32 === 1 ? 16 : 8;
+    if (offset + headerBytes > head.length) break;
+    const size = size32 === 0 ? fileSize - offset : size32 === 1 ? Number(view.getBigUint64(offset + 8)) : size32;
+    if (size < headerBytes || offset + size > fileSize) break;
+    if (type === "free" && offset + size <= head.length) {
+      const payloadStart = offset + headerBytes;
+      for (let entry = payloadStart; entry + 16 <= offset + size; entry += 16) {
+        if (ascii(head, entry) !== "covr") continue;
+        const coverOffset = view.getUint32(entry + 8);
+        const coverSize = view.getUint32(entry + 12);
+        if (coverSize < 2 || !Number.isSafeInteger(coverOffset + coverSize) || coverOffset + coverSize > fileSize) break;
+        return { offset: coverOffset, size: coverSize };
+      }
+    }
+    offset += size;
+  }
+  return undefined;
+}
+
 export async function inspectDjiOsmoVideo(file: File, signal: AbortSignal): Promise<DjiOsmoVideoInspection | undefined> {
   if (file.size < 24) return undefined;
   const head = await readBlob(file.slice(0, Math.min(file.size, HEADER_BYTES)), signal);
@@ -160,9 +197,9 @@ export async function inspectDjiOsmoVideo(file: File, signal: AbortSignal): Prom
 
   const media = inspectIsoBmff({ head, tail: moovBytes, tailOffset: moov.start });
   const layout = media && supportedLayout(media);
-  return media && layout
-    ? { kind: "video", device: "Osmo 360", ...layout, media }
-    : undefined;
+  if (!media || !layout) return undefined;
+  const cover = findCoverSpan(head, file.size);
+  return { kind: "video", device: "Osmo 360", ...layout, media, ...(cover ? { cover } : {}) };
 }
 
 export const DJI_OSMO_VIDEO_PROBE_BUDGET = HEADER_BYTES + SPARSE_MOOV_MAX_TOP_LEVEL_BOXES * SPARSE_MOOV_BOX_HEADER_BYTES + MAX_FULL_MOOV_BYTES;

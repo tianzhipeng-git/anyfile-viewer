@@ -52,7 +52,7 @@
 | Insta360 X4/X5/X6 单文件 `.insv` / 双轨 `.lrv` | 双轨 3840² HEVC | AAC-LC | `insta360` | 3 | verified / implemented | WebCodecs 优先 → FFmpeg 1920² 软件回退 → 1280×640 静态回退 |
 | Insta360 其他单文件 `.insv` / 双轨 `.lrv` | 双轨正方形 AVC/HEVC（256–4096²） | 单 AAC | `insta360` | 3 | implemented | 仅 WebCodecs；FFmpeg 回退仍限 3840² HEVC |
 | GoPro / DJI `.lrv` 代理 | 平面 MP4 / QuickTime（AVC 等浏览器可播组合） | AAC 或无音频 | `browser-video` | 3 | implemented | `browser-video` 兜底；非 2:1 / 非双轨的 `.lrv` 不再降级到 hex |
-| DJI Osmo 360 `.osv` | 双轨正方形 HEVC / AVC（8K/6K/4K，MP4 / QuickTime `qt  `） | 可选单/多声道音频或无音频 | `dji-osmo` | 3 | implemented | 稀疏 `moov` 扫描，忽略 `djmd`/`dbgi` 与 MJPEG 缩略轨；待真实浏览器复验 |
+| DJI Osmo 360 `.osv` | 双轨正方形 HEVC / AVC（8K/6K/4K，MP4 / QuickTime `qt  `） | 可选单/多声道音频或无音频 | `dji-osmo` | 3 | implemented | 稀疏 `moov` 扫描，忽略 `djmd`/`dbgi` 与 MJPEG 缩略轨；HEVC 不可用时降级显示文件信息与 `covr` 封面缩略图；待真实浏览器复验 |
 | GoPro MAX / MAX2 `.360` | 双轨 EAC HEVC（4096×1344 / 5952×1920） | AAC-LC | `gopro-max` | 3 | implemented | 忽略 4ch Ambisonic PCM；待真实浏览器复验 |
 | Flash Video (`.flv`) | Sorenson H.263（`flv1`）/ AVC（`h264`）≤1080p | MP3 / AAC 或无音频 | `ffmpeg-video` | 3 | implemented | 依赖 `onMetaData` 提供宽高与 codec id；VP6 未纳入声明范围 |
 | MOV ProRes / MXF | ProRes / DNx / AVC-Intra 等 | PCM | 专业视频（未立项） | 0 | deferred | 需独立规划，不因 FFmpeg 存在而自动声明 |
