@@ -118,6 +118,26 @@ describe("@anyfile/agent --entry routing and candidate fallback", { timeout: 60_
     expect(fromUnnamed.content).toBe("<invoice><id>42</id></invoice>");
   });
 
+  it("falls back to content-based magic routing when the top-level file has a misleading extension", async () => {
+    const sqliteBytes = new Uint8Array(await readFile(SQLITE_SAMPLE));
+    const disguisedPath = join(tempDir, "disguised-top.xlsx");
+    await writeFile(disguisedPath, sqliteBytes);
+
+    // excel-workbook claims .xlsx by extension and fails with invalid-file; the worker re-routes by magic bytes.
+    const inspected = await service.inspectFile(disguisedPath);
+    expect(inspected.pluginId).toBe("sqlite-database");
+    expect(inspected.matchedBy).toBe("magic");
+
+    const read = await service.readFile(disguisedPath);
+    expect(read.pluginId).toBe("sqlite-database");
+
+    const queried = await service.queryFile(disguisedPath, {
+      sql: "SELECT name FROM users WHERE role = 'admin' ORDER BY id",
+    });
+    expect(queried.pluginId).toBe("sqlite-database");
+    expect(queried.content).toContain("Alice");
+  });
+
   it("preserves the primary plugin's invalid-file error when no fallback candidate recognizes corrupt bytes", async () => {
     const corruptPath = join(tempDir, "corrupt.xlsx");
     await writeFile(corruptPath, new Uint8Array([0x00, 0x01, 0x02, 0x03, 0xff, 0xfe]));

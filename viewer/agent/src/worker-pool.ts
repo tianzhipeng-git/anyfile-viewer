@@ -10,7 +10,7 @@ import type {
   WorkerRequest,
   WorkerVendorEnsureRequest,
   WorkerVendorEnsureResult,
-} from "./worker";
+} from "./worker-types";
 
 export interface WorkerPoolOptions extends VendorAssetStoreOptions {
   /** Keep worker alive across requests for MCP module/WASM reuse. Default: false (CLI ephemeral). */
