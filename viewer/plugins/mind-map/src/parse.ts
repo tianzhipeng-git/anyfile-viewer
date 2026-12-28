@@ -1,6 +1,6 @@
 import { parseXmlDocument } from "@anyfile/runtime-assets/xml";
 import { ViewerError } from "@anyfile/viewer-protocol";
-import { openBookZip } from "@anyfile/archive-metadata-viewer/zip-source";
+import { openBookZip } from "@anyfile/viewer-zip/zip-source";
 
 export const LIMITS = { file: 128 * 1024 ** 2, content: 16 * 1024 ** 2, nodes: 20_000, depth: 128, sheets: 128, text: 4 * 1024 ** 2 };
 export type { Topic, Sheet } from "./model";

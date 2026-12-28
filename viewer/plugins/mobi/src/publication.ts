@@ -1,5 +1,5 @@
 import { ViewerError } from "@anyfile/viewer-protocol";
-import type { BookEntry, BookSource } from "@anyfile/archive-metadata-viewer/book-source";
+import type { BookEntry, BookSource } from "@anyfile/viewer-zip/book-source";
 import { elements, localReference, parseXml, type Publication } from "@anyfile/rendering-publication/markup";
 import { prepareChapter } from "@anyfile/rendering-publication/safe-content";
 export interface MobiResult { entries: (BookEntry & { type: string })[]; title: string; heapBytes: number; palm: boolean; }

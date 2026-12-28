@@ -1,9 +1,11 @@
 import { Reader, ZipReader, type Entry } from "@zip.js/zip.js/lib/zip-core-custom.js";
 import { ViewerError } from "@anyfile/viewer-protocol";
-import { BOOK_ZIP_LIMITS, readBookZipCatalog, safeBookPath } from "./zip-catalog";
 
 import { ProtectedBookError, checkBookAbort } from "./book-source";
+import { BOOK_ZIP_LIMITS, readBookZipCatalog, safeBookPath } from "./catalog";
+
 export { ProtectedBookError, checkBookAbort } from "./book-source";
+
 class FileReader extends Reader<Blob> {
   constructor(
     private file: Blob,
@@ -21,6 +23,7 @@ class FileReader extends Reader<Blob> {
     return result;
   }
 }
+
 export interface OpenBookZipOptions {
   readonly maxDirectoryBytes?: number;
   readonly maxEntryBytes?: number;
@@ -122,4 +125,5 @@ export async function openBookZip(
     },
   };
 }
+
 export type BookZip = Awaited<ReturnType<typeof openBookZip>>;

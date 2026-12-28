@@ -1,4 +1,4 @@
-import { openBookZip } from "@anyfile/archive-metadata-viewer/zip-source";
+import { openBookZip } from "@anyfile/viewer-zip/zip-source";
 import { openComicTar } from "./tar-source";
 export async function openComicArchive(file: File, signal: AbortSignal) {
   if (/\.cbt$/i.test(file.name)) return openComicTar(file, signal);

@@ -1,4 +1,10 @@
-import { BlobReader, BlobWriter, ZipReader, type Entry, type FileEntry } from "@zip.js/zip.js/lib/zip-core-custom.js";
+import {
+  isZipFileEntry,
+  openZipReader,
+  readZipEntryBlob,
+  type ZipEntry,
+  type ZipFileEntry,
+} from "@anyfile/viewer-zip/bounded";
 import {
   ViewerError,
   selectMessages,
@@ -29,9 +35,9 @@ function previewFormat(name: string) {
   return name.slice(name.lastIndexOf(".") + 1).toUpperCase().replace("JPG", "JPEG");
 }
 
-function fileEntry(entries: readonly Entry[], name: string): FileEntry | undefined {
+function fileEntry(entries: readonly ZipEntry[], name: string): ZipFileEntry | undefined {
   const entry = entries.find((candidate) => candidate.filename === name);
-  return entry && !entry.directory ? entry as FileEntry : undefined;
+  return entry && isZipFileEntry(entry) ? entry : undefined;
 }
 
 async function decodePreview(blob: Blob, name: string, signal: AbortSignal) {
@@ -76,7 +82,7 @@ async function openPixelmatorPxd(context: OpenViewerContext): Promise<ViewerCont
     const inspection = await inspectPxd(file, signal, { maxDirectoryBytes: MAX_DIRECTORY_BYTES });
     if (inspection?.limitExceeded) throw new ViewerError("resource-limit", copy.limit);
     if (!inspection?.hasMetadata || !inspection.previewName) throw new ViewerError("invalid-file", copy.invalid);
-    const zipReader = new ZipReader(new BlobReader(file), { useWebWorkers: false, useCompressionStream: false });
+    const zipReader = await openZipReader(file, signal, { useCompressionStream: false, checkEocd: false });
     let previewBlob: Blob;
     let previewName: string;
     try {
@@ -85,17 +91,24 @@ async function openPixelmatorPxd(context: OpenViewerContext): Promise<ViewerCont
       if (entries.length > MAX_ENTRIES) throw new ViewerError("resource-limit", copy.limit);
       const metadata = fileEntry(entries, "metadata.info");
       const previewEntry = entries.find((entry) => isPxdPreviewName(entry.filename));
-      const preview = previewEntry && !previewEntry.directory ? previewEntry as FileEntry : undefined;
+      const preview = previewEntry && isZipFileEntry(previewEntry) ? previewEntry : undefined;
       if (!metadata || !preview || metadata.encrypted || preview.encrypted) throw new ViewerError("invalid-file", copy.invalid);
       if (metadata.uncompressedSize > MAX_METADATA_BYTES || preview.uncompressedSize > MAX_PREVIEW_BYTES) {
         throw new ViewerError("resource-limit", copy.limit);
       }
-      const metadataBlob = await metadata.getData(new BlobWriter("application/vnd.sqlite3"), { signal });
+      const onLimit = () => new ViewerError("resource-limit", copy.limit);
+      const metadataBlob = await readZipEntryBlob(metadata, MAX_METADATA_BYTES, signal, "application/vnd.sqlite3", {
+        useCompressionStream: false,
+        onLimitExceeded: onLimit,
+      });
       const signature = new TextDecoder().decode(await metadataBlob.slice(0, SQLITE_HEADER.length).arrayBuffer());
       if (signature !== SQLITE_HEADER) throw new ViewerError("invalid-file", copy.invalid);
       reportProgress({ stage: "extracting", message: copy.extracting });
       previewName = preview.filename;
-      previewBlob = await preview.getData(new BlobWriter(mimeFor(previewName)), { signal });
+      previewBlob = await readZipEntryBlob(preview, MAX_PREVIEW_BYTES, signal, mimeFor(previewName), {
+        useCompressionStream: false,
+        onLimitExceeded: onLimit,
+      });
     } finally {
       await zipReader.close().catch(() => undefined);
     }

@@ -4,7 +4,7 @@ import {
   openBookZip,
   ProtectedBookError,
   type BookZip,
-} from "@anyfile/archive-metadata-viewer/zip-source";
+} from "@anyfile/viewer-zip/zip-source";
 import { epubManifest } from "./manifest";
 import { parsePublication } from "./publication";
 import { createPublicationViewport } from "@anyfile/rendering-publication";

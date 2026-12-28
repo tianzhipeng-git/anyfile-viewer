@@ -1,6 +1,6 @@
 import { ViewerError } from "@anyfile/viewer-protocol";
-import type { BookSource, BookEntry } from "@anyfile/archive-metadata-viewer/book-source";
-import { createBookWorker } from "@anyfile/archive-metadata-viewer/book-worker";
+import type { BookSource, BookEntry } from "@anyfile/viewer-zip/book-source";
+import { createBookWorker } from "@anyfile/viewer-zip/book-worker";
 export async function openCompressedComic(file: File, signal: AbortSignal): Promise<BookSource> {
   signal.throwIfAborted();
   if (file.size > 128 * 1024 ** 2) throw new ViewerError("resource-limit", "Compressed comic size limit.");

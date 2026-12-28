@@ -1,6 +1,6 @@
 import { ViewerError } from "@anyfile/viewer-protocol";
-import type { BookSource, BookEntry } from "@anyfile/archive-metadata-viewer/book-source";
-import { safeBookPath } from "@anyfile/archive-metadata-viewer/zip-catalog";
+import type { BookSource, BookEntry } from "@anyfile/viewer-zip/book-source";
+import { safeBookPath } from "@anyfile/viewer-zip/catalog";
 const invalid = () => new ViewerError("invalid-file", "Invalid comic TAR.");
 function text(bytes: Uint8Array) { return new TextDecoder("utf-8", { fatal: true }).decode(bytes).split("\0", 1)[0]; }
 function octal(bytes: Uint8Array) {

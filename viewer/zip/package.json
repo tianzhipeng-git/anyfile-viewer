@@ -1,0 +1,25 @@
+{
+  "name": "@anyfile/viewer-zip",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./eocd": "./src/eocd.ts",
+    "./layout": "./src/layout.ts",
+    "./catalog": "./src/catalog.ts",
+    "./book-source": "./src/book-source.ts",
+    "./book-worker": "./src/book-worker.ts",
+    "./bounded": "./src/bounded.ts",
+    "./zip-source": "./src/zip-source.ts",
+    "./entry-path": "./src/entry-path.ts"
+  },
+  "dependencies": {
+    "@anyfile/viewer-protocol": "workspace:*",
+    "@zip.js/zip.js": "2.8.60"
+  },
+  "devDependencies": {
+    "@anyfile/viewer-test": "workspace:*",
+    "fflate": "0.8.3"
+  }
+}

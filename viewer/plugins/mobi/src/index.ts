@@ -1,6 +1,6 @@
 import { ViewerError, isViewerAbortError, selectMessages, type FileViewerPlugin } from "@anyfile/viewer-protocol";
-import { ProtectedBookError } from "@anyfile/archive-metadata-viewer/book-source";
-import { createBookWorker } from "@anyfile/archive-metadata-viewer/book-worker";
+import { ProtectedBookError } from "@anyfile/viewer-zip/book-source";
+import { createBookWorker } from "@anyfile/viewer-zip/book-worker";
 import { createPublicationViewport, publicationCopy } from "@anyfile/rendering-publication";
 import { mobiManifest } from "./manifest";
 import { inspectMobi } from "./probe";

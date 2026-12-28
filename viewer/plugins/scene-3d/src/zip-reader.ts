@@ -1,11 +1,10 @@
 import { inflateSync } from "fflate";
 import { ViewerError } from "@anyfile/viewer-protocol";
+import { CENTRAL_DIRECTORY_SIGNATURE, LOCAL_FILE_HEADER_SIGNATURE, findEocdOffset } from "@anyfile/viewer-zip/eocd";
 import { SCENE_3D_LIMITS } from "./types";
 
-const EOCD_SIGNATURE = 0x06054b50;
-const CD_SIGNATURE = 0x02014b50;
-const LFH_SIGNATURE = 0x04034b50;
-const MAX_EOCD_SEARCH = 65557;
+const CD_SIGNATURE = CENTRAL_DIRECTORY_SIGNATURE;
+const LFH_SIGNATURE = LOCAL_FILE_HEADER_SIGNATURE;
 
 export interface ZipEntryInfo {
   name: string;
@@ -20,18 +19,6 @@ export interface BoundedZipResult {
   orderedNames: string[];
   entryCount: number;
   skippedEntries: number;
-}
-
-function findEocdOffset(bytes: Uint8Array): number {
-  const minOffset = Math.max(0, bytes.byteLength - MAX_EOCD_SEARCH);
-  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  for (let i = bytes.byteLength - 22; i >= minOffset; i -= 1) {
-    if (view.getUint32(i, true) === EOCD_SIGNATURE) {
-      const commentLen = view.getUint16(i + 20, true);
-      if (i + 22 + commentLen === bytes.byteLength) return i;
-    }
-  }
-  return -1;
 }
 
 function normalizeZipEntryPath(raw: string): string {

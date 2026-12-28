@@ -1,5 +1,5 @@
 import { ViewerError } from "@anyfile/viewer-protocol";
-import { ProtectedBookError, type BookZip } from "@anyfile/archive-metadata-viewer/zip-source";
+import { ProtectedBookError, type BookZip } from "@anyfile/viewer-zip/zip-source";
 
 import { MARKUP_LIMITS as EPUB_LIMITS, elements, parseXml, localReference, type Publication, type PublicationItem, type TocItem } from "@anyfile/rendering-publication/markup";
 export { MARKUP_LIMITS as EPUB_LIMITS, elements, parseXml, localReference, type Publication } from "@anyfile/rendering-publication/markup";

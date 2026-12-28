@@ -1,5 +1,5 @@
 import { ViewerError, type Locale } from "@anyfile/viewer-protocol";
-import type { BookEntry, BookSource } from "@anyfile/archive-metadata-viewer/book-source";
+import type { BookEntry, BookSource } from "@anyfile/viewer-zip/book-source";
 import type { Publication, PublicationItem, TocItem } from "@anyfile/rendering-publication/markup";
 import type { PublicationSource, TocTreeNode } from "@anyfile/rendering-publication";
 import { prepareChapter } from "@anyfile/rendering-publication/safe-content";

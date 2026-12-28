@@ -12,7 +12,7 @@
 
 ## 实现原理
 
-1. [src/probe.ts](src/probe.ts) 复用 `archive-metadata-viewer/zip-catalog` 只读 ZIP 中央目录，[src/layout.ts](src/layout.ts) 按条目名识别四种布局：`Index/Document.iwa`、`<bundle>/Index.zip`、`index.xml`/`index.apxl`（可 `.gz`）、`.iwpv2` 密码校验文件。
+1. [src/probe.ts](src/probe.ts) 复用 `@anyfile/viewer-zip/catalog` 只读 ZIP 中央目录，[src/layout.ts](src/layout.ts) 按条目名识别四种布局：`Index/Document.iwa`、`<bundle>/Index.zip`、`index.xml`/`index.apxl`（可 `.gz`）、`.iwpv2` 密码校验文件。
 2. [src/package.ts](src/package.ts) 用 zip.js 读取条目（必要时挂载嵌套 `Index.zip`），统一执行条目数、单条目与图片总量上限；加密条目或非 store/deflate 压缩方法视为密码保护。
 3. [src/iwa.ts](src/iwa.ts) 自实现 IWA 分块 + 原始 Snappy 解压与无 schema 的 protobuf 读取，解压输出受总预算约束。
 4. [src/model.ts](src/model.ts) 按已知消息类型构建文本模型：

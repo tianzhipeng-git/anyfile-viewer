@@ -1,6 +1,6 @@
 import { importRuntime } from "@anyfile/runtime-assets";
-import { ProtectedBookError, type BookSource } from "@anyfile/archive-metadata-viewer/book-source";
-import { openBookZip } from "@anyfile/archive-metadata-viewer/zip-source";
+import { ProtectedBookError, type BookSource } from "@anyfile/viewer-zip/book-source";
+import { openBookZip } from "@anyfile/viewer-zip/zip-source";
 import {
   AgentError,
   HARD_READ_MAX_BYTES,

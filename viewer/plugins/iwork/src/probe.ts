@@ -1,4 +1,4 @@
-import { readBookZipCatalog } from "@anyfile/archive-metadata-viewer/zip-catalog";
+import { readBookZipCatalog } from "@anyfile/viewer-zip/catalog";
 import type { ProbeViewerContext, ViewerSupportLevel } from "@anyfile/viewer-protocol";
 
 import { detectIworkLayout, iworkAppFromName } from "./layout";

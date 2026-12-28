@@ -12,7 +12,7 @@ import {
   type ReadResult,
   type StructuredExtractor,
 } from "@anyfile/viewer-protocol";
-import { openBookZip, ProtectedBookError, type BookZip } from "@anyfile/archive-metadata-viewer/zip-source";
+import { openBookZip, ProtectedBookError, type BookZip } from "@anyfile/viewer-zip/zip-source";
 import { markupToMarkdown } from "@anyfile/rendering-publication/text";
 
 import { singleFb2 } from "./encoding";

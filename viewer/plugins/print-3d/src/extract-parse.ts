@@ -1,4 +1,9 @@
-import { BlobReader, ZipReader, type FileEntry } from "@zip.js/zip.js";
+import {
+  isZipFileEntry,
+  openZipReader,
+  readZipEntryText,
+  type ZipFileEntry,
+} from "@anyfile/viewer-zip/bounded";
 import { Color, Matrix4, Vector3 } from "three";
 import { abortError, type ExtractContext } from "@anyfile/viewer-protocol";
 
@@ -250,13 +255,13 @@ export async function analyze3mf(context: ExtractContext): Promise<Print3dAnalys
   const bytes = await context.source.read(0, context.source.size, context.signal);
   if (context.signal.aborted) throw abortError();
   const blob = new Blob([bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer]);
-  const zip = new ZipReader(new BlobReader(blob), { useWebWorkers: false });
+  const zip = await openZipReader(blob, context.signal);
   try {
     let total = 0;
-    const entries: FileEntry[] = [];
+    const entries: ZipFileEntry[] = [];
     for await (const entry of zip.getEntriesGenerator()) {
       if (context.signal.aborted) throw abortError();
-      if (entry.directory) continue;
+      if (!isZipFileEntry(entry)) continue;
       total += entry.uncompressedSize;
       if (
         entries.length >= 2048 ||
@@ -272,24 +277,13 @@ export async function analyze3mf(context: ExtractContext): Promise<Print3dAnalys
       entries.push(entry);
     }
 
-    const readText = async (entry: FileEntry) => {
-      if (!entry.getData) throw new Error("Not a file");
-      let readBytes = 0;
-      let text = "";
-      const decoder = new TextDecoder("utf-8", { fatal: true });
-      const output = new WritableStream<Uint8Array>({
-        write(chunk) {
-          readBytes += chunk.length;
-          if (readBytes > entry.uncompressedSize || readBytes > 32 * 1024 * 1024) {
-            throw new RangeError("3MF entry exceeds size limit");
-          }
-          text += decoder.decode(chunk, { stream: true });
-        },
+    const readText = (entry: ZipFileEntry) =>
+      readZipEntryText(entry, 32 * 1024 * 1024, context.signal, {
+        checkSignature: true,
+        fatalUtf8: true,
+        strictUncompressedSize: true,
+        onLimitExceeded: () => new RangeError("3MF entry exceeds size limit"),
       });
-      await entry.getData(output, { signal: context.signal, checkSignature: true });
-      text += decoder.decode();
-      return text;
-    };
 
     const relsEntry = entries.find((e) => e.filename === "_rels/.rels");
     if (!relsEntry?.getData) throw new Error("Missing 3MF package relationships");

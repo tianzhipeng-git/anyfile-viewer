@@ -1,5 +1,5 @@
-import { safeBookPath } from "@anyfile/archive-metadata-viewer/zip-catalog";
-import type { BookEntry } from "@anyfile/archive-metadata-viewer/book-source";
+import { safeBookPath } from "@anyfile/viewer-zip/catalog";
+import type { BookEntry } from "@anyfile/viewer-zip/book-source";
 import { comicArchiveKind } from "./signature";
 export interface ArchiveModule {
   HEAPU8: Uint8Array; UTF8ToString(pointer: number): string;

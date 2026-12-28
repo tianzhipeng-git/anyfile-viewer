@@ -1,5 +1,5 @@
 import { ViewerError, type WorkspaceReader } from "@anyfile/viewer-protocol";
-import type { openBookZip } from "@anyfile/archive-metadata-viewer/zip-source";
+import type { openBookZip } from "@anyfile/viewer-zip/zip-source";
 import { sanitizeSvg } from "@anyfile/safe-svg-viewer/sanitize";
 import type { Sheet, Topic } from "./model";
 

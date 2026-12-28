@@ -2,7 +2,8 @@ import { describe, it, expect, vi } from "vitest";
 import { strToU8, zipSync } from "fflate";
 import { createTestPng, createTestZip } from "@anyfile/viewer-test";
 import { openBookZip, ProtectedBookError } from "./zip-source";
-import { readBookZipCatalog } from "./zip-catalog";
+import { readBookZipCatalog } from "./catalog";
+
 const signal = () => new AbortController().signal;
 const PNG = createTestPng(8, 8);
 const PAGES = [1, 2].map((n) => ({ name: `volume1/${n}.png`, data: PNG }));
@@ -26,6 +27,7 @@ function fixture(name: string) {
     : (() => { throw new Error(`Unknown fixture: ${name}`); })();
   return new File([bytes], name);
 }
+
 describe("bounded publication ZIP source", () => {
   it("reads a selected deflated entry with CRC validation, without whole-file reads", async () => {
     const file = fixture("epub3.epub"),
@@ -117,17 +119,14 @@ describe("bounded publication ZIP source", () => {
     }
     const zipBytes = zipSync(files);
     const file = new File([new Uint8Array(zipBytes)], "large-cd.zip");
-    // Probe catalog default (1 MiB) still rejects it.
     await expect(readBookZipCatalog(file, signal())).rejects.toMatchObject({
       code: "resource-limit",
     });
-    // Full openBookZip allows up to 4 MiB central directory.
     const zip = await openBookZip(file, signal());
     expect(zip.entries.size).toBe(2000);
     expect(new TextDecoder().decode(await zip.read(`${prefix}/0000.txt`, 64))).toBe("ok");
     await zip.dispose();
 
-    // Central directories > 4 MiB are still rejected by openBookZip.
     const oversizedSize = 5 * 1024 * 1024;
     const oversized = new Uint8Array(oversizedSize);
     oversized.set([0x50, 0x4b, 0x03, 0x04], 0);
@@ -159,7 +158,6 @@ describe("bounded publication ZIP source", () => {
     });
     await zip.dispose();
 
-    // Zip-bomb ratio limit still rejects even with maxEntryBytes overridden.
     await expect(
       openBookZip(fixture("bomb.cbz"), signal(), { maxEntryBytes: Infinity }),
     ).rejects.toMatchObject({
