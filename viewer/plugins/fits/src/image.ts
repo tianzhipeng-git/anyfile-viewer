@@ -1,4 +1,5 @@
 import { abortError } from "@anyfile/viewer-protocol";
+import { GRAYSCALE_STOPS, stretchRgba8 } from "@anyfile/viewer-rendering/colormap";
 
 import { invalidFits } from "./fits";
 import type { FitsDocument, FitsHdu, FitsRenderedImage } from "./model";
@@ -18,24 +19,9 @@ export function pixelValue(bytes: Uint8Array, view: DataView, index: number, bit
   }
 }
 
-function clamp01(value: number): number {
-  return value < 0 ? 0 : value > 1 ? 1 : value;
-}
-
-/** Grey-scale auto-stretch to RGBA8; the map is a linear min–max stretch with NaN rendered black. */
+/** Grey-scale auto-stretch to RGBA8; a linear min–max stretch with NaN rendered black. */
 export function stretchToRgba(values: Float32Array, min: number, max: number): Uint8ClampedArray {
-  const out = new Uint8ClampedArray(values.length * 4);
-  const span = max - min;
-  for (let index = 0; index < values.length; index += 1) {
-    const value = values[index];
-    const normalized = span > 0 ? clamp01((value - min) / span) : 0.5;
-    const level = Number.isFinite(value) ? Math.round(normalized * 255) : 0;
-    out[index * 4] = level;
-    out[index * 4 + 1] = level;
-    out[index * 4 + 2] = level;
-    out[index * 4 + 3] = 255;
-  }
-  return out;
+  return stretchRgba8(values, min, max, GRAYSCALE_STOPS);
 }
 
 /** Decodes an image HDU's pixel data into a displayable RGBA8 raster with value statistics. */

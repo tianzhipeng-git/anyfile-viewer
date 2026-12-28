@@ -25,6 +25,7 @@
 | `fflate` `0.8.3`（MIT） | MATLAB Level 5 `miCOMPRESSED` 有界流式 zlib 解压 |
 | `@anyfile/runtime-assets` | Worker RPC（请求关联、超时、取消、终止） |
 | `@anyfile/viewer-protocol` | 插件协议、错误类型与本地化 |
+| `@anyfile/viewer-rendering` | 共享标量色表与拉伸辅助（`./colormap`：热力图调色板、`sampleStops`、`stretchRgba8`） |
 | `@anyfile/viewer-ui` | 分栏检查器、表格、标签页与主题 token |
 
 ## 已知限制
