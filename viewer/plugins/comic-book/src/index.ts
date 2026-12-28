@@ -4,7 +4,7 @@ import {
   checkBookAbort,
   ProtectedBookError,
   type BookSource,
-} from "@anyfile/archive-metadata-viewer/book-source";
+} from "@anyfile/viewer-zip/book-source";
 import { captureComicPage } from "./capture";
 import { comicBookManifest } from "./manifest";
 import { parseComic } from "./model";

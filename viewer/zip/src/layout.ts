@@ -1,11 +1,12 @@
 import { ViewerError } from "@anyfile/viewer-protocol";
-import { readUint64, view } from "./binary";
-import type { RangeReader } from "./range-reader";
 
-const EOCD_SIGNATURE = 0x06054b50;
-const ZIP64_LOCATOR_SIGNATURE = 0x07064b50;
-const ZIP64_EOCD_SIGNATURE = 0x06064b50;
-const MAX_COMMENT_LENGTH = 0xffff;
+import {
+  EOCD_SIGNATURE,
+  MAX_ZIP_COMMENT_LENGTH,
+  ZIP64_EOCD_SIGNATURE,
+  ZIP64_LOCATOR_SIGNATURE,
+} from "./eocd";
+
 const MAX_RECORDS = 100_000;
 
 export type Region = {
@@ -24,7 +25,30 @@ export type ZipDirectory = {
   readonly split: boolean;
 };
 
-async function locateEocd(reader: RangeReader): Promise<Region> {
+export interface ZipLayoutReader {
+  readonly size: number;
+  read(start: number, length: number, purpose: "header" | "trailer" | "directory"): Promise<Uint8Array>;
+  throwIfAborted(): void;
+}
+
+export interface ZipDirectoryLayoutOptions {
+  readonly maxDirectoryLength?: number;
+  readonly maxZip64RecordLength?: number;
+}
+
+function view(bytes: Uint8Array): DataView {
+  return new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+}
+
+function readUint64(data: DataView, offset: number): number {
+  const value = data.getBigUint64(offset, true);
+  if (value > BigInt(Number.MAX_SAFE_INTEGER)) {
+    throw new ViewerError("resource-limit", "元数据中的 64 位数值超出浏览器安全范围。");
+  }
+  return Number(value);
+}
+
+async function locateEocd(reader: ZipLayoutReader): Promise<Region> {
   if (reader.size < 22) throw new ViewerError("invalid-file", "ZIP EOCD 已截断。");
   const directOffset = reader.size - 22;
   const directBytes = await reader.read(directOffset, 22, "trailer");
@@ -33,7 +57,7 @@ async function locateEocd(reader: RangeReader): Promise<Region> {
     return { start: directOffset, bytes: directBytes };
   }
 
-  const tailStart = Math.max(0, reader.size - 22 - MAX_COMMENT_LENGTH);
+  const tailStart = Math.max(0, reader.size - 22 - MAX_ZIP_COMMENT_LENGTH);
   const tail = await reader.read(tailStart, reader.size - tailStart, "trailer");
   const tailView = view(tail);
   for (let offset = tail.length - 23; offset >= 0; offset -= 1) {
@@ -46,11 +70,8 @@ async function locateEocd(reader: RangeReader): Promise<Region> {
 }
 
 export async function readDirectoryLayout(
-  reader: RangeReader,
-  options?: {
-    readonly maxDirectoryLength?: number;
-    readonly maxZip64RecordLength?: number;
-  },
+  reader: ZipLayoutReader,
+  options?: ZipDirectoryLayoutOptions,
 ): Promise<ZipDirectory> {
   const maxDirectoryLength = options?.maxDirectoryLength ?? 64 * 1024 * 1024;
   const maxZip64RecordLength = options?.maxZip64RecordLength ?? 64 * 1024 * 1024;
@@ -113,4 +134,3 @@ export async function readDirectoryLayout(
     split,
   };
 }
-

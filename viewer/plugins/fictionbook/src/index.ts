@@ -4,7 +4,7 @@ import {
   openBookZip,
   ProtectedBookError,
   type BookZip,
-} from "@anyfile/archive-metadata-viewer/zip-source";
+} from "@anyfile/viewer-zip/zip-source";
 import { fictionBookManifest } from "./manifest";
 import { parseFictionBook, FB2_LIMITS, type Fb2Book } from "./publication";
 import { singleFb2 } from "./encoding";

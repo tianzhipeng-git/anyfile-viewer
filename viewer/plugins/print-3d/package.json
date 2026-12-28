@@ -13,7 +13,7 @@
     "@anyfile/rendering-3d": "workspace:*",
     "@anyfile/runtime-assets": "workspace:*",
     "@anyfile/viewer-protocol": "workspace:*",
-    "@zip.js/zip.js": "2.8.60",
+    "@anyfile/viewer-zip": "workspace:*",
     "three": "0.185.1"
   },
   "devDependencies": {

@@ -1,4 +1,10 @@
-import { BlobReader, Uint8ArrayWriter, ZipReader, type Entry, type FileEntry } from "@zip.js/zip.js/lib/zip-core-custom.js";
+import {
+  isZipFileEntry,
+  openZipReader,
+  readZipEntryBytes,
+  type ZipEntry,
+  type ZipFileEntry,
+} from "@anyfile/viewer-zip/bounded";
 import webp from "webp-wasm";
 import {
   AgentError,
@@ -42,9 +48,9 @@ function previewFormatOf(name: string): string {
   return name.slice(name.lastIndexOf(".") + 1).toUpperCase().replace("JPG", "JPEG");
 }
 
-function fileEntry(entries: readonly Entry[], name: string): FileEntry | undefined {
+function fileEntry(entries: readonly ZipEntry[], name: string): ZipFileEntry | undefined {
   const entry = entries.find((candidate) => candidate.filename === name);
-  return entry && !entry.directory ? (entry as FileEntry) : undefined;
+  return entry && isZipFileEntry(entry) ? entry : undefined;
 }
 
 function mapError(error: unknown): never {
@@ -58,7 +64,7 @@ function mapError(error: unknown): never {
 
 async function openPxdArchive<T>(
   context: ExtractContext,
-  run: (metadata: FileEntry, preview: FileEntry) => Promise<T>,
+  run: (metadata: ZipFileEntry, preview: ZipFileEntry) => Promise<T>,
 ): Promise<T> {
   if (context.signal.aborted) throw abortError();
   const inspection = await inspectPxd(context.file, context.signal, { maxDirectoryBytes: MAX_DIRECTORY_BYTES });
@@ -71,9 +77,9 @@ async function openPxdArchive<T>(
     });
   }
 
-  const zipReader = new ZipReader(new BlobReader(context.file), {
-    useWebWorkers: false,
+  const zipReader = await openZipReader(context.file, context.signal, {
     useCompressionStream: false,
+    checkEocd: false,
   });
   try {
     const entries = await zipReader.getEntries();
@@ -85,7 +91,7 @@ async function openPxdArchive<T>(
     }
     const metadata = fileEntry(entries, "metadata.info");
     const previewCandidate = entries.find((entry) => isPxdPreviewName(entry.filename));
-    const preview = previewCandidate && !previewCandidate.directory ? (previewCandidate as FileEntry) : undefined;
+    const preview = previewCandidate && isZipFileEntry(previewCandidate) ? previewCandidate : undefined;
     if (!metadata || !preview) {
       throw new AgentError("invalid-file", "The file is not a valid Pixelmator Pro document with an embedded preview.", {
         pluginId: PLUGIN_ID,
@@ -112,8 +118,12 @@ async function openPxdArchive<T>(
   }
 }
 
-async function readMetadataBytes(metadata: FileEntry, signal: AbortSignal): Promise<Uint8Array> {
-  const bytes = await metadata.getData(new Uint8ArrayWriter(), { signal });
+async function readMetadataBytes(metadata: ZipFileEntry, signal: AbortSignal): Promise<Uint8Array> {
+  const bytes = await readZipEntryBytes(metadata, MAX_METADATA_BYTES, signal, {
+    useCompressionStream: false,
+    onLimitExceeded: () =>
+      new AgentError("resource-limit", "The Pixelmator document exceeds safety size limits.", { pluginId: PLUGIN_ID }),
+  });
   if (bytes.byteLength < SQLITE_HEADER.length) {
     throw new AgentError("invalid-file", "Pixelmator metadata.info is truncated.", { pluginId: PLUGIN_ID });
   }
@@ -289,7 +299,11 @@ const pixelmatorPxdExtractor: StructuredExtractor = {
 
     const { previewBytes, previewName } = await openPxdArchive(context, async (metadataEntry, previewEntry) => {
       await readMetadataBytes(metadataEntry, context.signal);
-      const bytes = await previewEntry.getData(new Uint8ArrayWriter(), { signal: context.signal });
+      const bytes = await readZipEntryBytes(previewEntry, MAX_PREVIEW_BYTES, context.signal, {
+        useCompressionStream: false,
+        onLimitExceeded: () =>
+          new AgentError("resource-limit", "The Pixelmator document exceeds safety size limits.", { pluginId: PLUGIN_ID }),
+      });
       return { previewBytes: bytes, previewName: previewEntry.filename };
     });
 

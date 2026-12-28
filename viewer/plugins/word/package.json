@@ -11,9 +11,9 @@
     "./ooxml": "./src/ooxml.ts"
   },
   "dependencies": {
-    "@anyfile/archive-metadata-viewer": "workspace:*",
     "@anyfile/runtime-assets": "workspace:*",
     "@anyfile/viewer-protocol": "workspace:*",
+    "@anyfile/viewer-zip": "workspace:*",
     "docx-preview": "0.4.0"
   },
   "devDependencies": {

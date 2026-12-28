@@ -1,10 +1,9 @@
 import type { ProbeViewerContext, ViewerSupportLevel } from "@anyfile/viewer-protocol";
+import { LOCAL_FILE_HEADER_SIGNATURE, MAX_ZIP_COMMENT_LENGTH, findEocdOffset } from "@anyfile/viewer-zip/eocd";
 
 const NPY_MAGIC = Uint8Array.of(0x93, 0x4e, 0x55, 0x4d, 0x50, 0x59);
-const ZIP_MAGIC = 0x04034b50;
-const EOCD_MAGIC = 0x06054b50;
 const MAX_HEADER_BYTES = 1024 * 1024;
-const MAX_ZIP_TAIL_BYTES = 22 + 0xffff;
+const MAX_ZIP_TAIL_BYTES = 22 + MAX_ZIP_COMMENT_LENGTH;
 
 function abortError(): DOMException {
   return new DOMException("Aborted", "AbortError");
@@ -54,14 +53,10 @@ async function probeNpy(file: File, signal: AbortSignal): Promise<ViewerSupportL
 async function probeNpz(file: File, signal: AbortSignal): Promise<ViewerSupportLevel> {
   if (file.size < 22) return 0;
   const prefix = await read(file, signal, 0, 4);
-  if (new DataView(prefix.buffer, prefix.byteOffset, prefix.byteLength).getUint32(0, true) !== ZIP_MAGIC) return 0;
+  if (new DataView(prefix.buffer, prefix.byteOffset, prefix.byteLength).getUint32(0, true) !== LOCAL_FILE_HEADER_SIGNATURE) return 0;
   const tailLength = Math.min(file.size, MAX_ZIP_TAIL_BYTES);
   const tail = await read(file, signal, file.size - tailLength, tailLength);
-  const data = new DataView(tail.buffer, tail.byteOffset, tail.byteLength);
-  for (let offset = tail.length - 22; offset >= 0; offset -= 1) {
-    if (data.getUint32(offset, true) === EOCD_MAGIC && offset + 22 + data.getUint16(offset + 20, true) === tail.length) return 2;
-  }
-  return 0;
+  return findEocdOffset(tail) >= 0 ? 2 : 0;
 }
 
 export async function probeDevArray({ file, signal }: ProbeViewerContext): Promise<ViewerSupportLevel> {

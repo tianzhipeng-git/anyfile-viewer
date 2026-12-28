@@ -11,7 +11,7 @@ import {
   type ReadResult,
   type StructuredExtractor,
 } from "@anyfile/viewer-protocol";
-import { openBookZip, ProtectedBookError, type BookZip } from "@anyfile/archive-metadata-viewer/zip-source";
+import { openBookZip, ProtectedBookError, type BookZip } from "@anyfile/viewer-zip/zip-source";
 import { markupToMarkdown } from "@anyfile/rendering-publication/text";
 
 import { EPUB_LIMITS, elements, parsePublication, parseXml, type EpubPublication } from "./publication";

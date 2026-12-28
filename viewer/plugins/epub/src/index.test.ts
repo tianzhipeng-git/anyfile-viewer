@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createTestPng, createTestZip, createViewerTestContext, type ZipFixtureEntry } from "@anyfile/viewer-test";
-import { openBookZip } from "@anyfile/archive-metadata-viewer/zip-source";
+import { openBookZip } from "@anyfile/viewer-zip/zip-source";
 import { parsePublication, localReference, parseXml } from "./publication";
 import { prepareChapter } from "./safe-content";
 import { epubViewer } from "./index";

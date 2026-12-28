@@ -17,7 +17,7 @@ const SAMPLE_DIRECTORIES = ["examples", "fixtures"];
 const NON_SAMPLE = /^(readme|license|notice|sources?)(\.|$)|\.(md|json|txt|py|mjs|ts)$/i;
 const PROBE_BROWSER_GLOBALS = /\b(VideoDecoder|AudioDecoder|AudioContext|Worker|window|document|navigator|DOMParser|createImageBitmap|OffscreenCanvas|HTMLElement)\b/;
 // Heavy runtimes must not be reachable from a probe entry; they belong in the deferred viewer chunk.
-const PROBE_HEAVY_RUNTIME = /^(?:@zip\.js\/zip\.js|three|mediabunny|xlsx|@e965\/xlsx|pdfjs-dist|apache-arrow|@duckdb\/duckdb-wasm|web-ifc|sql\.js|h5wasm|ace-builds|geotiff|ag-psd|docx-preview|openskp|jxl-oxide-wasm|webp-wasm|ogv)(?:\/|$)/;
+const PROBE_HEAVY_RUNTIME = /^(?:@zip\.js\/zip\.js|@anyfile\/viewer-zip(?:$|\/(?:bounded|zip-source))|three|mediabunny|xlsx|@e965\/xlsx|pdfjs-dist|apache-arrow|@duckdb\/duckdb-wasm|web-ifc|sql\.js|h5wasm|ace-builds|geotiff|ag-psd|docx-preview|openskp|jxl-oxide-wasm|webp-wasm|ogv)(?:\/|$)/;
 const INLINE_WASM_URL = /new\s+URL\s*\([^)]*\.wasm["'`][^)]*import\.meta\.url/;
 const BUNDLER_IGNORE_COMMENT = /webpackIgnore|turbopackIgnore|@vite-ignore/;
 const RAW_DOM_PARSER = /\bnew\s+DOMParser\s*\(/;
@@ -239,8 +239,11 @@ if (existsSync("viewer/agent/src")) {
 }
 
 // Upstream credits and license asset versions must match installed npm packages.
+const sharedPackageFiles = readdirSync("viewer", { withFileTypes: true })
+  .filter((entry) => entry.isDirectory() && entry.name !== "plugins" && existsSync(join("viewer", entry.name, "package.json")))
+  .map((entry) => join("viewer", entry.name, "package.json"));
 const npmVersions = new Map();
-for (const path of ["package.json", ...pluginDirectories.map((name) => join("viewer/plugins", name, "package.json"))]) {
+for (const path of ["package.json", ...sharedPackageFiles, ...pluginDirectories.map((name) => join("viewer/plugins", name, "package.json"))]) {
   const pkg = readJson(path);
   for (const [name, spec] of Object.entries({ ...pkg.dependencies, ...pkg.devDependencies })) {
     if (name.startsWith("@anyfile/") || name.startsWith("@types/")) continue;

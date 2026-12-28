@@ -1,5 +1,5 @@
-import { readBookZipCatalog } from "@anyfile/archive-metadata-viewer/zip-catalog";
-import { ProtectedBookError } from "@anyfile/archive-metadata-viewer/book-source";
+import { readBookZipCatalog } from "@anyfile/viewer-zip/catalog";
+import { ProtectedBookError } from "@anyfile/viewer-zip/book-source";
 import {
   AgentError,
   ViewerError,

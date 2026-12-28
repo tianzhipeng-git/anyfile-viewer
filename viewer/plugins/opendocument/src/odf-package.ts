@@ -1,4 +1,5 @@
-import { openBookZip, ProtectedBookError, type BookZip } from "@anyfile/archive-metadata-viewer/zip-source";
+import { entryBasename, resolveZipEntryMatch } from "@anyfile/viewer-zip/entry-path";
+import { openBookZip, ProtectedBookError, type BookZip } from "@anyfile/viewer-zip/zip-source";
 import { parseXmlDocument } from "@anyfile/runtime-assets/xml";
 import {
   AgentError,
@@ -266,15 +267,7 @@ export async function readOdfEmbeddedEntry(
   let pkg: OdfPackage | undefined;
   try {
     pkg = await openOdfPackage(file, signal);
-    const files = pkg.embeddedFiles();
-    const raw = params.entry.startsWith(ODF_ENTRY_PREFIX) ? params.entry.slice(ODF_ENTRY_PREFIX.length) : params.entry;
-    const normalized = normalizePartPath(raw).toLowerCase();
-    let match = files.find((item) => normalizePartPath(item.path).toLowerCase() === normalized);
-    if (!match) {
-      const base = normalized.slice(normalized.lastIndexOf("/") + 1);
-      const byBase = files.filter((item) => normalizePartPath(item.path).toLowerCase().endsWith(`/${base}`));
-      if (byBase.length === 1) match = byBase[0];
-    }
+    const match = resolveZipEntryMatch(pkg.embeddedFiles(), params.entry, { prefix: ODF_ENTRY_PREFIX });
     if (!match) {
       throw new AgentError("target-not-found", `OpenDocument embedded file not found: "${params.entry}".`, { pluginId });
     }
@@ -286,7 +279,7 @@ export async function readOdfEmbeddedEntry(
       );
     }
     const bytes = await pkg.readBinary(match.path, params.maxBytes);
-    return { name: match.path.slice(match.path.lastIndexOf("/") + 1), bytes };
+    return { name: entryBasename(match.path), bytes };
   } catch (error) {
     return mapOdfAgentError(error, pluginId);
   } finally {

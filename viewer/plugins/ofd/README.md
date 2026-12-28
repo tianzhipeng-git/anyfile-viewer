@@ -12,7 +12,7 @@
 
 ## 实现原理
 
-1. [src/probe.ts](src/probe.ts) 复用 `archive-metadata-viewer/zip-catalog` 只读中央目录。
+1. [src/probe.ts](src/probe.ts) 复用 `@anyfile/viewer-zip/catalog` 只读中央目录。
 2. [src/package.ts](src/package.ts) 用 zip.js（`tolerant`，兼容开票软件写出的不规范 ZIP）惰性读取部件；路径大小写不敏感，`ST_Loc` 先按所在目录解析，再回退包根目录（兼容不规范路径）。
 3. [src/document.ts](src/document.ts) 沿 `OFD.xml` → 首个 `DocRoot` 读取页面列表、PublicRes/DocumentRes、模板页、大纲（`Goto/Dest PageID`）、注释索引与签名列表（`StampAnnot` 的 `PageRef`/`Boundary` 和 SignedValue / Seal 文件）。所有元素按 `localName` 匹配，忽略命名空间差异。
 4. [src/res.ts](src/res.ts) 解析资源表（字体、颜色空间、DrawParam、复合图元、多媒体），页面资源回退到文档资源。

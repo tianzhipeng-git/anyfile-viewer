@@ -1,5 +1,5 @@
 import { ViewerError, type Locale } from "@anyfile/viewer-protocol";
-import { checkBookAbort, type BookSource } from "@anyfile/archive-metadata-viewer/book-source";
+import { checkBookAbort, type BookSource } from "@anyfile/viewer-zip/book-source";
 import { inspectImageFile, decodeImage } from "@anyfile/browser-image-viewer/decode";
 import { COMIC_LIMITS, comicSpreads, type ComicPage } from "./model";
 import { comicButton, comicCopy, comicSelect } from "./ui";

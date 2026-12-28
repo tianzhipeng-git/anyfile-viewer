@@ -4,12 +4,12 @@ import {
   type ProbeViewerContext,
   type ViewerSupportLevel,
 } from "@anyfile/viewer-protocol";
+import { CENTRAL_DIRECTORY_SIGNATURE, LOCAL_FILE_HEADER_SIGNATURE, findEocdOffset } from "@anyfile/viewer-zip/eocd";
 
 const PROBE_HEAD_BYTES = 16;
 const PROBE_TAIL_BYTES = 256 * 1024;
-const ZIP_LOCAL_SIG = 0x04034b50;
-const ZIP_EOCD_SIG = 0x06054b50;
-const ZIP_CD_SIG = 0x02014b50;
+const ZIP_LOCAL_SIG = LOCAL_FILE_HEADER_SIGNATURE;
+const ZIP_CD_SIG = CENTRAL_DIRECTORY_SIGNATURE;
 
 const FIG_MAGICS = ["fig-kiwi", "fig-jam.", "fig-deck"];
 const SQLITE_MAGIC = "SQLite format 3\0";
@@ -48,18 +48,7 @@ function parseZipEntryNamesFromTail(
   tail: Uint8Array,
   fileSize: number,
 ): { hasEocd: boolean; names: string[] | null } {
-  // Search backwards for End of Central Directory (EOCD) record
-  const minOffset = Math.max(0, tail.length - 65557);
-  let eocdOffset = -1;
-  for (let i = tail.length - 22; i >= minOffset; i -= 1) {
-    if (uint32LE(tail, i) === ZIP_EOCD_SIG) {
-      const commentLen = uint16LE(tail, i + 20);
-      if (i + 22 + commentLen === tail.length) {
-        eocdOffset = i;
-        break;
-      }
-    }
-  }
+  const eocdOffset = findEocdOffset(tail);
   if (eocdOffset < 0) return { hasEocd: false, names: null };
 
   const cdSize = uint32LE(tail, eocdOffset + 12);

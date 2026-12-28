@@ -1,4 +1,5 @@
 import { readBlob, type ProbeViewerContext, type ViewerSupportLevel } from "@anyfile/viewer-protocol";
+import { CENTRAL_DIRECTORY_SIGNATURE, findEocdOffset } from "@anyfile/viewer-zip/eocd";
 
 const HEAD_PROBE_BYTES = 64 * 1024;
 const TAIL_PROBE_BYTES = 128 * 1024;
@@ -73,13 +74,7 @@ function hasCdrMarkerInLocalHeaders(bytes: Uint8Array): boolean {
 function hasCdrMarkerInCentralDirectory(tail: Uint8Array): boolean {
   const view = new DataView(tail.buffer, tail.byteOffset, tail.byteLength);
   const decoder = new TextDecoder("utf-8", { fatal: false });
-  let eocd = -1;
-  for (let i = tail.length - 22; i >= Math.max(0, tail.length - 65_557); i--) {
-    if (view.getUint32(i, true) === 0x06054b50) {
-      eocd = i;
-      break;
-    }
-  }
+  const eocd = findEocdOffset(tail, { requireExactCommentLength: false });
   if (eocd < 0) return false;
   const cdSize = view.getUint32(eocd + 12, true);
   const cdStart = eocd - cdSize;
@@ -87,7 +82,7 @@ function hasCdrMarkerInCentralDirectory(tail: Uint8Array): boolean {
   let offset = cdStart;
   let scanned = 0;
   while (offset + 46 <= eocd && scanned < 512) {
-    if (view.getUint32(offset, true) !== 0x02014b50) break;
+    if (view.getUint32(offset, true) !== CENTRAL_DIRECTORY_SIGNATURE) break;
     const nameLength = view.getUint16(offset + 28, true);
     const extraLength = view.getUint16(offset + 30, true);
     const commentLength = view.getUint16(offset + 32, true);

@@ -1,4 +1,4 @@
-import { readBookZipCatalog } from "@anyfile/archive-metadata-viewer/zip-catalog";
+import { readBookZipCatalog } from "@anyfile/viewer-zip/catalog";
 import type { ProbeViewerContext, ViewerSupportLevel } from "@anyfile/viewer-protocol";
 
 /** True when the ZIP index has the GB/T 33190 entry file `OFD.xml` at its root. */

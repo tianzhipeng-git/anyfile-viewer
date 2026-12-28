@@ -14,7 +14,7 @@ Read-only browser viewer and Node `./extract` extractor for OpenDocument Text (`
 
 ## Implementation & Dependencies
 
-- Zero external third-party runtime dependencies beyond existing workspace packages (`@anyfile/archive-metadata-viewer/zip-catalog`, `@anyfile/archive-metadata-viewer/zip-source`, `@anyfile/runtime-assets/xml`, `@anyfile/viewer-protocol`, `@anyfile/viewer-ui`).
+- Zero external third-party runtime dependencies beyond existing workspace packages (`@anyfile/viewer-zip/catalog`, `@anyfile/viewer-zip/zip-source`, `@anyfile/viewer-zip/entry-path`, `@anyfile/runtime-assets/xml`, `@anyfile/viewer-protocol`, `@anyfile/viewer-ui`).
 - Safety bounds: 128 MiB max package size, 16 MiB max XML part size, 32 MiB total Web raster image budget, bounded table repeat expansion, and encryption detection via `META-INF/manifest.xml` `<manifest:encryption-data>`.
 
 ## Limitations

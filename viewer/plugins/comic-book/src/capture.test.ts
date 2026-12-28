@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from "vitest";
 import { AgentError, ViewerError } from "@anyfile/viewer-protocol";
-import type { BookSource } from "@anyfile/archive-metadata-viewer/book-source";
+import type { BookSource } from "@anyfile/viewer-zip/book-source";
 import { captureComicPage } from "./capture";
 
 describe("comic-book captureImage", () => {

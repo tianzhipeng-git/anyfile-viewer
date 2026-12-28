@@ -8,7 +8,7 @@ import {
   type ViewerController,
 } from "@anyfile/viewer-protocol";
 
-import { ProtectedBookError } from "./book-source";
+import { ProtectedBookError } from "@anyfile/viewer-zip/book-source";
 import { readMemberBytes } from "./extract-members";
 import { archiveMetadataManifest } from "./manifest";
 import { identifyArchive, parseArchive } from "./parse";
