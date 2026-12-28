@@ -12,6 +12,7 @@
   "dependencies": {
     "@anyfile/runtime-assets": "workspace:*",
     "@anyfile/viewer-protocol": "workspace:*",
+    "@anyfile/viewer-rendering": "workspace:*",
     "@anyfile/viewer-ui": "workspace:*",
     "@anyfile/viewer-zip": "workspace:*"
   },
