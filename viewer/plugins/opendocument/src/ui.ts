@@ -37,7 +37,7 @@ export interface OpenDocumentCopy {
   readonly limitation: string;
 }
 
-const styles = `
+export const styles = `
   .anyfile-odf__page { max-width: 900px; margin: 0 auto; padding: 16px; display: grid; gap: 16px; }
   .anyfile-odf__meta { display: flex; flex-wrap: wrap; gap: 8px 18px; padding: 10px 14px; border: 1px solid ${t.border}; border-radius: 8px; background: ${t.surface}; font-size: 13px; color: ${t.muted}; }
   .anyfile-odf__meta strong { color: ${t.foreground}; font-weight: 600; margin-right: 4px; }
@@ -171,7 +171,7 @@ function renderTable(rows: readonly OdfTableRow[], images: ReadonlyMap<string, s
   return el("div", "anyfile-odf__table-wrap", table);
 }
 
-function renderBlock(
+export function renderBlock(
   block: OdfBlock,
   images: ReadonlyMap<string, string>,
   headingAnchors?: Array<{ readonly id: string; readonly title: string; readonly element: HTMLElement }>,
@@ -282,7 +282,7 @@ function renderOdtPage(
   }
 }
 
-function renderSlideCard(
+export function renderSlideCard(
   slide: OdfSlide,
   images: ReadonlyMap<string, string>,
   copy: OpenDocumentCopy,

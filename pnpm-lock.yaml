@@ -1469,6 +1469,9 @@ importers:
       '@anyfile/viewer-protocol':
         specifier: workspace:*
         version: link:../../protocol
+      '@anyfile/viewer-rendering':
+        specifier: workspace:*
+        version: link:../../rendering
       '@anyfile/viewer-ui':
         specifier: workspace:*
         version: link:../../ui

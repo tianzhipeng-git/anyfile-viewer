@@ -9,6 +9,7 @@ import {
 } from "@anyfile/viewer-protocol";
 import type { InspectorShell } from "@anyfile/viewer-ui";
 
+import { captureOpenDocument } from "./capture";
 import { openDocumentManifest } from "./manifest";
 import { parseOdfDocument, type OdfDocument } from "./odf-model";
 import { ODF_LIMITS, OdfEncryptedError, OdfInvalidError, openOdfPackage, type OdfPackage } from "./odf-package";
@@ -169,7 +170,13 @@ async function openOpenDocument(context: OpenViewerContext): Promise<ViewerContr
     signal.addEventListener("abort", dispose, { once: true });
     reportProgress({ stage: "ready", message: copy.ready });
     context.reportPreview?.({ outcome: "success", kind: "static" });
-    return { dispose };
+    return {
+      dispose,
+      captureImage(options) {
+        if (disposed) return Promise.reject(new ViewerError("open-failed", "OpenDocument viewer has been disposed."));
+        return captureOpenDocument(doc, images, copy, options, signal, () => disposed);
+      },
+    };
   } catch (error) {
     dispose();
     if (signal.aborted || isViewerAbortError(error)) throw abortError();
