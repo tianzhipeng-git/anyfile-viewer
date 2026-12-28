@@ -1,13 +1,7 @@
 import { el } from "@anyfile/viewer-ui";
+import { HEATMAP_PALETTES, sampleStops } from "@anyfile/viewer-rendering/colormap";
 import type { ScientificCopy } from "./copy";
-import {
-  computeRange,
-  PALETTES,
-  renderHeatmapRgba,
-  sampleColor,
-  type ColormapName,
-  type ScaleMode,
-} from "./heatmap-render";
+import { computeRange, renderHeatmapRgba, type ColormapName, type ScaleMode } from "./heatmap-render";
 import { formatScalarValue, type HeatmapResult } from "./types";
 
 export type { ColormapName, ScaleMode } from "./heatmap-render";
@@ -17,10 +11,10 @@ function renderColorbar(canvas: HTMLCanvasElement, colormap: ColormapName) {
   canvas.height = 12;
   const ctx = canvas.getContext("2d");
   if (!ctx) return;
-  const palette = PALETTES[colormap];
+  const palette = HEATMAP_PALETTES[colormap];
   const img = ctx.createImageData(canvas.width, canvas.height);
   for (let x = 0; x < canvas.width; x += 1) {
-    const [r, g, b] = sampleColor(palette, x / (canvas.width - 1));
+    const [r, g, b] = sampleStops(palette, x / (canvas.width - 1));
     for (let y = 0; y < canvas.height; y += 1) {
       const off = (y * canvas.width + x) * 4;
       img.data[off] = r;

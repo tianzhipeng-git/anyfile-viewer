@@ -1608,6 +1608,9 @@ importers:
       '@anyfile/viewer-protocol':
         specifier: workspace:*
         version: link:../../protocol
+      '@anyfile/viewer-rendering':
+        specifier: workspace:*
+        version: link:../../rendering
       three:
         specifier: 0.185.1
         version: 0.185.1(patch_hash=9abf482b844c21e6c31369dc265cf0997f57ede97a577a83fae7ad69a24c6bdc)
@@ -1744,6 +1747,9 @@ importers:
       '@anyfile/viewer-protocol':
         specifier: workspace:*
         version: link:../../protocol
+      '@anyfile/viewer-rendering':
+        specifier: workspace:*
+        version: link:../../rendering
       '@anyfile/viewer-ui':
         specifier: workspace:*
         version: link:../../ui

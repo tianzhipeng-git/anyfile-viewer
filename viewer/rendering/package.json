@@ -11,6 +11,7 @@
     "./paged": "./src/paged/index.ts",
     "./png-decode": "./src/png-decode.ts",
     "./node-image": "./src/node-image.ts",
+    "./colormap": "./src/colormap.ts",
     "./subtitles": "./src/subtitles/index.ts",
     "./media-subtitles": "./src/media-subtitles.ts",
     "./svg-page": "./src/paged/svg-page.ts",

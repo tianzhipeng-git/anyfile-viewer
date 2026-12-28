@@ -22,7 +22,7 @@
 |---|---|
 | `@anyfile/viewer-protocol` | 插件协议、错误类型、`readBlob` 与本地化辅助 |
 | `@anyfile/viewer-ui` | 共享 Inspector UI Kit 原语与宿主主题变量 |
-| `@anyfile/viewer-rendering` | 共享 `InteractiveViewport` / `CanvasSurface` 画布视口 |
+| `@anyfile/viewer-rendering` | 共享 `InteractiveViewport` / `CanvasSurface` 画布视口与灰度拉伸（`./colormap`） |
 | `@anyfile/runtime-assets` | `runWorkerTask` 一次性图像解码 Worker |
 
 没有第三方解析器、WASM 或网络请求，仅使用 `DataView` / `TextDecoder` / Blob 分片。

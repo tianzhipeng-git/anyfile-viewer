@@ -21,6 +21,7 @@
 |---|---|
 | `@anyfile/rendering-3d` | 共享三维视口、相机交互与场景资源管理 |
 | `@anyfile/viewer-protocol` | 插件协议、错误类型与本地化辅助 |
+| `@anyfile/viewer-rendering` | 共享标量色表与拉伸辅助（`./colormap`：Viridis 浮点色表、`sampleStopsFloat`） |
 | `three@0.185.1` | 三维几何与 WebGL 渲染 |
 
 LAZ 除包依赖外需要已部署的 laz-perf 审核资产；普通文本和 LAS 路径不加载该解码器。

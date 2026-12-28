@@ -1,4 +1,5 @@
 import { AgentError, abortError, downscaleRgba, type RgbaImage } from "@anyfile/viewer-protocol";
+import { HEATMAP_PALETTES, stretchRgba8 } from "@anyfile/viewer-rendering/colormap";
 import {
   totalElementsOf,
   type DatasetInfo,
@@ -13,51 +14,6 @@ export const MAX_TREE_GROUPS = 200;
 
 export type ColormapName = "viridis" | "grayscale" | "inferno" | "coolwarm";
 export type ScaleMode = "full" | "clipped";
-
-type RgbStop = readonly [number, number, number];
-
-export const PALETTES: Record<ColormapName, readonly RgbStop[]> = {
-  viridis: [
-    [68, 1, 84],
-    [59, 82, 139],
-    [33, 145, 140],
-    [94, 201, 98],
-    [253, 231, 37],
-  ],
-  grayscale: [
-    [12, 12, 14],
-    [128, 128, 128],
-    [248, 248, 248],
-  ],
-  inferno: [
-    [0, 0, 4],
-    [87, 16, 110],
-    [188, 55, 84],
-    [249, 142, 9],
-    [252, 255, 164],
-  ],
-  coolwarm: [
-    [59, 76, 192],
-    [141, 176, 254],
-    [221, 221, 221],
-    [244, 154, 123],
-    [180, 4, 38],
-  ],
-};
-
-export function sampleColor(palette: readonly RgbStop[], t: number): [number, number, number] {
-  const clamped = Math.max(0, Math.min(1, t));
-  const scaled = clamped * (palette.length - 1);
-  const idx = Math.min(palette.length - 2, Math.floor(scaled));
-  const frac = scaled - idx;
-  const a = palette[idx];
-  const b = palette[idx + 1];
-  return [
-    Math.round(a[0] + (b[0] - a[0]) * frac),
-    Math.round(a[1] + (b[1] - a[1]) * frac),
-    Math.round(a[2] + (b[2] - a[2]) * frac),
-  ];
-}
 
 export function computeRange(result: HeatmapResult, mode: ScaleMode): { lo: number; hi: number } {
   if (mode === "full" || result.finiteCount < 20) {
@@ -90,27 +46,7 @@ export function renderHeatmapRgba(
   const colormap = options.colormap ?? "viridis";
   const scaleMode = options.scaleMode ?? "full";
   const { lo, hi } = computeRange(result, scaleMode);
-  const palette = PALETTES[colormap];
-  const span = hi > lo ? hi - lo : 1;
-  const data = new Uint8ClampedArray(result.width * result.height * 4);
-
-  for (let i = 0; i < result.data.length; i += 1) {
-    const v = result.data[i];
-    const off = i * 4;
-    if (!Number.isFinite(v)) {
-      data[off] = 64;
-      data[off + 1] = 64;
-      data[off + 2] = 64;
-      data[off + 3] = 255;
-    } else {
-      const t = hi > lo ? (v - lo) / span : 0.5;
-      const [r, g, b] = sampleColor(palette, t);
-      data[off] = r;
-      data[off + 1] = g;
-      data[off + 2] = b;
-      data[off + 3] = 255;
-    }
-  }
+  const data = stretchRgba8(result.data, lo, hi, HEATMAP_PALETTES[colormap], [64, 64, 64]);
 
   const image: RgbaImage = { width: result.width, height: result.height, data };
   return options.maxDimension !== undefined
