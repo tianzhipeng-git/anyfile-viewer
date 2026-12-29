@@ -2,12 +2,14 @@ import {
   AgentError,
   HARD_READ_MAX_BYTES,
   abortError,
+  createSessionExtractor,
   escapeMarkdownCell,
   markdownDocumentHeader,
   paginateLines,
   paginateText,
   readPagedTextDocument,
   type ExtractContext,
+  type ExtractorSession,
   type InspectPayload,
   type ReadParams,
   type ReadResult,
@@ -331,76 +333,82 @@ function inspectOdp(doc: OdfPresentationDocument, sizeBytes: number): InspectPay
   };
 }
 
-const openDocumentExtractor: StructuredExtractor = {
-  async inspect(context: ExtractContext): Promise<InspectPayload> {
-    const doc = await loadDocument(context);
-    return doc.kind === "odt"
-      ? inspectOdt(doc, context.source.size)
-      : inspectOdp(doc, context.source.size);
-  },
+async function openOdfSession(context: ExtractContext): Promise<ExtractorSession> {
+  const doc = await loadDocument(context);
+  const fileName = context.file.name;
+  const fileSize = context.source.size;
+  const odtIndex = doc.kind === "odt" ? buildOdtIndex(doc) : undefined;
 
-  async read(context: ExtractContext, params: ReadParams): Promise<ReadResult> {
-    const doc = await loadDocument(context);
-    if (doc.kind === "odp") {
-      const fields: Record<string, string> = {};
-      if (doc.meta.creator) fields.Author = doc.meta.creator;
-      if (doc.meta.subject) fields.Subject = doc.meta.subject;
-      if (doc.pageSize) fields["Slide size"] = doc.pageSize;
-      fields.Slides = String(doc.slides.length);
+  return {
+    async inspect(signal: AbortSignal): Promise<InspectPayload> {
+      if (signal.aborted) throw abortError();
+      return doc.kind === "odt" ? inspectOdt(doc, fileSize) : inspectOdp(doc, fileSize);
+    },
 
-      return readPagedTextDocument(
-        {
-          pageCount: doc.slides.length,
-          targetPrefix: "slide",
-          header: () => markdownDocumentHeader(doc.meta.title || context.file.name, fields),
-          page: async (index) => slideMarkdown(doc.slides[index]!),
-        },
-        params,
-        PLUGIN_ID,
-      );
-    }
+    async read(params: ReadParams, signal: AbortSignal): Promise<ReadResult> {
+      if (signal.aborted) throw abortError();
+      if (doc.kind === "odp") {
+        const fields: Record<string, string> = {};
+        if (doc.meta.creator) fields.Author = doc.meta.creator;
+        if (doc.meta.subject) fields.Subject = doc.meta.subject;
+        if (doc.pageSize) fields["Slide size"] = doc.pageSize;
+        fields.Slides = String(doc.slides.length);
 
-    const { bodyBlocks, sections, tables } = buildOdtIndex(doc);
-    const target = params.target ?? "document";
-    let text: string;
+        return readPagedTextDocument(
+          {
+            pageCount: doc.slides.length,
+            targetPrefix: "slide",
+            header: () => markdownDocumentHeader(doc.meta.title || fileName, fields),
+            page: async (index) => slideMarkdown(doc.slides[index]!),
+          },
+          params,
+          PLUGIN_ID,
+        );
+      }
 
-    if (target === "document") {
-      text = formatOdtFull(doc, bodyBlocks, context.file.name);
-    } else if (target === "outline" && sections.length > 0) {
-      text = [
-        "# Document Outline",
-        "",
-        ...sections.map((s) => `${"  ".repeat(Math.max(0, s.level - 1))}- ${s.title} (\`${s.id}\`)`),
-      ].join("\n");
-    } else if (target === "comments" && doc.comments.length > 0) {
-      text = formatCommentsMarkdown(doc.comments);
-    } else if (target === "footnotes" && doc.footnotes.length > 0) {
-      text = formatNotesMarkdown("Footnotes", "fn", doc.footnotes);
-    } else if (target === "endnotes" && doc.endnotes.length > 0) {
-      text = formatNotesMarkdown("Endnotes", "en", doc.endnotes);
-    } else if (target === "headers-footers" && doc.headersFooters.length > 0) {
-      text = ["## Headers & Footers", "", ...doc.headersFooters.map((line) => `- ${line}`)].join("\n");
-    } else {
-      const section = sections.find((s) => s.id === target);
-      if (section) {
-        text = section.blocks.join("\n\n");
+      const { bodyBlocks, sections, tables } = odtIndex!;
+      const target = params.target ?? "document";
+      let text: string;
+
+      if (target === "document") {
+        text = formatOdtFull(doc, bodyBlocks, fileName);
+      } else if (target === "outline" && sections.length > 0) {
+        text = [
+          "# Document Outline",
+          "",
+          ...sections.map((s) => `${"  ".repeat(Math.max(0, s.level - 1))}- ${s.title} (\`${s.id}\`)`),
+        ].join("\n");
+      } else if (target === "comments" && doc.comments.length > 0) {
+        text = formatCommentsMarkdown(doc.comments);
+      } else if (target === "footnotes" && doc.footnotes.length > 0) {
+        text = formatNotesMarkdown("Footnotes", "fn", doc.footnotes);
+      } else if (target === "endnotes" && doc.endnotes.length > 0) {
+        text = formatNotesMarkdown("Endnotes", "en", doc.endnotes);
+      } else if (target === "headers-footers" && doc.headersFooters.length > 0) {
+        text = ["## Headers & Footers", "", ...doc.headersFooters.map((line) => `- ${line}`)].join("\n");
       } else {
-        const tableMatch = /^table:([1-9]\d*)$/.exec(target);
-        const table = tableMatch ? tables[Number(tableMatch[1]) - 1] : undefined;
-        if (table) {
-          text = [`## Table ${table.index}`, "", table.markdown].join("\n");
+        const section = sections.find((s) => s.id === target);
+        if (section) {
+          text = section.blocks.join("\n\n");
         } else {
-          throw new AgentError("target-not-found", `OpenDocument target not found: "${target}".`, { pluginId: PLUGIN_ID });
+          const tableMatch = /^table:([1-9]\d*)$/.exec(target);
+          const table = tableMatch ? tables[Number(tableMatch[1]) - 1] : undefined;
+          if (table) {
+            text = [`## Table ${table.index}`, "", table.markdown].join("\n");
+          } else {
+            throw new AgentError("target-not-found", `OpenDocument target not found: "${target}".`, { pluginId: PLUGIN_ID });
+          }
         }
       }
-    }
 
-    return paginateMarkdown(text, params);
-  },
+      return paginateMarkdown(text, params);
+    },
 
-  openEntry(context: ExtractContext, params: { readonly entry: string; readonly maxBytes: number }) {
-    return readOdfEmbeddedEntry(context.file, context.signal, params, PLUGIN_ID);
-  },
-};
+    openEntry: (params, signal) => readOdfEmbeddedEntry(context.file, signal, params, PLUGIN_ID),
+    dispose() {},
+  };
+}
+
+const openDocumentExtractor: StructuredExtractor = createSessionExtractor(openOdfSession, { openEntry: true });
 
 export default openDocumentExtractor;

@@ -2,12 +2,14 @@ import { parseXmlDocument } from "@anyfile/runtime-assets/xml";
 import {
   AgentError,
   abortError,
+  createSessionExtractor,
   isViewerAbortError,
   paginateText,
   parsePositionCursor,
   renderMarkdownTablePage,
   type ExtractContext,
   type ExtractedEntryFile,
+  type ExtractorSession,
   type InspectPayload,
   type ReadParams,
   type ReadResult,
@@ -177,174 +179,184 @@ function embeddedMessageFileName(attachmentName: string, subject: string, nid: n
   return /\.(?:md|markdown)$/i.test(raw) ? raw : `${raw}.md`;
 }
 
-const pstExtractor: StructuredExtractor = {
-  async inspect(context: ExtractContext): Promise<InspectPayload> {
-    if (context.signal.aborted) throw abortError();
-    let archive: PstArchive;
-    let collected: { readonly folders: IndexedFolder[]; readonly truncated: boolean };
-    try {
-      archive = await PstArchive.open(context.file, context.signal);
-      collected = await collectFolders(archive, context.signal);
-    } catch (error) {
-      mapPstError(error);
-    }
+async function openPstSession(context: ExtractContext): Promise<ExtractorSession> {
+  if (context.signal.aborted) throw abortError();
+  let archive: PstArchive;
+  try {
+    archive = await PstArchive.open(context.file, context.signal);
+  } catch (error) {
+    mapPstError(error);
+  }
+  const fileSize = context.source.size;
+  let collectedFolders: { readonly folders: IndexedFolder[]; readonly truncated: boolean } | undefined;
 
-    const targets: TargetEntry[] = collected.folders.map(({ folder, path }) => ({
-      id: `folder:${folder.nid.toString(16)}`,
-      title: path,
-      kind: "folder",
-      size: folder.contentCount,
-    }));
-
-    return {
-      metadata: {
-        storeName: archive.storeName,
-        format: archive.ndb.header.format,
-        passwordProtected: archive.passwordProtected,
-        sizeBytes: context.source.size,
-        folderCount: collected.folders.length,
-      },
-      targets,
-      ...(collected.truncated ? { targetsTruncated: true } : {}),
-    };
-  },
-
-  async read(context: ExtractContext, params: ReadParams): Promise<ReadResult> {
-    if (context.signal.aborted) throw abortError();
-    try {
-      const archive = await PstArchive.open(context.file, context.signal);
-
-      let target = params.target;
-      if (!target) {
-        const top = await archive.subfolders(archive.rootFolder.nid);
-        const defaultPath = await archive.defaultFolderPath(top);
-        const defaultNid = defaultPath[defaultPath.length - 1] ?? top[0]?.nid;
-        if (defaultNid === undefined) {
-          return {
-            content: "(empty PST archive)",
-            contentType: "markdown",
-            truncated: false,
-            ...(params.filter?.trim() ? { filterApplied: false } : {}),
-          };
-        }
-        target = `folder:${defaultNid.toString(16)}`;
+  return {
+    async inspect(signal: AbortSignal): Promise<InspectPayload> {
+      if (signal.aborted) throw abortError();
+      try {
+        collectedFolders ??= await collectFolders(archive, signal);
+      } catch (error) {
+        mapPstError(error);
       }
 
-      if (target.startsWith("folder:")) {
-        const nidHex = target.slice(7);
-        if (!/^[0-9a-f]+$/i.test(nidHex)) {
-          throw new AgentError("target-not-found", `Invalid PST folder target: "${target}".`, { pluginId: PLUGIN_ID });
-        }
-        const nid = Number.parseInt(nidHex, 16);
-        const folderNode = await archive.ndb.node(nid);
-        if (!folderNode) {
-          throw new AgentError("target-not-found", `PST folder not found: "${target}".`, { pluginId: PLUGIN_ID });
+      const targets: TargetEntry[] = collectedFolders.folders.map(({ folder, path }) => ({
+        id: `folder:${folder.nid.toString(16)}`,
+        title: path,
+        kind: "folder",
+        size: folder.contentCount,
+      }));
+
+      return {
+        metadata: {
+          storeName: archive.storeName,
+          format: archive.ndb.header.format,
+          passwordProtected: archive.passwordProtected,
+          sizeBytes: fileSize,
+          folderCount: collectedFolders.folders.length,
+        },
+        targets,
+        ...(collectedFolders.truncated ? { targetsTruncated: true } : {}),
+      };
+    },
+
+    async read(params: ReadParams, signal: AbortSignal): Promise<ReadResult> {
+      if (signal.aborted) throw abortError();
+      try {
+        let target = params.target;
+        if (!target) {
+          const top = await archive.subfolders(archive.rootFolder.nid);
+          const defaultPath = await archive.defaultFolderPath(top);
+          const defaultNid = defaultPath[defaultPath.length - 1] ?? top[0]?.nid;
+          if (defaultNid === undefined) {
+            return {
+              content: "(empty PST archive)",
+              contentType: "markdown",
+              truncated: false,
+              ...(params.filter?.trim() ? { filterApplied: false } : {}),
+            };
+          }
+          target = `folder:${defaultNid.toString(16)}`;
         }
 
-        const list = await archive.contents(nid);
-        const start = parsePositionCursor(params.cursor, "offset:", PLUGIN_ID);
-        const batch = await list.page(start, FOLDER_PAGE_ROWS);
-        const needle = params.filter?.trim().toLowerCase();
-        const rows = batch.map((m) =>
-          !needle || [m.subject, m.from, m.to].some((field) => field.toLowerCase().includes(needle))
-            ? [`message:${m.nid.toString(16)}`, m.date ? m.date.toISOString() : "", m.from, m.subject || "(no subject)", m.hasAttachments ? "yes" : "no"]
-            : null,
+        if (target.startsWith("folder:")) {
+          const nidHex = target.slice(7);
+          if (!/^[0-9a-f]+$/i.test(nidHex)) {
+            throw new AgentError("target-not-found", `Invalid PST folder target: "${target}".`, { pluginId: PLUGIN_ID });
+          }
+          const nid = Number.parseInt(nidHex, 16);
+          const folderNode = await archive.ndb.node(nid);
+          if (!folderNode) {
+            throw new AgentError("target-not-found", `PST folder not found: "${target}".`, { pluginId: PLUGIN_ID });
+          }
+
+          const list = await archive.contents(nid);
+          const start = parsePositionCursor(params.cursor, "offset:", PLUGIN_ID);
+          const batch = await list.page(start, FOLDER_PAGE_ROWS);
+          const needle = params.filter?.trim().toLowerCase();
+          const rows = batch.map((m) =>
+            !needle || [m.subject, m.from, m.to].some((field) => field.toLowerCase().includes(needle))
+              ? [`message:${m.nid.toString(16)}`, m.date ? m.date.toISOString() : "", m.from, m.subject || "(no subject)", m.hasAttachments ? "yes" : "no"]
+              : null,
+          );
+          const result = renderMarkdownTablePage({
+            columns: ["Target", "Date", "From", "Subject", "Attachments"],
+            rows,
+            start,
+            maxBytes: params.maxBytes,
+            cursorPrefix: "offset:",
+            hasMoreAfter: () => start + batch.length < list.count,
+          });
+          return needle ? { ...result, filterApplied: true } : result;
+        }
+
+        if (target.startsWith("message:")) {
+          const nidHex = target.slice(8);
+          if (!/^[0-9a-f]+$/i.test(nidHex)) {
+            throw new AgentError("target-not-found", `Invalid PST message target: "${target}".`, { pluginId: PLUGIN_ID });
+          }
+          const nid = Number.parseInt(nidHex, 16);
+          let detail;
+          try {
+            detail = await archive.message(nid);
+          } catch (error) {
+            if (error instanceof PstError && error.code === "invalid-file") {
+              throw new AgentError("target-not-found", `PST message not found: "${target}".`, { pluginId: PLUGIN_ID });
+            }
+            throw error;
+          }
+
+          const markdown = formatMessageMarkdown(detail, `attachment:${detail.nid.toString(16)}`);
+          const result = paginateText(markdown, params.cursor, params.maxBytes, "markdown", PLUGIN_ID);
+          return params.filter?.trim() ? { ...result, filterApplied: false } : result;
+        }
+
+        throw new AgentError("target-not-found", `Unknown PST target: "${target}".`, { pluginId: PLUGIN_ID });
+      } catch (error) {
+        mapPstError(error);
+      }
+    },
+
+    async openEntry(
+      params: { readonly entry: string; readonly maxBytes: number },
+      signal: AbortSignal,
+    ): Promise<ExtractedEntryFile> {
+      if (signal.aborted) throw abortError();
+      const match = /^attachment:([0-9a-f]+(?::[0-9a-f]+)+)$/i.exec(params.entry);
+      if (!match) {
+        throw new AgentError("target-not-found", `Invalid PST attachment entry: "${params.entry}".`, { pluginId: PLUGIN_ID });
+      }
+      const nids = match[1].split(":").map((hex) => Number.parseInt(hex, 16));
+      const [messageNid, ...attachmentNids] = nids;
+      if (attachmentNids.length > MAX_EMBEDDED_DEPTH) {
+        throw new AgentError(
+          "resource-limit",
+          `Embedded PST attachment depth (${attachmentNids.length}) exceeds the maximum supported depth (${MAX_EMBEDDED_DEPTH}).`,
+          { pluginId: PLUGIN_ID },
         );
-        const result = renderMarkdownTablePage({
-          columns: ["Target", "Date", "From", "Subject", "Attachments"],
-          rows,
-          start,
-          maxBytes: params.maxBytes,
-          cursorPrefix: "offset:",
-          hasMoreAfter: () => start + batch.length < list.count,
-        });
-        return needle ? { ...result, filterApplied: true } : result;
       }
-
-      if (target.startsWith("message:")) {
-        const nidHex = target.slice(8);
-        if (!/^[0-9a-f]+$/i.test(nidHex)) {
-          throw new AgentError("target-not-found", `Invalid PST message target: "${target}".`, { pluginId: PLUGIN_ID });
-        }
-        const nid = Number.parseInt(nidHex, 16);
-        let detail;
+      try {
+        let entry;
         try {
-          detail = await archive.message(nid);
+          entry = await archive.attachmentEntry(messageNid, attachmentNids, params.maxBytes);
         } catch (error) {
-          if (error instanceof PstError && error.code === "invalid-file") {
-            throw new AgentError("target-not-found", `PST message not found: "${target}".`, { pluginId: PLUGIN_ID });
+          if (error instanceof PstError && error.code === "unsupported") {
+            throw new AgentError("unsupported-capability", error.message, { pluginId: PLUGIN_ID, cause: error });
           }
           throw error;
         }
-
-        const markdown = formatMessageMarkdown(detail, `attachment:${detail.nid.toString(16)}`);
-        const result = paginateText(markdown, params.cursor, params.maxBytes, "markdown", PLUGIN_ID);
-        return params.filter?.trim() ? { ...result, filterApplied: false } : result;
-      }
-
-      throw new AgentError("target-not-found", `Unknown PST target: "${target}".`, { pluginId: PLUGIN_ID });
-    } catch (error) {
-      mapPstError(error);
-    }
-  },
-
-  async openEntry(
-    context: ExtractContext,
-    params: { readonly entry: string; readonly maxBytes: number },
-  ): Promise<ExtractedEntryFile> {
-    if (context.signal.aborted) throw abortError();
-    const match = /^attachment:([0-9a-f]+(?::[0-9a-f]+)+)$/i.exec(params.entry);
-    if (!match) {
-      throw new AgentError("target-not-found", `Invalid PST attachment entry: "${params.entry}".`, { pluginId: PLUGIN_ID });
-    }
-    const nids = match[1].split(":").map((hex) => Number.parseInt(hex, 16));
-    const [messageNid, ...attachmentNids] = nids;
-    if (attachmentNids.length > MAX_EMBEDDED_DEPTH) {
-      throw new AgentError(
-        "resource-limit",
-        `Embedded PST attachment depth (${attachmentNids.length}) exceeds the maximum supported depth (${MAX_EMBEDDED_DEPTH}).`,
-        { pluginId: PLUGIN_ID },
-      );
-    }
-    try {
-      const archive = await PstArchive.open(context.file, context.signal);
-      let entry;
-      try {
-        entry = await archive.attachmentEntry(messageNid, attachmentNids, params.maxBytes);
-      } catch (error) {
-        if (error instanceof PstError && error.code === "unsupported") {
-          throw new AgentError("unsupported-capability", error.message, { pluginId: PLUGIN_ID, cause: error });
+        if (!entry) {
+          throw new AgentError("target-not-found", `PST attachment not found: "${params.entry}".`, { pluginId: PLUGIN_ID });
         }
-        throw error;
-      }
-      if (!entry) {
-        throw new AgentError("target-not-found", `PST attachment not found: "${params.entry}".`, { pluginId: PLUGIN_ID });
-      }
-      if (entry.kind === "embedded-message") {
-        const markdown = formatMessageMarkdown(entry.detail, params.entry);
-        const bytes = new TextEncoder().encode(markdown);
-        if (bytes.byteLength > params.maxBytes) {
-          throw new AgentError(
-            "resource-limit",
-            `Embedded PST message exceeds the ${params.maxBytes} byte extraction limit.`,
-            { pluginId: PLUGIN_ID },
-          );
+        if (entry.kind === "embedded-message") {
+          const markdown = formatMessageMarkdown(entry.detail, params.entry);
+          const bytes = new TextEncoder().encode(markdown);
+          if (bytes.byteLength > params.maxBytes) {
+            throw new AgentError(
+              "resource-limit",
+              `Embedded PST message exceeds the ${params.maxBytes} byte extraction limit.`,
+              { pluginId: PLUGIN_ID },
+            );
+          }
+          return {
+            name: embeddedMessageFileName(entry.attachment.name, entry.detail.subject, entry.attachment.nid),
+            bytes,
+            mimeType: "text/markdown",
+          };
         }
         return {
-          name: embeddedMessageFileName(entry.attachment.name, entry.detail.subject, entry.attachment.nid),
-          bytes,
-          mimeType: "text/markdown",
+          name: entry.attachment.name || "attachment",
+          bytes: entry.bytes,
+          ...(entry.attachment.mime ? { mimeType: entry.attachment.mime } : {}),
         };
+      } catch (error) {
+        mapPstError(error);
       }
-      return {
-        name: entry.attachment.name || "attachment",
-        bytes: entry.bytes,
-        ...(entry.attachment.mime ? { mimeType: entry.attachment.mime } : {}),
-      };
-    } catch (error) {
-      mapPstError(error);
-    }
-  },
-};
+    },
+
+    dispose() {},
+  };
+}
+
+const pstExtractor: StructuredExtractor = createSessionExtractor(openPstSession, { openEntry: true });
 
 export default pstExtractor;

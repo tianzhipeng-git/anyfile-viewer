@@ -9,16 +9,14 @@ import {
   type BinarySource,
   type ExtractContext,
   type ExtractedEntryFile,
-  type InspectPayload,
-  type ReadResult,
-  type StructuredExtractor,
+  type ExtractorSession,
   type WorkspaceReader,
 } from "@anyfile/viewer-protocol";
 import { normalizeMaxBytes, toAgentFileError, trimInspectPayload, trimReadResult } from "./budget";
 import { DiskBinarySource, MemoryBinarySource, openDiskFile } from "./disk-io";
 import { extractorLoaders } from "./generated/extractors";
 import { encodePng, normalizeMaxDimension, readPngDimensions } from "./png";
-import { searchExtractor } from "./search";
+import { searchSession } from "./search";
 import { createDiskWorkspaceReader } from "./security";
 import {
   agentRegistryEntries,
@@ -27,6 +25,11 @@ import {
   route,
   type RouteOptions,
 } from "./worker-routing";
+import {
+  ExtractorSessionCache,
+  type SessionCacheKey,
+  type SessionTarget,
+} from "./worker-session-cache";
 import {
   MAX_ROUTE_FALLBACK_ATTEMPTS,
   type CandidateFallbackOutcome,
@@ -38,6 +41,28 @@ import {
 import { settleVendorEnsure, vendor } from "./worker-vendor";
 
 const activeControllers = new Map<number, AbortController>();
+const sessionCache = new ExtractorSessionCache();
+
+function buildCacheKey(req: WorkerRequest, pluginId: string, entryChain?: readonly string[]): SessionCacheKey {
+  return {
+    pluginId,
+    filePath: req.filePath!,
+    size: req.size!,
+    mtimeMs: req.mtimeMs!,
+    ...(req.workspaceRoot ? { workspaceRoot: req.workspaceRoot } : {}),
+    ...(entryChain?.length ? { entryChain } : {}),
+  };
+}
+
+function makeExtractContext(target: SessionTarget, signal: AbortSignal): ExtractContext {
+  return {
+    source: target.source,
+    file: target.file,
+    vendor,
+    ...(target.workspace ? { workspace: target.workspace, relativePath: target.file.name } : {}),
+    signal,
+  };
+}
 
 function blockedNetworkError(): AgentError {
   return new AgentError("runtime-unavailable", "Network access is disabled inside the extraction worker.");
@@ -174,14 +199,42 @@ async function resolveEntryChain(
   }
 }
 
-/** Runs one operation against a single plugin chosen by `routeResult`. */
+/** Runs one operation against a single plugin, reusing a cached `ExtractorSession` when supported. */
 async function runForPlugin(
   req: WorkerRequest,
   pluginId: string,
-  context: ExtractContext,
+  openTarget: () => SessionTarget,
+  signal: AbortSignal,
 ): Promise<unknown> {
   const extractor = await loadExtractor(pluginId);
-  return await runExtractor({ ...req, pluginId }, extractor, context);
+  if (typeof extractor.openSession === "function") {
+    const lease = await sessionCache.acquire(
+      buildCacheKey(req, pluginId, req.entryChain),
+      openTarget,
+      (target) => extractor.openSession!(makeExtractContext(target, signal)),
+    );
+    try {
+      return await runSession(req, pluginId, lease.session, signal);
+    } finally {
+      lease.release();
+    }
+  }
+  const target = openTarget();
+  try {
+    const context = makeExtractContext(target, signal);
+    const adapter: ExtractorSession = {
+      inspect: () => extractor.inspect(context),
+      read: (params) => extractor.read(context, params),
+      ...(typeof extractor.query === "function" ? { query: (params) => extractor.query!(context, params) } : {}),
+      ...(typeof extractor.renderImage === "function"
+        ? { renderImage: (params) => extractor.renderImage!(context, params) }
+        : {}),
+      dispose: () => {},
+    };
+    return await runSession(req, pluginId, adapter, signal);
+  } finally {
+    target.close();
+  }
 }
 
 /**
@@ -191,7 +244,10 @@ async function runForPlugin(
  */
 async function handleWithCandidateFallback(
   req: WorkerRequest,
-  context: ExtractContext,
+  file: File,
+  workspace: WorkspaceReader | undefined,
+  openTarget: () => SessionTarget,
+  signal: AbortSignal,
 ): Promise<CandidateFallbackOutcome> {
   const excluded: string[] = [];
   let firstInvalidError: AgentError | undefined;
@@ -199,7 +255,7 @@ async function handleWithCandidateFallback(
   for (let attempt = 0; attempt < MAX_ROUTE_FALLBACK_ATTEMPTS; attempt += 1) {
     let routeResult: RouteResult;
     try {
-      routeResult = await route(context.file, context.workspace, context.signal, {
+      routeResult = await route(file, workspace, signal, {
         ...(excluded.length ? { excludePluginIds: excluded } : {}),
         ...(req.requiredCapability ? { requiredCapability: req.requiredCapability } : {}),
       });
@@ -222,7 +278,7 @@ async function handleWithCandidateFallback(
     try {
       const result = req.op === "inspect" && routeResult.capabilities.length === 0
         ? { metadata: { sizeBytes: routeResult.targetSizeBytes }, targets: [] }
-        : await runForPlugin(req, routeResult.pluginId, context);
+        : await runForPlugin(req, routeResult.pluginId, openTarget, signal);
       return { route: routeResult, result };
     } catch (error) {
       if (
@@ -266,21 +322,14 @@ async function handleRequest(req: WorkerRequest): Promise<unknown> {
         throw new AgentError("invalid-argument", "Missing entryChain for extract-entry operation.");
       }
 
-      const source = new DiskBinarySource(req.filePath, req.size, name);
-      const context: ExtractContext = {
-        source,
-        file,
-        vendor,
-        ...(workspace ? { workspace, relativePath: name } : {}),
-        signal: controller.signal,
+      const openTarget = (): SessionTarget => {
+        const source = new DiskBinarySource(req.filePath!, req.size!, name);
+        return { file, source, workspace, close: () => source.close() };
       };
-      try {
-        if (req.candidateFallback) return await handleWithCandidateFallback(req, context);
-        const extractor = await loadExtractor(pluginId);
-        return await runExtractor(req, extractor, context);
-      } finally {
-        source.close();
+      if (req.candidateFallback) {
+        return await handleWithCandidateFallback(req, file, workspace, openTarget, controller.signal);
       }
+      return await runForPlugin(req, pluginId, openTarget, controller.signal);
     }
 
     const resolved = await resolveEntryChain(
@@ -288,40 +337,45 @@ async function handleRequest(req: WorkerRequest): Promise<unknown> {
       entryChain,
       controller.signal,
     );
-    try {
-      if (req.op === "route") return await route(resolved.file, resolved.workspace, controller.signal, routeOptions);
-      if (req.op === "extract-entry") return resolved.extracted!;
-
-      const context: ExtractContext = {
-        source: resolved.source,
-        file: resolved.file,
-        vendor,
-        signal: controller.signal,
-      };
-      if (req.candidateFallback) return await handleWithCandidateFallback(req, context);
-      const extractor = await loadExtractor(pluginId);
-      return await runExtractor(req, extractor, context);
-    } finally {
-      resolved.source.close();
+    if (req.op === "route") {
+      try {
+        return await route(resolved.file, resolved.workspace, controller.signal, routeOptions);
+      } finally {
+        resolved.source.close();
+      }
     }
+    if (req.op === "extract-entry") {
+      resolved.source.close();
+      return resolved.extracted!;
+    }
+
+    const openTarget = (): SessionTarget => ({
+      file: resolved.file,
+      source: resolved.source,
+      close: () => resolved.source.close(),
+    });
+    if (req.candidateFallback) {
+      return await handleWithCandidateFallback(req, resolved.file, undefined, openTarget, controller.signal);
+    }
+    return await runForPlugin(req, pluginId, openTarget, controller.signal);
   } finally {
     activeControllers.delete(req.id);
   }
 }
 
-async function runExtractor(req: WorkerRequest, extractor: StructuredExtractor, context: ExtractContext): Promise<unknown> {
-  const pluginId = req.pluginId ?? "";
+async function runSession(
+  req: WorkerRequest,
+  pluginId: string,
+  session: ExtractorSession,
+  signal: AbortSignal,
+): Promise<unknown> {
   if (req.op === "inspect") {
-    const payload: InspectPayload = await extractor.inspect(context);
-    return trimInspectPayload(payload);
+    return trimInspectPayload(await session.inspect(signal));
   }
 
   if (req.op === "read") {
     const maxBytes = normalizeMaxBytes(req.readParams?.maxBytes);
-    const result: ReadResult = await extractor.read(context, {
-      ...req.readParams,
-      maxBytes,
-    });
+    const result = await session.read({ ...req.readParams, maxBytes }, signal);
     return trimReadResult(result, maxBytes);
   }
 
@@ -329,11 +383,11 @@ async function runExtractor(req: WorkerRequest, extractor: StructuredExtractor, 
     if (!req.searchParams) {
       throw new AgentError("invalid-argument", "Missing search parameters.", { pluginId });
     }
-    return await searchExtractor(pluginId, extractor, context, req.searchParams);
+    return await searchSession(pluginId, session, signal, req.searchParams);
   }
 
   if (req.op === "query") {
-    if (typeof extractor.query !== "function") {
+    if (typeof session.query !== "function") {
       throw new AgentError(
         "unsupported-capability",
         `Plugin "${pluginId}" does not support SQL queries.`,
@@ -341,17 +395,20 @@ async function runExtractor(req: WorkerRequest, extractor: StructuredExtractor, 
       );
     }
     const maxBytes = normalizeMaxBytes(req.queryParams?.maxBytes);
-    const result: ReadResult = await extractor.query(context, {
-      sql: req.queryParams?.sql ?? "",
-      target: req.queryParams?.target,
-      cursor: req.queryParams?.cursor,
-      maxBytes,
-    });
+    const result = await session.query(
+      {
+        sql: req.queryParams?.sql ?? "",
+        target: req.queryParams?.target,
+        cursor: req.queryParams?.cursor,
+        maxBytes,
+      },
+      signal,
+    );
     return trimReadResult(result, maxBytes);
   }
 
   if (req.op === "render") {
-    if (typeof extractor.renderImage !== "function") {
+    if (typeof session.renderImage !== "function") {
       throw new AgentError(
         "unsupported-capability",
         `Plugin "${pluginId}" does not support pure-pixel rendering.`,
@@ -359,10 +416,7 @@ async function runExtractor(req: WorkerRequest, extractor: StructuredExtractor, 
       );
     }
     const maxDimension = normalizeMaxDimension(req.renderParams?.maxDimension);
-    const rgba = await extractor.renderImage(context, {
-      target: req.renderParams?.target,
-      maxDimension,
-    });
+    const rgba = await session.renderImage({ target: req.renderParams?.target, maxDimension }, signal);
     const png = encodePng(rgba, maxDimension);
     const { width, height } = readPngDimensions(png);
     return { png, width, height };

@@ -268,14 +268,26 @@ interface ExtractContext {
   readonly signal: AbortSignal;
 }
 
+interface ExtractorSession {
+  inspect(signal: AbortSignal): Promise<InspectPayload>;
+  read(params: ReadParams, signal: AbortSignal): Promise<ReadResult>;
+  query?(params: QueryParams, signal: AbortSignal): Promise<ReadResult>;
+  renderImage?(params: { readonly target?: string; readonly maxDimension: number }, signal: AbortSignal): Promise<RgbaImage>;
+  openEntry?(params: { readonly entry: string; readonly maxBytes: number }, signal: AbortSignal): Promise<ExtractedEntryFile>;
+  dispose(): void | Promise<void>;
+}
+
 interface StructuredExtractor {
   inspect(context: ExtractContext): Promise<InspectPayload>;
   read(context: ExtractContext, params: ReadParams): Promise<ReadResult>;
   query?(context: ExtractContext, params: QueryParams): Promise<ReadResult>;
   renderImage?(context: ExtractContext, params: { target?: string; maxDimension: number }): Promise<RgbaImage>;
   openEntry?(context: ExtractContext, params: { entry: string; maxBytes: number }): Promise<ExtractedEntryFile>;
+  openSession?(context: ExtractContext): Promise<ExtractorSession>;
 }
 ```
+
+- **会话级复用（`openSession`）**：重型解析器（WASM、ZIP、Office、PDF、CAD、PST 等）可通过 `@anyfile/viewer-protocol` 的 `createSessionExtractor()` 实现可选 `openSession()`，由 Agent Worker 侧有界 LRU 缓存（按 `pluginId` + 路径 + 大小 + `mtimeMs` + `entryChain` 键控，上限 8 项、60 秒空闲 TTL、在途引用计数保护）与 `searchExtractor` 复用同一已解析句柄，避免跨目标检索与连续 MCP 调用重复全量解析；`dispose()` 须幂等。
 
 - **I/O 与 XML**：不强制统一使用单一 I/O 接口，按第 11 节分级策略选用 `context.file`（惰性 `file.slice()` 或缓冲红线内小文件）或 `context.source`（`read()`、`readSync()`、`mountEmscripten()`、`filePath`）；`BinarySource` 当前仅由 Agent 宿主提供。XML 解析统一通过 `@anyfile/runtime-assets` 提供的 `"browser"` / `"node"` 条件导出只读 DOM 接口，不直接访问全局 `DOMParser`。
 - **目标与游标**：`inspect()` 返回元数据与 `targets` 索引；`target` 与 `cursor` 均为插件定义的不透明键。分页与裁剪复用 `@anyfile/viewer-protocol` 中的 `renderMarkdownTablePage`、`paginateLines`、`paginateText`、`readPagedTextDocument`、`parsePageTarget`、`markdownDocumentHeader` 与 `downscaleRgba`。

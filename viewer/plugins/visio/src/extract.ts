@@ -3,10 +3,12 @@ import { parseXmlDocument } from "@anyfile/runtime-assets/xml";
 import {
   AgentError,
   abortError,
+  createSessionExtractor,
   isViewerAbortError,
   paginateLines,
   parsePageTarget,
   type ExtractContext,
+  type ExtractorSession,
   type InspectPayload,
   type ReadResult,
   type StructuredExtractor,
@@ -93,39 +95,47 @@ async function openPages(context: ExtractContext, target?: string) {
 
 const size = ({ width, height }: PageSummary) => (width && height ? `${width} × ${height} in` : "unknown size");
 
-const visioExtractor: StructuredExtractor = {
-  async inspect(context): Promise<InspectPayload> {
-    const { format, count, pages } = await openPages(context);
-    return {
-      metadata: {
-        format,
-        pages: count,
-        pageSizes: [...new Set(pages.map(size))],
-        groups: pages.reduce((sum, page) => sum + page.groups, 0),
-        drawingElements: pages.reduce((sum, page) => sum + page.elements, 0),
-        textBlocks: pages.reduce((sum, page) => sum + page.texts.length, 0),
-      },
-      targets: pages.map((page) => ({ id: `page:${page.index + 1}`, title: `Page ${page.index + 1} (${size(page)})`, kind: "page", size: page.texts.length })),
-    };
-  },
+async function openVisioSession(context: ExtractContext): Promise<ExtractorSession> {
+  const { format, count, pages } = await openPages(context);
+  return {
+    async inspect(signal: AbortSignal): Promise<InspectPayload> {
+      if (signal.aborted) throw abortError();
+      return {
+        metadata: {
+          format,
+          pages: count,
+          pageSizes: [...new Set(pages.map(size))],
+          groups: pages.reduce((sum, page) => sum + page.groups, 0),
+          drawingElements: pages.reduce((sum, page) => sum + page.elements, 0),
+          textBlocks: pages.reduce((sum, page) => sum + page.texts.length, 0),
+        },
+        targets: pages.map((page) => ({ id: `page:${page.index + 1}`, title: `Page ${page.index + 1} (${size(page)})`, kind: "page", size: page.texts.length })),
+      };
+    },
 
-  async read(context, params): Promise<ReadResult> {
-    if (context.signal.aborted) throw abortError();
-    const { pages } = await openPages(context, params.target);
-    const needle = params.filter?.trim().toLowerCase();
-    const lines = pages.flatMap((page) => {
-      const texts = needle ? page.texts.filter((text) => text.toLowerCase().includes(needle)) : page.texts;
-      return [
-        ...(page.index > 0 && pages.length > 1 ? [""] : []),
-        `## Page ${page.index + 1}`,
-        `${size(page)} · ${page.groups} groups · ${page.elements} drawing elements · ${page.texts.length} text blocks`,
-        "",
-        ...(texts.length ? texts.map((text) => `- ${text}`) : [needle ? "(no matching text)" : "(no text)"]),
-      ];
-    });
-    const result = paginateLines(lines, params.cursor, params.maxBytes, PLUGIN_ID);
-    return { ...result, contentType: "markdown", ...(needle ? { filterApplied: true } : {}) };
-  },
-};
+    async read(params, signal: AbortSignal): Promise<ReadResult> {
+      if (signal.aborted) throw abortError();
+      const only = params.target === undefined ? undefined : parsePageTarget(params.target, count, PLUGIN_ID);
+      const selected = only === undefined ? pages : [pages[only]!];
+      const needle = params.filter?.trim().toLowerCase();
+      const lines = selected.flatMap((page) => {
+        const texts = needle ? page.texts.filter((text) => text.toLowerCase().includes(needle)) : page.texts;
+        return [
+          ...(page.index > 0 && selected.length > 1 ? [""] : []),
+          `## Page ${page.index + 1}`,
+          `${size(page)} · ${page.groups} groups · ${page.elements} drawing elements · ${page.texts.length} text blocks`,
+          "",
+          ...(texts.length ? texts.map((text) => `- ${text}`) : [needle ? "(no matching text)" : "(no text)"]),
+        ];
+      });
+      const result = paginateLines(lines, params.cursor, params.maxBytes, PLUGIN_ID);
+      return { ...result, contentType: "markdown", ...(needle ? { filterApplied: true } : {}) };
+    },
+
+    dispose() {},
+  };
+}
+
+const visioExtractor: StructuredExtractor = createSessionExtractor(openVisioSession);
 
 export default visioExtractor;

@@ -195,6 +195,28 @@ export interface ExtractedEntryFile {
   readonly mimeType?: string;
 }
 
+export interface ExtractorSession {
+  inspect(signal: AbortSignal): Promise<InspectPayload>;
+  read(params: ReadParams, signal: AbortSignal): Promise<ReadResult>;
+  query?(params: QueryParams, signal: AbortSignal): Promise<ReadResult>;
+  renderImage?(
+    params: { readonly target?: string; readonly maxDimension: number },
+    signal: AbortSignal,
+  ): Promise<RgbaImage>;
+  openEntry?(
+    params: { readonly entry: string; readonly maxBytes: number },
+    signal: AbortSignal,
+  ): Promise<ExtractedEntryFile>;
+  /** Releases any open file handles, archives, databases, or WASM documents. Must be idempotent. */
+  dispose(): void | Promise<void>;
+}
+
+export interface SessionExtractorCapabilities {
+  readonly query?: boolean;
+  readonly renderImage?: boolean;
+  readonly openEntry?: boolean;
+}
+
 export interface StructuredExtractor {
   inspect(context: ExtractContext): Promise<InspectPayload>;
   read(context: ExtractContext, params: ReadParams): Promise<ReadResult>;
@@ -211,4 +233,77 @@ export interface StructuredExtractor {
     context: ExtractContext,
     params: { readonly entry: string; readonly maxBytes: number },
   ): Promise<ExtractedEntryFile>;
+  /**
+   * Optional: opens a reusable per-file session so the Agent worker LRU cache and
+   * `searchExtractor` can run `inspect`, multiple `read`/`query`/`renderImage`/`openEntry`
+   * calls against one parsed handle instead of re-parsing the file on every call.
+   */
+  openSession?(context: ExtractContext): Promise<ExtractorSession>;
+}
+
+/**
+ * Wraps a session opener into a full `StructuredExtractor` without duplicating method bodies.
+ * One-shot calls open a session, run the operation, and dispose it in `finally`; callers that
+ * understand `openSession` (the Agent worker cache and `searchExtractor`) reuse one session.
+ */
+export function createSessionExtractor(
+  openSession: (context: ExtractContext) => Promise<ExtractorSession>,
+  capabilities: SessionExtractorCapabilities = {},
+): StructuredExtractor {
+  async function withSession<T>(
+    context: ExtractContext,
+    run: (session: ExtractorSession) => Promise<T>,
+  ): Promise<T> {
+    const session = await openSession(context);
+    try {
+      return await run(session);
+    } finally {
+      await session.dispose();
+    }
+  }
+
+  return {
+    openSession,
+    inspect: (context) => withSession(context, (session) => session.inspect(context.signal)),
+    read: (context, params) => withSession(context, (session) => session.read(params, context.signal)),
+    ...(capabilities.query
+      ? {
+          query: (context, params) =>
+            withSession(context, (session) => {
+              if (typeof session.query !== "function") {
+                throw new AgentError("unsupported-capability", "Extractor session does not support SQL queries.");
+              }
+              return session.query(params, context.signal);
+            }),
+        }
+      : {}),
+    ...(capabilities.renderImage
+      ? {
+          renderImage: (context, params) =>
+            withSession(context, (session) => {
+              if (typeof session.renderImage !== "function") {
+                throw new AgentError(
+                  "unsupported-capability",
+                  "Extractor session does not support pure-pixel rendering.",
+                );
+              }
+              return session.renderImage(params, context.signal);
+            }),
+        }
+      : {}),
+    ...(capabilities.openEntry
+      ? {
+          openEntry: (context, params) =>
+            withSession(context, (session) => {
+              if (typeof session.openEntry !== "function") {
+                throw new AgentError(
+                  "unsupported-capability",
+                  "Extractor session does not support reading embedded entries.",
+                );
+              }
+              return session.openEntry(params, context.signal);
+            }),
+        }
+      : {}),
+  };
 }

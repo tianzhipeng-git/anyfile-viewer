@@ -5,12 +5,14 @@ import {
   HARD_READ_MAX_BYTES,
   abortError,
   assertReadOnlySqliteSql,
+  createSessionExtractor,
   isViewerAbortError,
   parsePositionCursor,
   quoteSqliteIdent,
   renderMarkdownTablePage,
   truncateUtf8,
   type ExtractContext,
+  type ExtractorSession,
   type InspectPayload,
   type QueryParams,
   type ReadParams,
@@ -145,173 +147,181 @@ function materializeSheetsToSqlite(
   }
 }
 
-const excelExtractor: StructuredExtractor = {
-  async inspect(context: ExtractContext): Promise<InspectPayload> {
-    const { workbook, sheets } = await loadWorkbook(context);
-    const targets: TargetEntry[] = sheets.map((sheet) => ({
-      id: `sheet:${encodeURIComponent(sheet.name)}`,
-      title: sheet.name,
-      kind: "sheet",
-      size: sheet.rowCount,
-    }));
-    const sheetSchemas = sheets.map((sheet) => {
-      const schema = deriveSheetTableSchema(workbook.Sheets[sheet.name], sheet);
+async function openExcelSession(context: ExtractContext): Promise<ExtractorSession> {
+  const { workbook, sheets, byName } = await loadWorkbook(context);
+  const fileSize = context.source.size;
+
+  return {
+    async inspect(signal: AbortSignal): Promise<InspectPayload> {
+      if (signal.aborted) throw abortError();
+      const targets: TargetEntry[] = sheets.map((sheet) => ({
+        id: `sheet:${encodeURIComponent(sheet.name)}`,
+        title: sheet.name,
+        kind: "sheet",
+        size: sheet.rowCount,
+      }));
+      const sheetSchemas = sheets.map((sheet) => {
+        const schema = deriveSheetTableSchema(workbook.Sheets[sheet.name], sheet);
+        return {
+          name: schema.name,
+          rows: schema.rowCount,
+          dataRows: schema.dataRowCount,
+          columnCount: schema.columnCount,
+          hasHeaderRow: schema.hasHeaderRow,
+          columns: [...schema.columns],
+        };
+      });
+
       return {
-        name: schema.name,
-        rows: schema.rowCount,
-        dataRows: schema.dataRowCount,
-        columnCount: schema.columnCount,
-        hasHeaderRow: schema.hasHeaderRow,
-        columns: [...schema.columns],
+        metadata: {
+          sizeBytes: fileSize,
+          sheetCount: workbook.SheetNames.length,
+          sheetNames: workbook.SheetNames,
+          sheets: sheetSchemas,
+        },
+        targets,
       };
-    });
+    },
 
-    return {
-      metadata: {
-        sizeBytes: context.source.size,
-        sheetCount: workbook.SheetNames.length,
-        sheetNames: workbook.SheetNames,
-        sheets: sheetSchemas,
-      },
-      targets,
-    };
-  },
-
-  async read(context: ExtractContext, params: ReadParams): Promise<ReadResult> {
-    const { workbook, byName } = await loadWorkbook(context);
-    const maxBytes = Math.min(params.maxBytes, HARD_READ_MAX_BYTES);
-    const sheetName = resolveSheetName(workbook, params.target);
-    const start = parsePositionCursor(params.cursor, "row:", PLUGIN_ID);
-    const needle = params.filter?.trim().toLowerCase();
-    const filterApplied = needle ? true : undefined;
-
-    if (!sheetName) {
-      if (start > 0) {
-        throw new AgentError("target-not-found", `Cursor row ${start} is out of range.`, { pluginId: PLUGIN_ID });
-      }
-      const truncated = truncateUtf8("Workbook contains no worksheets.", maxBytes);
-      return {
-        content: truncated.text,
-        contentType: "markdown",
-        truncated: truncated.truncated,
-        ...(filterApplied !== undefined ? { filterApplied } : {}),
-      };
-    }
-
-    const sheet = workbook.Sheets[sheetName];
-    const metrics = byName.get(sheetName);
-    if (!metrics || metrics.rowCount === 0 || metrics.columnCount === 0) {
-      if (start > 0) {
-        throw new AgentError("target-not-found", `Cursor row ${start} is out of range.`, { pluginId: PLUGIN_ID });
-      }
-      const truncated = truncateUtf8(`Worksheet "${sheetName}" is empty.`, maxBytes);
-      return {
-        content: truncated.text,
-        contentType: "markdown",
-        truncated: truncated.truncated,
-        ...(filterApplied !== undefined ? { filterApplied } : {}),
-      };
-    }
-
-    if (start > metrics.rowCount) {
-      throw new AgentError("target-not-found", `Cursor row ${start} is out of range.`, { pluginId: PLUGIN_ID });
-    }
-
-    const data = getDenseData(sheet);
-    const columns = ["Row", ...Array.from({ length: metrics.columnCount }, (_, index) => columnLabel(index + 1))];
-
-    function* rowGenerator(): Generator<readonly string[] | null> {
-      for (let index = start; index < metrics!.rowCount; index += 1) {
-        const formatted = [String(index + 1), ...readDenseRow(data, index, metrics!.columnCount)];
-        if (needle && !formatted.some((cell) => cell.toLowerCase().includes(needle))) {
-          yield null;
-        } else {
-          yield formatted;
-        }
-      }
-    }
-
-    const result = renderMarkdownTablePage({
-      columns,
-      rows: rowGenerator(),
-      start,
-      maxBytes,
-      cursorPrefix: "row:",
-    });
-
-    return {
-      ...result,
-      ...(filterApplied !== undefined ? { filterApplied } : {}),
-    };
-  },
-
-  async query(context: ExtractContext, params: QueryParams): Promise<ReadResult> {
-    if (context.signal.aborted) throw abortError();
-    const sql = assertReadOnlySqliteSql(params.sql, PLUGIN_ID);
-    const start = parsePositionCursor(params.cursor, "row:", PLUGIN_ID);
-    const maxBytes = Math.min(params.maxBytes, HARD_READ_MAX_BYTES);
-
-    const { workbook, sheets, byName } = await loadWorkbook(context);
-    let targetSheets: readonly SheetMetrics[];
-    if (params.target !== undefined) {
+    async read(params: ReadParams, signal: AbortSignal): Promise<ReadResult> {
+      if (signal.aborted) throw abortError();
+      const maxBytes = Math.min(params.maxBytes, HARD_READ_MAX_BYTES);
       const sheetName = resolveSheetName(workbook, params.target);
-      const metrics = sheetName ? byName.get(sheetName) : undefined;
-      targetSheets = metrics ? [metrics] : [];
-    } else {
-      targetSheets = sheets;
-    }
+      const start = parsePositionCursor(params.cursor, "row:", PLUGIN_ID);
+      const needle = params.filter?.trim().toLowerCase();
+      const filterApplied = needle ? true : undefined;
 
-    const db = new DatabaseSync(":memory:", { allowExtension: false, readBigInts: true });
-    try {
-      materializeSheetsToSqlite(db, workbook, targetSheets, context.signal);
-      db.exec("PRAGMA query_only = ON");
-
-      let statement: StatementSync;
-      try {
-        statement = db.prepare(sql);
-      } catch (error) {
-        const message = error instanceof Error ? error.message : "Invalid SQL query.";
-        const code = /readonly|attempt to write|not authorized/i.test(message)
-          ? "unsupported-capability"
-          : "invalid-argument";
-        throw new AgentError(code, message, { pluginId: PLUGIN_ID, cause: error });
+      if (!sheetName) {
+        if (start > 0) {
+          throw new AgentError("target-not-found", `Cursor row ${start} is out of range.`, { pluginId: PLUGIN_ID });
+        }
+        const truncated = truncateUtf8("Workbook contains no worksheets.", maxBytes);
+        return {
+          content: truncated.text,
+          contentType: "markdown",
+          truncated: truncated.truncated,
+          ...(filterApplied !== undefined ? { filterApplied } : {}),
+        };
       }
 
-      statement.setReturnArrays(true);
-      const columns = statement.columns().map((column) => column.name);
-      if (columns.length === 0) {
-        return { content: "(statement returned no columns)", contentType: "markdown", truncated: false };
+      const sheet = workbook.Sheets[sheetName];
+      const metrics = byName.get(sheetName);
+      if (!metrics || metrics.rowCount === 0 || metrics.columnCount === 0) {
+        if (start > 0) {
+          throw new AgentError("target-not-found", `Cursor row ${start} is out of range.`, { pluginId: PLUGIN_ID });
+        }
+        const truncated = truncateUtf8(`Worksheet "${sheetName}" is empty.`, maxBytes);
+        return {
+          content: truncated.text,
+          contentType: "markdown",
+          truncated: truncated.truncated,
+          ...(filterApplied !== undefined ? { filterApplied } : {}),
+        };
       }
 
-      function* rows() {
-        let index = 0;
-        try {
-          for (const cells of statement.iterate() as Iterable<unknown[]>) {
-            if (context.signal.aborted) throw abortError();
-            if (index++ < start) continue;
-            yield cells;
+      if (start > metrics.rowCount) {
+        throw new AgentError("target-not-found", `Cursor row ${start} is out of range.`, { pluginId: PLUGIN_ID });
+      }
+
+      const data = getDenseData(sheet);
+      const columns = ["Row", ...Array.from({ length: metrics.columnCount }, (_, index) => columnLabel(index + 1))];
+
+      function* rowGenerator(): Generator<readonly string[] | null> {
+        for (let index = start; index < metrics!.rowCount; index += 1) {
+          const formatted = [String(index + 1), ...readDenseRow(data, index, metrics!.columnCount)];
+          if (needle && !formatted.some((cell) => cell.toLowerCase().includes(needle))) {
+            yield null;
+          } else {
+            yield formatted;
           }
-        } catch (error) {
-          if (isViewerAbortError(error)) throw error;
-          const message = error instanceof Error ? error.message : "SQL query execution failed.";
-          const code = /readonly|attempt to write|not authorized/i.test(message)
-            ? "unsupported-capability"
-            : "invalid-file";
-          throw new AgentError(code, message, { pluginId: PLUGIN_ID, cause: error });
         }
       }
 
-      return renderMarkdownTablePage({
+      const result = renderMarkdownTablePage({
         columns,
-        rows: rows(),
+        rows: rowGenerator(),
         start,
         maxBytes,
         cursorPrefix: "row:",
       });
-    } finally {
-      db.close();
-    }
-  },
-};
+
+      return {
+        ...result,
+        ...(filterApplied !== undefined ? { filterApplied } : {}),
+      };
+    },
+
+    async query(params: QueryParams, signal: AbortSignal): Promise<ReadResult> {
+      if (signal.aborted) throw abortError();
+      const sql = assertReadOnlySqliteSql(params.sql, PLUGIN_ID);
+      const start = parsePositionCursor(params.cursor, "row:", PLUGIN_ID);
+      const maxBytes = Math.min(params.maxBytes, HARD_READ_MAX_BYTES);
+
+      let targetSheets: readonly SheetMetrics[];
+      if (params.target !== undefined) {
+        const sheetName = resolveSheetName(workbook, params.target);
+        const metrics = sheetName ? byName.get(sheetName) : undefined;
+        targetSheets = metrics ? [metrics] : [];
+      } else {
+        targetSheets = sheets;
+      }
+
+      const db = new DatabaseSync(":memory:", { allowExtension: false, readBigInts: true });
+      try {
+        materializeSheetsToSqlite(db, workbook, targetSheets, signal);
+        db.exec("PRAGMA query_only = ON");
+
+        let statement: StatementSync;
+        try {
+          statement = db.prepare(sql);
+        } catch (error) {
+          const message = error instanceof Error ? error.message : "Invalid SQL query.";
+          const code = /readonly|attempt to write|not authorized/i.test(message)
+            ? "unsupported-capability"
+            : "invalid-argument";
+          throw new AgentError(code, message, { pluginId: PLUGIN_ID, cause: error });
+        }
+
+        statement.setReturnArrays(true);
+        const columns = statement.columns().map((column) => column.name);
+        if (columns.length === 0) {
+          return { content: "(statement returned no columns)", contentType: "markdown", truncated: false };
+        }
+
+        function* rows() {
+          let index = 0;
+          try {
+            for (const cells of statement.iterate() as Iterable<unknown[]>) {
+              if (signal.aborted) throw abortError();
+              if (index++ < start) continue;
+              yield cells;
+            }
+          } catch (error) {
+            if (isViewerAbortError(error)) throw error;
+            const message = error instanceof Error ? error.message : "SQL query execution failed.";
+            const code = /readonly|attempt to write|not authorized/i.test(message)
+              ? "unsupported-capability"
+              : "invalid-file";
+            throw new AgentError(code, message, { pluginId: PLUGIN_ID, cause: error });
+          }
+        }
+
+        return renderMarkdownTablePage({
+          columns,
+          rows: rows(),
+          start,
+          maxBytes,
+          cursorPrefix: "row:",
+        });
+      } finally {
+        db.close();
+      }
+    },
+
+    dispose() {},
+  };
+}
+
+const excelExtractor: StructuredExtractor = createSessionExtractor(openExcelSession, { query: true });
 
 export default excelExtractor;
