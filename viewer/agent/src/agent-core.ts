@@ -15,7 +15,12 @@ import { ChromiumRenderer } from "./chromium-renderer";
 import { normalizeMaxDimension } from "./png";
 import { DEFAULT_SEARCH_TIMEOUT_MS, normalizeSearchParams, type SearchParams, type SearchResult } from "./search";
 import { isWithinAllowedRoots, listAllowedDirectory, resolveAllowedFile, type AllowedDirectoryEntry } from "./security";
-import type { CandidateFallbackOutcome, RouteResult, WorkerRequest } from "./worker-types";
+import {
+  MAX_ROUTE_FALLBACK_ATTEMPTS,
+  type CandidateFallbackOutcome,
+  type RouteResult,
+  type WorkerRequest,
+} from "./worker-types";
 import { DEFAULT_RENDER_TIMEOUT_MS, ExtractWorkerPool, type WorkerPoolOptions } from "./worker-pool";
 
 export interface AgentServiceOptions extends WorkerPoolOptions {
@@ -164,15 +169,6 @@ export class AgentService {
     };
   }
 
-  /** Checks the path against the allow-list, then routes it inside the worker. */
-  private async open(
-    inputPath: string,
-    entries?: readonly string[],
-  ): Promise<{ readonly file: FileRequest; readonly route: RouteResult }> {
-    const file = await this.fileRequest(inputPath, entries);
-    return { file, route: await this.pool.call<RouteResult>({ op: "route", ...file }) };
-  }
-
   /**
    * Runs one operation with in-worker candidate fallback: the worker routes the file, runs the
    * operation, and retries remaining candidates (with content-based magic re-probing) when a
@@ -195,6 +191,51 @@ export class AgentService {
       },
       options,
     );
+  }
+
+  /**
+   * Host-side candidate fallback for operations that can run in either the worker or Chromium:
+   * routes the file, runs the callback, and excludes the candidate (re-routing by extension then
+   * content magic) when it fails with `invalid-file`.
+   */
+  private async withRouteFallback<T>(
+    inputPath: string,
+    entries: readonly string[] | undefined,
+    run: (file: FileRequest, route: RouteResult) => Promise<T>,
+  ): Promise<{ readonly route: RouteResult; readonly result: T }> {
+    const file = await this.fileRequest(inputPath, entries);
+    const excluded: string[] = [];
+    let firstInvalidError: AgentError | undefined;
+    for (let attempt = 0; attempt < MAX_ROUTE_FALLBACK_ATTEMPTS; attempt += 1) {
+      let route: RouteResult;
+      try {
+        route = await this.pool.call<RouteResult>({
+          op: "route",
+          ...file,
+          ...(excluded.length ? { excludePluginIds: excluded } : {}),
+        });
+      } catch (error) {
+        if (firstInvalidError && error instanceof AgentError && error.code === "invalid-file") {
+          throw firstInvalidError;
+        }
+        throw error;
+      }
+      try {
+        return { route, result: await run(file, route) };
+      } catch (error) {
+        if (
+          error instanceof AgentError
+          && error.code === "invalid-file"
+          && !excluded.includes(route.pluginId)
+        ) {
+          firstInvalidError ??= error;
+          excluded.push(route.pluginId);
+          continue;
+        }
+        throw error;
+      }
+    }
+    throw firstInvalidError ?? new AgentError("invalid-file", "No viewer recognizes this file.");
   }
 
   /**
@@ -287,61 +328,66 @@ export class AgentService {
   }
 
   async renderFile(inputPath: string, params: RenderParams = {}): Promise<RenderResult> {
-    const { file, route } = await this.open(inputPath, params.entries);
     const maxDimension = normalizeMaxDimension(params.maxDimension);
+    const { result } = await this.withRouteFallback<RenderResult>(
+      inputPath,
+      params.entries,
+      async (file, route) => {
+        if (route.capabilities.includes("render")) {
+          const rendered = await this.pool.call<{ readonly png: Uint8Array; readonly width: number; readonly height: number }>(
+            {
+              op: "render",
+              pluginId: route.pluginId,
+              ...file,
+              renderParams: { target: params.target, maxDimension },
+            },
+            { timeoutMs: DEFAULT_RENDER_TIMEOUT_MS },
+          );
+          return {
+            png: rendered.png instanceof Uint8Array ? rendered.png : new Uint8Array(rendered.png),
+            width: rendered.width,
+            height: rendered.height,
+            pluginId: route.pluginId,
+            engine: "node-pixel",
+          };
+        }
 
-    if (route.capabilities.includes("render")) {
-      const rendered = await this.pool.call<{ readonly png: Uint8Array; readonly width: number; readonly height: number }>(
-        {
-          op: "render",
+        if (file.entryChain?.length) {
+          const extracted = await this.pool.call<ExtractedEntryFile>({ op: "extract-entry", ...file });
+          const fileBytes = extracted.bytes instanceof Uint8Array ? extracted.bytes : new Uint8Array(extracted.bytes);
+          const rendered = await this.chromium.render({
+            pluginId: route.pluginId,
+            fileBytes,
+            fileName: extracted.name,
+            size: fileBytes.byteLength,
+            mtimeMs: 0,
+            target: params.target,
+            maxDimension,
+          });
+          return {
+            ...rendered,
+            pluginId: route.pluginId,
+            engine: "chromium",
+          };
+        }
+
+        const rendered = await this.chromium.render({
           pluginId: route.pluginId,
-          ...file,
-          renderParams: { target: params.target, maxDimension },
-        },
-        { timeoutMs: DEFAULT_RENDER_TIMEOUT_MS },
-      );
-      return {
-        png: rendered.png instanceof Uint8Array ? rendered.png : new Uint8Array(rendered.png),
-        width: rendered.width,
-        height: rendered.height,
-        pluginId: route.pluginId,
-        engine: "node-pixel",
-      };
-    }
-
-    if (file.entryChain?.length) {
-      const extracted = await this.pool.call<ExtractedEntryFile>({ op: "extract-entry", ...file });
-      const fileBytes = extracted.bytes instanceof Uint8Array ? extracted.bytes : new Uint8Array(extracted.bytes);
-      const rendered = await this.chromium.render({
-        pluginId: route.pluginId,
-        fileBytes,
-        fileName: extracted.name,
-        size: fileBytes.byteLength,
-        mtimeMs: 0,
-        target: params.target,
-        maxDimension,
-      });
-      return {
-        ...rendered,
-        pluginId: route.pluginId,
-        engine: "chromium",
-      };
-    }
-
-    const rendered = await this.chromium.render({
-      pluginId: route.pluginId,
-      filePath: file.filePath!,
-      size: file.size ?? 0,
-      mtimeMs: file.mtimeMs ?? 0,
-      workspaceRoot: file.workspaceRoot,
-      target: params.target,
-      maxDimension,
-    });
-    return {
-      ...rendered,
-      pluginId: route.pluginId,
-      engine: "chromium",
-    };
+          filePath: file.filePath!,
+          size: file.size ?? 0,
+          mtimeMs: file.mtimeMs ?? 0,
+          workspaceRoot: file.workspaceRoot,
+          target: params.target,
+          maxDimension,
+        });
+        return {
+          ...rendered,
+          pluginId: route.pluginId,
+          engine: "chromium",
+        };
+      },
+    );
+    return result;
   }
 
   async renderFileBatch(inputPath: string, params: RenderBatchParams): Promise<RenderBatchResult> {
@@ -359,80 +405,92 @@ export class AgentService {
       );
     }
 
-    const { file, route } = await this.open(inputPath, params.entries);
     const maxDimension = normalizeMaxDimension(params.maxDimension);
-
-    if (route.capabilities.includes("render")) {
-      const items: RenderBatchItem[] = [];
-      for (const target of targets) {
-        try {
-          const rendered = await this.pool.call<{ readonly png: Uint8Array; readonly width: number; readonly height: number }>(
-            {
-              op: "render",
-              pluginId: route.pluginId,
-              ...file,
-              renderParams: { target, maxDimension },
-            },
-            { timeoutMs: DEFAULT_RENDER_TIMEOUT_MS },
-          );
-          items.push({
-            target,
-            result: {
-              png: rendered.png instanceof Uint8Array ? rendered.png : new Uint8Array(rendered.png),
-              width: rendered.width,
-              height: rendered.height,
-              pluginId: route.pluginId,
-              engine: "node-pixel",
-            },
-          });
-        } catch (error) {
-          items.push({ target, error: toAgentFileError(error) });
-        }
-      }
-      return { pluginId: route.pluginId, engine: "node-pixel", items };
-    }
-
-    const batchRequest = file.entryChain?.length
-      ? await (async () => {
-          const extracted = await this.pool.call<ExtractedEntryFile>({ op: "extract-entry", ...file });
-          const fileBytes = extracted.bytes instanceof Uint8Array ? extracted.bytes : new Uint8Array(extracted.bytes);
-          return {
-            pluginId: route.pluginId,
-            fileBytes,
-            fileName: extracted.name,
-            size: fileBytes.byteLength,
-            mtimeMs: 0,
-            targets,
-            maxDimension,
-          };
-        })()
-      : {
-          pluginId: route.pluginId,
-          filePath: file.filePath!,
-          size: file.size ?? 0,
-          mtimeMs: file.mtimeMs ?? 0,
-          workspaceRoot: file.workspaceRoot,
-          targets,
-          maxDimension,
-        };
-
-    const renderedItems = await this.chromium.renderBatch(batchRequest);
-    return {
-      pluginId: route.pluginId,
-      engine: "chromium",
-      items: renderedItems.map((item) =>
-        item.result
-          ? {
-              target: item.target,
-              result: {
-                ...item.result,
-                pluginId: route.pluginId,
-                engine: "chromium",
-              },
+    const { result } = await this.withRouteFallback<RenderBatchResult>(
+      inputPath,
+      params.entries,
+      async (file, route) => {
+        if (route.capabilities.includes("render")) {
+          const items: RenderBatchItem[] = [];
+          let firstInvalidError: AgentError | undefined;
+          for (const target of targets) {
+            try {
+              const rendered = await this.pool.call<{ readonly png: Uint8Array; readonly width: number; readonly height: number }>(
+                {
+                  op: "render",
+                  pluginId: route.pluginId,
+                  ...file,
+                  renderParams: { target, maxDimension },
+                },
+                { timeoutMs: DEFAULT_RENDER_TIMEOUT_MS },
+              );
+              items.push({
+                target,
+                result: {
+                  png: rendered.png instanceof Uint8Array ? rendered.png : new Uint8Array(rendered.png),
+                  width: rendered.width,
+                  height: rendered.height,
+                  pluginId: route.pluginId,
+                  engine: "node-pixel",
+                },
+              });
+            } catch (error) {
+              if (error instanceof AgentError && error.code === "invalid-file") {
+                firstInvalidError ??= error;
+              }
+              items.push({ target, error: toAgentFileError(error) });
             }
-          : { target: item.target, error: item.error },
-      ),
-    };
+          }
+          if (firstInvalidError && items.every((item) => item.error?.code === "invalid-file")) {
+            throw firstInvalidError;
+          }
+          return { pluginId: route.pluginId, engine: "node-pixel", items };
+        }
+
+        const batchRequest = file.entryChain?.length
+          ? await (async () => {
+              const extracted = await this.pool.call<ExtractedEntryFile>({ op: "extract-entry", ...file });
+              const fileBytes = extracted.bytes instanceof Uint8Array ? extracted.bytes : new Uint8Array(extracted.bytes);
+              return {
+                pluginId: route.pluginId,
+                fileBytes,
+                fileName: extracted.name,
+                size: fileBytes.byteLength,
+                mtimeMs: 0,
+                targets,
+                maxDimension,
+              };
+            })()
+          : {
+              pluginId: route.pluginId,
+              filePath: file.filePath!,
+              size: file.size ?? 0,
+              mtimeMs: file.mtimeMs ?? 0,
+              workspaceRoot: file.workspaceRoot,
+              targets,
+              maxDimension,
+            };
+
+        const renderedItems = await this.chromium.renderBatch(batchRequest);
+        return {
+          pluginId: route.pluginId,
+          engine: "chromium",
+          items: renderedItems.map((item) =>
+            item.result
+              ? {
+                  target: item.target,
+                  result: {
+                    ...item.result,
+                    pluginId: route.pluginId,
+                    engine: "chromium",
+                  },
+                }
+              : { target: item.target, error: item.error },
+          ),
+        };
+      },
+    );
+    return result;
   }
 
   async dispose(): Promise<void> {
