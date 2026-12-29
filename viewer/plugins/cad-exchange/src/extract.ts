@@ -3,11 +3,12 @@ import {
   AgentError,
   DEFAULT_READ_MAX_BYTES,
   abortError,
+  createSessionExtractor,
   escapeMarkdownCell,
   isViewerAbortError,
   paginateLines,
-  type BinarySource,
   type ExtractContext,
+  type ExtractorSession,
   type InspectPayload,
   type JsonValue,
   type ReadParams,
@@ -63,7 +64,6 @@ interface CadAnalysis {
 }
 
 let kernelPromise: Promise<OcctKernel> | undefined;
-const analysisCache = new WeakMap<BinarySource, Promise<CadAnalysis>>();
 
 function loadKernel(context: ExtractContext): Promise<OcctKernel> {
   kernelPromise ??= (async () => {
@@ -267,31 +267,8 @@ async function runAnalyzeCad(context: ExtractContext): Promise<CadAnalysis> {
   };
 }
 
-async function analyzeCad(context: ExtractContext): Promise<CadAnalysis> {
-  if (context.signal.aborted) throw abortError();
-  let pending = analysisCache.get(context.source);
-  if (!pending) {
-    pending = runAnalyzeCad(context);
-    analysisCache.set(context.source, pending);
-    pending.catch(() => {
-      if (analysisCache.get(context.source) === pending) {
-        analysisCache.delete(context.source);
-      }
-    });
-  }
-  const analysis = await pending;
-  if (context.signal.aborted) throw abortError();
-  return analysis;
-}
-
 async function readHeaderOnly(context: ExtractContext): Promise<CadHeaderInfo | null> {
   if (context.signal.aborted) throw abortError();
-  const cached = analysisCache.get(context.source);
-  if (cached) {
-    const analysis = await cached;
-    if (context.signal.aborted) throw abortError();
-    return analysis.header;
-  }
   if (context.source.size > INPUT_LIMIT) {
     throw new AgentError("resource-limit", "CAD input exceeds the 128 MiB size limit.", { pluginId: PLUGIN_ID });
   }
@@ -445,65 +422,83 @@ function buildMeshLines(analysis: CadAnalysis): string[] {
   return lines;
 }
 
-const cadExchangeExtractor: StructuredExtractor = {
-  async inspect(context: ExtractContext): Promise<InspectPayload> {
-    const analysis = await analyzeCad(context);
-    const targets: TargetEntry[] = [
-      { id: "summary", title: "CAD Model Summary", kind: "entry" },
-      ...(analysis.header ? [{ id: "header", title: "CAD Header", kind: "entry" } satisfies TargetEntry] : []),
-      { id: "tree", title: "Assembly Tree", kind: "entry", size: analysis.nodeCount },
-      { id: "meshes", title: "Meshes", kind: "table", size: analysis.meshes.length },
-    ];
-    return { metadata: buildMetadata(analysis), targets };
-  },
+async function openCadExchangeSession(context: ExtractContext): Promise<ExtractorSession> {
+  if (context.signal.aborted) throw abortError();
+  let cachedAnalysis: CadAnalysis | undefined;
 
-  async read(context: ExtractContext, params: ReadParams): Promise<ReadResult> {
-    const target = params.target?.trim() || "summary";
+  async function getAnalysis(signal: AbortSignal): Promise<CadAnalysis> {
+    if (signal.aborted) throw abortError();
+    if (!cachedAnalysis) {
+      cachedAnalysis = await runAnalyzeCad({ ...context, signal });
+    }
+    return cachedAnalysis;
+  }
 
-    let lines: string[];
-    let contentType: ReadResult["contentType"] = "markdown";
+  return {
+    async inspect(signal: AbortSignal): Promise<InspectPayload> {
+      const analysis = await getAnalysis(signal);
+      const targets: TargetEntry[] = [
+        { id: "summary", title: "CAD Model Summary", kind: "entry" },
+        ...(analysis.header ? [{ id: "header", title: "CAD Header", kind: "entry" } satisfies TargetEntry] : []),
+        { id: "tree", title: "Assembly Tree", kind: "entry", size: analysis.nodeCount },
+        { id: "meshes", title: "Meshes", kind: "table", size: analysis.meshes.length },
+      ];
+      return { metadata: buildMetadata(analysis), targets };
+    },
 
-    if (target === "header") {
-      const header = await readHeaderOnly(context);
-      if (!header) {
-        throw new AgentError("target-not-found", "No CAD header metadata available.", { pluginId: PLUGIN_ID });
-      }
-      lines = JSON.stringify(headerToJson(header), null, 2).split("\n");
-      contentType = "json";
-    } else if (target === "summary" || target === "tree" || target === "meshes") {
-      const analysis = await analyzeCad(context);
-      if (target === "summary") {
-        lines = buildSummaryLines(analysis);
-      } else if (target === "tree") {
-        lines = buildTreeLines(analysis);
+    async read(params: ReadParams, signal: AbortSignal): Promise<ReadResult> {
+      if (signal.aborted) throw abortError();
+      const target = params.target?.trim() || "summary";
+
+      let lines: string[];
+      let contentType: ReadResult["contentType"] = "markdown";
+
+      if (target === "header") {
+        const header = cachedAnalysis ? cachedAnalysis.header : await readHeaderOnly({ ...context, signal });
+        if (!header) {
+          throw new AgentError("target-not-found", "No CAD header metadata available.", { pluginId: PLUGIN_ID });
+        }
+        lines = JSON.stringify(headerToJson(header), null, 2).split("\n");
+        contentType = "json";
+      } else if (target === "summary" || target === "tree" || target === "meshes") {
+        const analysis = await getAnalysis(signal);
+        if (target === "summary") {
+          lines = buildSummaryLines(analysis);
+        } else if (target === "tree") {
+          lines = buildTreeLines(analysis);
+        } else {
+          lines = buildMeshLines(analysis);
+        }
       } else {
-        lines = buildMeshLines(analysis);
+        throw new AgentError("target-not-found", `CAD target not found: "${target}".`, { pluginId: PLUGIN_ID });
       }
-    } else {
-      throw new AgentError("target-not-found", `CAD target not found: "${target}".`, { pluginId: PLUGIN_ID });
-    }
 
-    let filterApplied: boolean | undefined;
-    if (params.filter && params.filter.trim().length > 0) {
-      const needle = params.filter.toLowerCase();
-      lines = lines.filter((line) => line.toLowerCase().includes(needle));
-      filterApplied = true;
-    }
+      let filterApplied: boolean | undefined;
+      if (params.filter && params.filter.trim().length > 0) {
+        const needle = params.filter.toLowerCase();
+        lines = lines.filter((line) => line.toLowerCase().includes(needle));
+        filterApplied = true;
+      }
 
-    const page = paginateLines(lines, params.cursor, params.maxBytes ?? DEFAULT_READ_MAX_BYTES, PLUGIN_ID);
-    const resolvedType =
-      contentType === "json" && (page.truncated || Boolean(params.cursor) || Boolean(filterApplied))
-        ? "text"
-        : contentType;
+      const page = paginateLines(lines, params.cursor, params.maxBytes ?? DEFAULT_READ_MAX_BYTES, PLUGIN_ID);
+      const resolvedType =
+        contentType === "json" && (page.truncated || Boolean(params.cursor) || Boolean(filterApplied))
+          ? "text"
+          : contentType;
 
-    return {
-      content: page.content,
-      contentType: resolvedType,
-      ...(page.nextCursor ? { nextCursor: page.nextCursor } : {}),
-      truncated: page.truncated,
-      ...(filterApplied !== undefined ? { filterApplied } : {}),
-    };
-  },
-};
+      return {
+        content: page.content,
+        contentType: resolvedType,
+        ...(page.nextCursor ? { nextCursor: page.nextCursor } : {}),
+        truncated: page.truncated,
+        ...(filterApplied !== undefined ? { filterApplied } : {}),
+      };
+    },
+
+    dispose() {},
+  };
+}
+
+const cadExchangeExtractor: StructuredExtractor = createSessionExtractor(openCadExchangeSession);
 
 export default cadExchangeExtractor;

@@ -2,12 +2,14 @@ import DxfParser from "dxf-parser";
 import {
   AgentError,
   abortError,
+  createSessionExtractor,
   DEFAULT_READ_MAX_BYTES,
   escapeMarkdownCell,
   isViewerAbortError,
   paginateLines,
   readBlob,
   type ExtractContext,
+  type ExtractorSession,
   type InspectPayload,
   type JsonValue,
   type ReadParams,
@@ -399,98 +401,95 @@ function buildDxfLines(analysis: DxfAnalysis, target: string): string[] {
   throw new AgentError("target-not-found", `DXF target not found: "${target}".`, { pluginId: PLUGIN_ID });
 }
 
-const cad2dExtractor: StructuredExtractor = {
-  async inspect(context: ExtractContext): Promise<InspectPayload> {
-    let analysis: DxfAnalysis;
-    try {
-      analysis = await analyzeDxf(context);
-    } catch (error) {
-      if (error instanceof AgentError || isViewerAbortError(error)) throw error;
-      throw new AgentError("invalid-file", error instanceof Error ? error.message : "Failed to inspect DXF.", {
-        pluginId: PLUGIN_ID,
-        cause: error,
-      });
-    }
+async function openCad2dSession(context: ExtractContext): Promise<ExtractorSession> {
+  let analysis: DxfAnalysis;
+  try {
+    analysis = await analyzeDxf(context);
+  } catch (error) {
+    if (error instanceof AgentError || isViewerAbortError(error)) throw error;
+    throw new AgentError("invalid-file", error instanceof Error ? error.message : "Failed to parse DXF.", {
+      pluginId: PLUGIN_ID,
+      cause: error,
+    });
+  }
 
-    const metadata: Record<string, JsonValue> = {
-      format: "dxf",
-      encoding: analysis.encoding,
-      ...(analysis.acadVersion ? { acadVersion: analysis.acadVersion } : {}),
-      ...(analysis.units ? { units: analysis.units } : {}),
-      sizeBytes: analysis.sizeBytes,
-      layerCount: analysis.layers.length,
-      blockCount: analysis.blocks.length,
-      entityCount: analysis.rawEntityCount,
-      primitiveCount: analysis.primitiveCount,
-      textCount: analysis.texts.length,
-      bounds: {
-        minX: analysis.bounds.minX,
-        minY: analysis.bounds.minY,
-        maxX: analysis.bounds.maxX,
-        maxY: analysis.bounds.maxY,
-        width: analysis.bounds.width,
-        height: analysis.bounds.height,
-      },
-    };
+  return {
+    async inspect(signal: AbortSignal): Promise<InspectPayload> {
+      if (signal.aborted) throw abortError();
+      const metadata: Record<string, JsonValue> = {
+        format: "dxf",
+        encoding: analysis.encoding,
+        ...(analysis.acadVersion ? { acadVersion: analysis.acadVersion } : {}),
+        ...(analysis.units ? { units: analysis.units } : {}),
+        sizeBytes: analysis.sizeBytes,
+        layerCount: analysis.layers.length,
+        blockCount: analysis.blocks.length,
+        entityCount: analysis.rawEntityCount,
+        primitiveCount: analysis.primitiveCount,
+        textCount: analysis.texts.length,
+        bounds: {
+          minX: analysis.bounds.minX,
+          minY: analysis.bounds.minY,
+          maxX: analysis.bounds.maxX,
+          maxY: analysis.bounds.maxY,
+          width: analysis.bounds.width,
+          height: analysis.bounds.height,
+        },
+      };
 
-    const targets: TargetEntry[] = [
-      { id: "summary", title: "Drawing Summary", kind: "entry" },
-      { id: "layers", title: "Layers", kind: "table", size: analysis.layers.length },
-      { id: "entities", title: "Entity & Primitive Counts", kind: "table", size: analysis.entityTypes.length },
-    ];
-    if (analysis.texts.length > 0) {
-      targets.push({ id: "texts", title: "Text Annotations", kind: "table", size: analysis.texts.length });
-    }
-    if (analysis.blocks.length > 0) {
-      targets.push({ id: "blocks", title: "Block Definitions", kind: "table", size: analysis.blocks.length });
-    }
-    for (const layer of analysis.layers.slice(0, MAX_LAYER_TARGETS)) {
-      targets.push({
-        id: `layer:${layer.name}`,
-        title: `Layer ${layer.name}`,
-        kind: "layer",
-        size: layer.primitiveCount || layer.entityCount,
-      });
-    }
+      const targets: TargetEntry[] = [
+        { id: "summary", title: "Drawing Summary", kind: "entry" },
+        { id: "layers", title: "Layers", kind: "table", size: analysis.layers.length },
+        { id: "entities", title: "Entity & Primitive Counts", kind: "table", size: analysis.entityTypes.length },
+      ];
+      if (analysis.texts.length > 0) {
+        targets.push({ id: "texts", title: "Text Annotations", kind: "table", size: analysis.texts.length });
+      }
+      if (analysis.blocks.length > 0) {
+        targets.push({ id: "blocks", title: "Block Definitions", kind: "table", size: analysis.blocks.length });
+      }
+      for (const layer of analysis.layers.slice(0, MAX_LAYER_TARGETS)) {
+        targets.push({
+          id: `layer:${layer.name}`,
+          title: `Layer ${layer.name}`,
+          kind: "layer",
+          size: layer.primitiveCount || layer.entityCount,
+        });
+      }
 
-    return {
-      metadata,
-      targets,
-      ...(analysis.layers.length > MAX_LAYER_TARGETS ? { targetsTruncated: true } : {}),
-    };
-  },
+      return {
+        metadata,
+        targets,
+        ...(analysis.layers.length > MAX_LAYER_TARGETS ? { targetsTruncated: true } : {}),
+      };
+    },
 
-  async read(context: ExtractContext, params: ReadParams): Promise<ReadResult> {
-    let analysis: DxfAnalysis;
-    try {
-      analysis = await analyzeDxf(context);
-    } catch (error) {
-      if (error instanceof AgentError || isViewerAbortError(error)) throw error;
-      throw new AgentError("invalid-file", error instanceof Error ? error.message : "Failed to read DXF.", {
-        pluginId: PLUGIN_ID,
-        cause: error,
-      });
-    }
+    async read(params: ReadParams, signal: AbortSignal): Promise<ReadResult> {
+      if (signal.aborted) throw abortError();
+      const target = params.target?.trim() || "summary";
+      let lines = buildDxfLines(analysis, target);
 
-    const target = params.target?.trim() || "summary";
-    let lines = buildDxfLines(analysis, target);
+      let filterApplied: boolean | undefined;
+      if (params.filter && params.filter.trim().length > 0) {
+        const needle = params.filter.toLowerCase();
+        lines = lines.filter((line) => line.toLowerCase().includes(needle));
+        filterApplied = true;
+      }
 
-    let filterApplied: boolean | undefined;
-    if (params.filter && params.filter.trim().length > 0) {
-      const needle = params.filter.toLowerCase();
-      lines = lines.filter((line) => line.toLowerCase().includes(needle));
-      filterApplied = true;
-    }
+      const page = paginateLines(lines, params.cursor, params.maxBytes ?? DEFAULT_READ_MAX_BYTES, PLUGIN_ID);
+      return {
+        content: page.content,
+        contentType: "markdown",
+        ...(page.nextCursor !== undefined ? { nextCursor: page.nextCursor } : {}),
+        truncated: page.truncated,
+        ...(filterApplied !== undefined ? { filterApplied } : {}),
+      };
+    },
 
-    const page = paginateLines(lines, params.cursor, params.maxBytes ?? DEFAULT_READ_MAX_BYTES, PLUGIN_ID);
-    return {
-      content: page.content,
-      contentType: "markdown",
-      ...(page.nextCursor !== undefined ? { nextCursor: page.nextCursor } : {}),
-      truncated: page.truncated,
-      ...(filterApplied !== undefined ? { filterApplied } : {}),
-    };
-  },
-};
+    dispose() {},
+  };
+}
+
+const cad2dExtractor: StructuredExtractor = createSessionExtractor(openCad2dSession);
 
 export default cad2dExtractor;

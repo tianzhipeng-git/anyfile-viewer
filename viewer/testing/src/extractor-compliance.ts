@@ -476,6 +476,42 @@ export async function assertExtractorCompliance(
           `[${fixture.name}] largeSource I/O budget violated: ${largeStats.violations.join("; ")}`,
         );
       }
+
+      // 12. Optional reusable session contract (`openSession`)
+      if (typeof extractor.openSession === "function") {
+        const session = await extractor.openSession(context);
+        try {
+          const sessionSignal = new AbortController().signal;
+          const sessionInspect = await session.inspect(sessionSignal);
+          assertInspectPayload(sessionInspect, `${fixture.name} (session)`);
+          const sessionTarget = fixture.targetId ?? sessionInspect.targets[0]?.id;
+          const sessionRead = await session.read(
+            { ...(sessionTarget ? { target: sessionTarget } : {}), maxBytes: DEFAULT_READ_MAX_BYTES },
+            sessionSignal,
+          );
+          assertReadResult(sessionRead, DEFAULT_READ_MAX_BYTES, `${fixture.name} (session read)`);
+        } finally {
+          await session.dispose();
+          await session.dispose(); // dispose must be idempotent
+        }
+
+        const abortedController = new AbortController();
+        abortedController.abort();
+        let openAbortErr: unknown;
+        try {
+          const abortedSession = await extractor.openSession({
+            ...context,
+            signal: abortedController.signal,
+          });
+          await abortedSession.dispose();
+        } catch (error) {
+          openAbortErr = error;
+        }
+        assert(
+          isViewerAbortError(openAbortErr),
+          `[${fixture.name}] pre-aborted openSession must reject with AbortError, received ${String(openAbortErr)}`,
+        );
+      }
     }
 
     assert(networkCalls === 0, `Expected zero network requests during compliance suite, observed ${networkCalls}.`);

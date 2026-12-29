@@ -1,8 +1,10 @@
 import {
   abortError,
+  createSessionExtractor,
   markdownDocumentHeader,
   readPagedTextDocument,
   type ExtractContext,
+  type ExtractorSession,
   type InspectPayload,
   type ReadParams,
   type ReadResult,
@@ -332,64 +334,71 @@ function slideMarkdown(slide: SlideSummary): string {
   return parts.join("\n\n");
 }
 
-const powerpointExtractor: StructuredExtractor = {
-  async inspect(context: ExtractContext): Promise<InspectPayload> {
-    const deck = await loadPresentation(context);
-    const entryList = embeddedEntryTargets(deck.embeddedFiles);
-    return {
-      metadata: {
-        title: deck.properties.title ?? null,
-        author: deck.properties.creator ?? null,
-        subject: deck.properties.subject ?? null,
-        description: deck.properties.description ?? null,
-        lastModifiedBy: deck.properties.lastModifiedBy ?? null,
-        created: deck.properties.created ?? null,
-        modified: deck.properties.modified ?? null,
-        application: deck.properties.application ?? null,
-        slideCount: deck.slides.length,
-        slideSize: deck.slideSize,
-        notesCount: deck.slides.filter((s) => s.notes.length > 0).length,
-        tableCount: deck.slides.reduce((sum, s) => sum + s.tableCount, 0),
-        commentCount: deck.slides.reduce((sum, s) => sum + s.comments.length, 0),
-        embeddedFileCount: deck.embeddedFiles.length,
-        sizeBytes: context.source.size,
-      },
-      targets: [
-        ...deck.slides.map((slide) => ({
-          id: `slide:${slide.index + 1}`,
-          title: slide.title ? `Slide ${slide.index + 1}: ${slide.title}` : `Slide ${slide.index + 1}`,
-          kind: "slide",
-          size: slide.blocks.length + slide.notes.length + slide.comments.length,
-        })),
-        ...entryList.targets,
-      ],
-      ...(entryList.truncated ? { targetsTruncated: true } : {}),
-    };
-  },
+async function openPowerPointSession(context: ExtractContext): Promise<ExtractorSession> {
+  const deck = await loadPresentation(context);
+  const fileName = context.file.name;
+  const fileSize = context.source.size;
 
-  async read(context: ExtractContext, params: ReadParams): Promise<ReadResult> {
-    const deck = await loadPresentation(context);
-    const fields: Record<string, string> = {};
-    if (deck.properties.creator) fields.Author = deck.properties.creator;
-    if (deck.properties.subject) fields.Subject = deck.properties.subject;
-    if (deck.slideSize) fields["Slide size"] = deck.slideSize;
-    fields.Slides = String(deck.slides.length);
+  return {
+    async inspect(signal: AbortSignal): Promise<InspectPayload> {
+      if (signal.aborted) throw abortError();
+      const entryList = embeddedEntryTargets(deck.embeddedFiles);
+      return {
+        metadata: {
+          title: deck.properties.title ?? null,
+          author: deck.properties.creator ?? null,
+          subject: deck.properties.subject ?? null,
+          description: deck.properties.description ?? null,
+          lastModifiedBy: deck.properties.lastModifiedBy ?? null,
+          created: deck.properties.created ?? null,
+          modified: deck.properties.modified ?? null,
+          application: deck.properties.application ?? null,
+          slideCount: deck.slides.length,
+          slideSize: deck.slideSize,
+          notesCount: deck.slides.filter((s) => s.notes.length > 0).length,
+          tableCount: deck.slides.reduce((sum, s) => sum + s.tableCount, 0),
+          commentCount: deck.slides.reduce((sum, s) => sum + s.comments.length, 0),
+          embeddedFileCount: deck.embeddedFiles.length,
+          sizeBytes: fileSize,
+        },
+        targets: [
+          ...deck.slides.map((slide) => ({
+            id: `slide:${slide.index + 1}`,
+            title: slide.title ? `Slide ${slide.index + 1}: ${slide.title}` : `Slide ${slide.index + 1}`,
+            kind: "slide",
+            size: slide.blocks.length + slide.notes.length + slide.comments.length,
+          })),
+          ...entryList.targets,
+        ],
+        ...(entryList.truncated ? { targetsTruncated: true } : {}),
+      };
+    },
 
-    return readPagedTextDocument(
-      {
-        pageCount: deck.slides.length,
-        targetPrefix: "slide",
-        header: () => markdownDocumentHeader(deck.properties.title || context.file.name, fields),
-        page: async (index) => slideMarkdown(deck.slides[index]!),
-      },
-      params,
-      PLUGIN_ID,
-    );
-  },
+    async read(params: ReadParams, signal: AbortSignal): Promise<ReadResult> {
+      if (signal.aborted) throw abortError();
+      const fields: Record<string, string> = {};
+      if (deck.properties.creator) fields.Author = deck.properties.creator;
+      if (deck.properties.subject) fields.Subject = deck.properties.subject;
+      if (deck.slideSize) fields["Slide size"] = deck.slideSize;
+      fields.Slides = String(deck.slides.length);
 
-  openEntry(context: ExtractContext, params: { readonly entry: string; readonly maxBytes: number }) {
-    return readEmbeddedEntry(context, params, PLUGIN_ID, "PPTX");
-  },
-};
+      return readPagedTextDocument(
+        {
+          pageCount: deck.slides.length,
+          targetPrefix: "slide",
+          header: () => markdownDocumentHeader(deck.properties.title || fileName, fields),
+          page: async (index) => slideMarkdown(deck.slides[index]!),
+        },
+        params,
+        PLUGIN_ID,
+      );
+    },
+
+    openEntry: (params, signal) => readEmbeddedEntry({ ...context, signal }, params, PLUGIN_ID, "PPTX"),
+    dispose() {},
+  };
+}
+
+const powerpointExtractor: StructuredExtractor = createSessionExtractor(openPowerPointSession, { openEntry: true });
 
 export default powerpointExtractor;

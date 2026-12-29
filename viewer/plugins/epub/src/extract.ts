@@ -2,10 +2,12 @@ import {
   AgentError,
   ViewerError,
   abortError,
+  createSessionExtractor,
   isViewerAbortError,
   markdownDocumentHeader,
   readPagedTextDocument,
   type ExtractContext,
+  type ExtractorSession,
   type InspectPayload,
   type ReadParams,
   type ReadResult,
@@ -32,19 +34,6 @@ function mapError(error: unknown): never {
   throw new AgentError("invalid-file", "The file is not a readable EPUB book.", { pluginId: PLUGIN_ID, cause: error });
 }
 
-async function withBook<T>(context: ExtractContext, run: (zip: BookZip, book: EpubPublication) => Promise<T>): Promise<T> {
-  if (context.signal.aborted) throw abortError();
-  let zip: BookZip | undefined;
-  try {
-    zip = await openBookZip(context.file, context.signal);
-    return await run(zip, await parsePublication(zip, context.signal));
-  } catch (error) {
-    return mapError(error);
-  } finally {
-    await zip?.dispose();
-  }
-}
-
 /** Chapter titles from the TOC entry pointing at the start of each spine document. */
 function chapterTitles(book: EpubPublication): string[] {
   return book.spine.map((item, index) => {
@@ -63,10 +52,27 @@ async function chapterMarkdown(zip: BookZip, book: EpubPublication, titles: read
 
 const first = (book: EpubPublication, name: string) => book.metadata[name]?.[0];
 
-const epubExtractor: StructuredExtractor = {
-  inspect(context: ExtractContext): Promise<InspectPayload> {
-    return withBook(context, async (_zip, book) => {
-      const titles = chapterTitles(book);
+async function openEpubSession(context: ExtractContext): Promise<ExtractorSession> {
+  if (context.signal.aborted) throw abortError();
+  let zip: BookZip | undefined;
+  let book: EpubPublication;
+  try {
+    zip = await openBookZip(context.file, context.signal);
+    book = await parsePublication(zip, context.signal);
+  } catch (error) {
+    await zip?.dispose();
+    return mapError(error);
+  }
+
+  const openedZip = zip;
+  const titles = chapterTitles(book);
+  const fileName = context.file.name;
+  const fileSize = context.source.size;
+  let disposed = false;
+
+  return {
+    async inspect(signal: AbortSignal): Promise<InspectPayload> {
+      if (signal.aborted) throw abortError();
       return {
         metadata: {
           title: book.title.trim(),
@@ -78,30 +84,40 @@ const epubExtractor: StructuredExtractor = {
           direction: book.direction,
           chapterCount: book.spine.length,
           toc: book.toc.map((entry) => ({ label: entry.label, path: entry.path, ...(entry.fragment ? { fragment: entry.fragment } : {}) })),
-          sizeBytes: context.source.size,
+          sizeBytes: fileSize,
         },
         targets: titles.map((title, index) => ({ id: `chapter:${index + 1}`, title, kind: "chapter" })),
       };
-    });
-  },
+    },
 
-  read(context: ExtractContext, params: ReadParams): Promise<ReadResult> {
-    return withBook(context, async (zip, book) => {
-      const titles = chapterTitles(book);
-      const fields: Record<string, string> = {};
-      for (const [label, name] of [["Authors", "creator"], ["Language", "language"], ["Publisher", "publisher"], ["Date", "date"], ["Identifier", "identifier"], ["Description", "description"]] as const) {
-        const values = book.metadata[name];
-        if (values?.length) fields[label] = values.join("; ");
+    async read(params: ReadParams, signal: AbortSignal): Promise<ReadResult> {
+      if (signal.aborted) throw abortError();
+      try {
+        const fields: Record<string, string> = {};
+        for (const [label, name] of [["Authors", "creator"], ["Language", "language"], ["Publisher", "publisher"], ["Date", "date"], ["Identifier", "identifier"], ["Description", "description"]] as const) {
+          const values = book.metadata[name];
+          if (values?.length) fields[label] = values.join("; ");
+        }
+        fields.Chapters = String(book.spine.length);
+        return await readPagedTextDocument({
+          pageCount: book.spine.length,
+          targetPrefix: "chapter",
+          header: () => markdownDocumentHeader(book.title.trim() || fileName, fields),
+          page: (index) => chapterMarkdown(openedZip, book, titles, index, signal),
+        }, params, PLUGIN_ID);
+      } catch (error) {
+        return mapError(error);
       }
-      fields.Chapters = String(book.spine.length);
-      return readPagedTextDocument({
-        pageCount: book.spine.length,
-        targetPrefix: "chapter",
-        header: () => markdownDocumentHeader(book.title.trim() || context.file.name, fields),
-        page: (index) => chapterMarkdown(zip, book, titles, index, context.signal),
-      }, params, PLUGIN_ID);
-    });
-  },
-};
+    },
+
+    async dispose(): Promise<void> {
+      if (disposed) return;
+      disposed = true;
+      await openedZip.dispose();
+    },
+  };
+}
+
+const epubExtractor: StructuredExtractor = createSessionExtractor(openEpubSession);
 
 export default epubExtractor;

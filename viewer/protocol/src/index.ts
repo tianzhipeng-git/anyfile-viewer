@@ -26,6 +26,7 @@ export {
   DEFAULT_INSPECT_MAX_BYTES,
   DEFAULT_READ_MAX_BYTES,
   HARD_READ_MAX_BYTES,
+  createSessionExtractor,
 } from "./agent";
 export {
   downscaleRgba,
@@ -62,6 +63,7 @@ export type {
   EmscriptenFS,
   ExtractContext,
   ExtractedEntryFile,
+  ExtractorSession,
   InspectPayload,
   InspectResult,
   JsonValue,
@@ -69,6 +71,7 @@ export type {
   ReadParams,
   ReadResult,
   RgbaImage,
+  SessionExtractorCapabilities,
   StructuredExtractor,
   TargetEntry,
   VendorAssets,
