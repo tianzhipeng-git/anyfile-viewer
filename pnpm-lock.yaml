@@ -869,6 +869,9 @@ importers:
       '@anyfile/viewer-ui':
         specifier: workspace:*
         version: link:../../ui
+      '@anyfile/viewer-zip':
+        specifier: workspace:*
+        version: link:../../zip
       xlsx:
         specifier: npm:@e965/xlsx@0.20.3
         version: '@e965/xlsx@0.20.3'

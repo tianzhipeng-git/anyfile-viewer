@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { strToU8, zipSync } from "fflate";
+import { strToU8, unzipSync, zipSync } from "fflate";
 import { describe, expect, it } from "vitest";
 import { AgentError, DEFAULT_READ_MAX_BYTES, type VendorAssets } from "@anyfile/viewer-protocol";
 import { assertExtractorCompliance, createBufferBinarySource } from "@anyfile/viewer-test";
@@ -77,6 +77,55 @@ describe("excel ./extract compliance", () => {
     const readResult = await extractor.read(context, { target: "sheet:1", maxBytes: DEFAULT_READ_MAX_BYTES });
     expect(readResult.content).toContain("Alpha");
     expect(readResult.content).toContain("99");
+  });
+
+  it("lists embedded media and objects as targets and reads them via openEntry", async () => {
+    const workbook = utils.book_new();
+    utils.book_append_sheet(workbook, utils.aoa_to_sheet([["Item", "Qty"], ["Pen", 2]]), "Data");
+    const base = new Uint8Array(write(workbook, { type: "array", bookType: "xlsx" }) as ArrayBuffer);
+    const image = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 1, 2, 3, 4]);
+    const embedded = strToU8("PK\x03\x04-embedded-object");
+    const bytes = zipSync({
+      ...unzipSync(base),
+      "xl/media/image1.png": image,
+      "xl/embeddings/oleObject1.bin": embedded,
+    });
+    const context = {
+      source: createBufferBinarySource(bytes, "embedded.xlsx"),
+      file: new File([bytes], "embedded.xlsx"),
+      vendor: NOOP_VENDOR,
+      signal: new AbortController().signal,
+    };
+    const inspected = await extractor.inspect(context);
+    expect(inspected.metadata.embeddedFileCount).toBe(2);
+    expect(inspected.targets.filter((target) => target.kind === "entry")).toEqual([
+      { id: "entry:xl/media/image1.png", title: "xl/media/image1.png", kind: "entry", size: image.byteLength },
+      {
+        id: "entry:xl/embeddings/oleObject1.bin",
+        title: "xl/embeddings/oleObject1.bin",
+        kind: "entry",
+        size: embedded.byteLength,
+      },
+    ]);
+
+    const openedImage = await extractor.openEntry!(context, { entry: "entry:xl/media/image1.png", maxBytes: 1024 });
+    expect(openedImage.name).toBe("image1.png");
+    expect(Array.from(openedImage.bytes)).toEqual(Array.from(image));
+
+    const byBarePath = await extractor.openEntry!(context, {
+      entry: "xl/embeddings/oleObject1.bin",
+      maxBytes: 1024,
+    });
+    expect(byBarePath.bytes.byteLength).toBe(embedded.byteLength);
+    const byBasename = await extractor.openEntry!(context, { entry: "oleObject1.bin", maxBytes: 1024 });
+    expect(byBasename.name).toBe("oleObject1.bin");
+
+    await expect(
+      extractor.openEntry!(context, { entry: "entry:xl/media/image1.png", maxBytes: 3 }),
+    ).rejects.toMatchObject({ code: "resource-limit" });
+    await expect(
+      extractor.openEntry!(context, { entry: "entry:xl/media/missing.png", maxBytes: 1024 }),
+    ).rejects.toMatchObject({ code: "target-not-found" });
   });
 
   it("supports read-only SQL filtering, column projection, aggregation, and UTF-8 on CSV and TSV", async () => {

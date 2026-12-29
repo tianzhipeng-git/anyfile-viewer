@@ -97,7 +97,7 @@ describe("@anyfile/agent --entry routing and candidate fallback", { timeout: 60_
   it("re-probes intermediate containers by magic bytes when an extension-matched plugin cannot open entries", async () => {
     const pdfBytes = new Uint8Array(await readFile(PDF_ATTACHMENT_SAMPLE));
     const outerZip = createTestZip([
-      // Disguised as .xlsx: excel-workbook matches by extension without reading bytes and has no openEntry.
+      // Disguised as .xlsx: excel-workbook matches by extension and rejects the non-ZIP bytes with invalid-file.
       { name: "bundles/report.xlsx", data: pdfBytes },
       // Extensionless container: magicFallback probes bytes directly and finds pdf-document.
       { name: "bundles/unnamed-container", data: pdfBytes },
