@@ -7,7 +7,7 @@
 - **插件 ID**：`excel-workbook`
 - **支持格式**：`.xlsx`、`.xlsm`、`.xlsb`、`.xls`、`.ods`、`.csv`、`.tsv` 及多种遗留格式（见 [src/manifest.ts](src/manifest.ts) 完整列表）
 - **支持等级**：已声明格式均为 3（主要内容）；展示单元格值，不覆盖完整样式、图表与公式语义。
-- **能力**：多工作表切换、分页浏览（每页 100 行）、列标 A/B/C… 显示；Agent `./extract` 支持工作表 schema 检视、分页/关键字筛选读取，以及基于内存 `node:sqlite` 的只读 SQL 筛选、列投影、聚合与跨表连接查询
+- **能力**：多工作表切换、分页浏览（每页 100 行）、列标 A/B/C… 显示；Agent `./extract` 支持工作表 schema 检视、分页/关键字筛选读取、内嵌媒体与对象条目列举/按需字节读取，以及基于内存 `node:sqlite` 的只读 SQL 筛选、列投影、聚合与跨表连接查询
 - **示例文件**：`examples/demo.xlsx`
 
 ## 实现原理
@@ -34,6 +34,7 @@
 5. **Agent `./extract`（`src/extract.ts`）**
    - `.csv`/`.tsv` 按 UTF-8 / UTF-16 BOM 解码后交给 SheetJS 解析，避免非 ASCII 乱码
    - `inspect` 返回每个工作表的 `sheets` 元数据（行数、数据行数、列数、`hasHeaderRow`、去重后的 SQL 列名）
+   - ZIP 系工作簿（`.xlsx`/`.xlsm`/`.xlsb`/`.ods` 等）的 `inspect` 额外列出非 XML 包部件（`entry:<路径>`，最多 50 个）为 `entry` 目标并返回 `embeddedFileCount`；`openEntry` 按完整路径、`entry:` 前缀或唯一 basename（大小写不敏感）读取内嵌媒体/对象字节并受 `maxBytes` 限制
    - `query` 将目标工作表（指定 `--target` 时仅加载该表，省略时加载全部非空表）写入内存 `node:sqlite`，开启 `PRAGMA query_only = ON` 并通过 `@anyfile/viewer-protocol` 的只读 SQL 校验，支持 `SELECT`/`WITH`/`EXPLAIN`/`VALUES`/只读 `PRAGMA` 与 `row:` 游标分页
 
 ## 依赖
@@ -42,6 +43,7 @@
 |---|---|
 | `@anyfile/viewer-protocol` | 插件协议、错误类型与本地化辅助 |
 | `@anyfile/viewer-ui` | 共享分页表格界面 |
+| `@anyfile/viewer-zip` | ZIP 目录读取与 `openEntry` 内嵌条目解压（`./extract`） |
 | `xlsx@0.20.3（SheetJS CDN 包）` | SheetJS 工作簿解析 |
 
 ## 已知限制

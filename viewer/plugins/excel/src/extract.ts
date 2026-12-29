@@ -1,8 +1,11 @@
 import { DatabaseSync, type StatementSync } from "node:sqlite";
 import type { WorkBook } from "xlsx";
+import { entryBasename, resolveZipEntryMatch } from "@anyfile/viewer-zip/entry-path";
+import { openBookZip, ProtectedBookError, type BookZip } from "@anyfile/viewer-zip/zip-source";
 import {
   AgentError,
   HARD_READ_MAX_BYTES,
+  ViewerError,
   abortError,
   assertReadOnlySqliteSql,
   createSessionExtractor,
@@ -12,6 +15,7 @@ import {
   renderMarkdownTablePage,
   truncateUtf8,
   type ExtractContext,
+  type ExtractedEntryFile,
   type ExtractorSession,
   type InspectPayload,
   type QueryParams,
@@ -39,10 +43,32 @@ import {
 
 const PLUGIN_ID = "excel-workbook";
 const ABORT_CHECK_ROW_STRIDE = 2048;
+const ENTRY_PREFIX = "entry:";
+const MAX_ENTRY_TARGETS = 50;
+
+interface EmbeddedFile {
+  readonly path: string;
+  readonly size: number;
+}
 
 function mapError(error: unknown): never {
   if (error instanceof AgentError) throw error;
   if (isViewerAbortError(error)) throw error;
+  if (error instanceof ProtectedBookError) {
+    throw new AgentError("encrypted-file", "Password-protected workbooks are not supported.", {
+      pluginId: PLUGIN_ID,
+      cause: error,
+    });
+  }
+  if (error instanceof ViewerError) {
+    throw new AgentError(
+      error.code === "resource-limit" ? "resource-limit" : "invalid-file",
+      error.code === "resource-limit"
+        ? "Workbook exceeds the ZIP expansion limit."
+        : "File is not a readable ZIP-based spreadsheet workbook.",
+      { pluginId: PLUGIN_ID, cause: error },
+    );
+  }
   if (error instanceof ExcelWorkbookError) {
     throw new AgentError(error.code, error.message, { pluginId: PLUGIN_ID, cause: error });
   }
@@ -147,6 +173,75 @@ function materializeSheetsToSqlite(
   }
 }
 
+function listEmbeddedFiles(archive: BookZip): { files: EmbeddedFile[]; truncated: boolean } {
+  const files: EmbeddedFile[] = [];
+  let truncated = false;
+  for (const [name, entry] of archive.entries) {
+    if (entry.directory) continue;
+    const lower = name.toLowerCase();
+    if (lower === "mimetype" || lower.endsWith(".xml") || lower.endsWith(".rels") || lower.endsWith(".rdf")) {
+      continue;
+    }
+    if (files.length >= MAX_ENTRY_TARGETS) {
+      truncated = true;
+      break;
+    }
+    files.push({ path: name, size: entry.uncompressedSize });
+  }
+  return { files, truncated };
+}
+
+async function archiveEmbeddedFiles(
+  context: ExtractContext,
+  signal: AbortSignal,
+): Promise<{ files: EmbeddedFile[]; truncated: boolean }> {
+  if (!requiresZipContainer(context.file.name)) return { files: [], truncated: false };
+  let archive: BookZip | undefined;
+  try {
+    archive = await openBookZip(context.file, signal);
+    return listEmbeddedFiles(archive);
+  } catch (error) {
+    return mapError(error);
+  } finally {
+    await archive?.dispose();
+  }
+}
+
+async function readEmbeddedEntry(
+  context: ExtractContext,
+  params: { readonly entry: string; readonly maxBytes: number },
+  signal: AbortSignal,
+): Promise<ExtractedEntryFile> {
+  if (!requiresZipContainer(context.file.name)) {
+    throw new AgentError("target-not-found", `Workbook embedded file not found: "${params.entry}".`, {
+      pluginId: PLUGIN_ID,
+    });
+  }
+  let archive: BookZip | undefined;
+  try {
+    archive = await openBookZip(context.file, signal);
+    const match = resolveZipEntryMatch(listEmbeddedFiles(archive).files, params.entry, { prefix: ENTRY_PREFIX });
+    if (!match) {
+      throw new AgentError("target-not-found", `Workbook embedded file not found: "${params.entry}".`, {
+        pluginId: PLUGIN_ID,
+      });
+    }
+    if (match.size > params.maxBytes) {
+      throw new AgentError(
+        "resource-limit",
+        `Workbook embedded file "${match.path}" exceeds the ${params.maxBytes} byte extraction limit.`,
+        { pluginId: PLUGIN_ID },
+      );
+    }
+    const bytes = await archive.read(match.path, params.maxBytes, signal);
+    return { name: entryBasename(match.path), bytes };
+  } catch (error) {
+    return mapError(error);
+  } finally {
+    await archive?.dispose();
+  }
+}
+
 async function openExcelSession(context: ExtractContext): Promise<ExtractorSession> {
   const { workbook, sheets, byName } = await loadWorkbook(context);
   const fileSize = context.source.size;
@@ -160,6 +255,15 @@ async function openExcelSession(context: ExtractContext): Promise<ExtractorSessi
         kind: "sheet",
         size: sheet.rowCount,
       }));
+      const embedded = await archiveEmbeddedFiles(context, signal);
+      for (const file of embedded.files) {
+        targets.push({
+          id: `${ENTRY_PREFIX}${file.path}`,
+          title: file.path,
+          kind: "entry",
+          size: file.size,
+        });
+      }
       const sheetSchemas = sheets.map((sheet) => {
         const schema = deriveSheetTableSchema(workbook.Sheets[sheet.name], sheet);
         return {
@@ -178,8 +282,10 @@ async function openExcelSession(context: ExtractContext): Promise<ExtractorSessi
           sheetCount: workbook.SheetNames.length,
           sheetNames: workbook.SheetNames,
           sheets: sheetSchemas,
+          embeddedFileCount: embedded.files.length,
         },
         targets,
+        ...(embedded.truncated ? { targetsTruncated: true } : {}),
       };
     },
 
@@ -318,10 +424,15 @@ async function openExcelSession(context: ExtractContext): Promise<ExtractorSessi
       }
     },
 
+    openEntry: (params, signal) => readEmbeddedEntry(context, params, signal),
+
     dispose() {},
   };
 }
 
-const excelExtractor: StructuredExtractor = createSessionExtractor(openExcelSession, { query: true });
+const excelExtractor: StructuredExtractor = createSessionExtractor(openExcelSession, {
+  query: true,
+  openEntry: true,
+});
 
 export default excelExtractor;
