@@ -1,3 +1,15 @@
 {
+  "domain": "documents",
+  "fileKind": "document",
+  "pwa": {
+    "group": "spreadsheets-data",
+    "accept": {
+      "application/x-ofx": [
+        ".ofx",
+        ".qfx",
+        ".qbo"
+      ]
+    }
+  },
   "runtimeSets": []
 }

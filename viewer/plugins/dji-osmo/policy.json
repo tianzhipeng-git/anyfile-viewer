@@ -1,3 +1,27 @@
 {
+  "domain": "media",
+  "fileKind": [
+    {
+      "kind": "image",
+      "only": [
+        ".jpg",
+        ".jpeg"
+      ]
+    },
+    {
+      "kind": "video",
+      "only": [
+        ".osv"
+      ]
+    }
+  ],
+  "pwa": {
+    "group": "camera-raw-360",
+    "accept": {
+      "video/x-dji-osv": [
+        ".osv"
+      ]
+    }
+  },
   "runtimeSets": []
 }

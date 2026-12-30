@@ -1,4 +1,22 @@
 {
+  "domain": "media",
+  "fileKind": "video",
+  "pwa": {
+    "group": "video-audio",
+    "accept": {
+      "video/x-matroska": [
+        ".mkv"
+      ],
+      "video/mp2t": [
+        ".ts",
+        ".mts",
+        ".m2ts"
+      ],
+      "video/ogg": [
+        ".ogv"
+      ]
+    }
+  },
   "runtimeSets": [
     {
       "id": "ogv",

@@ -1,3 +1,13 @@
 {
+  "domain": "developer",
+  "fileKind": "developer",
+  "pwa": {
+    "group": "spreadsheets-data",
+    "accept": {
+      "application/vnd.garmin.fit": [
+        ".fit"
+      ]
+    }
+  },
   "runtimeSets": []
 }

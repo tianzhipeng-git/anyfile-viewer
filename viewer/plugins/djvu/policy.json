@@ -1,4 +1,15 @@
 {
+  "domain": "publications",
+  "fileKind": "document",
+  "pwa": {
+    "group": "ebooks-comics",
+    "accept": {
+      "image/vnd.djvu": [
+        ".djvu",
+        ".djv"
+      ]
+    }
+  },
   "runtimeSets": [
     {
       "id": "djvulibre",

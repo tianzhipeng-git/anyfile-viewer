@@ -1,3 +1,6 @@
 {
+  "domain": "fallback",
+  "fileKind": null,
+  "pwa": false,
   "runtimeSets": []
 }

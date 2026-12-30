@@ -1,5 +1,7 @@
 import { discoverBrowserExecutable } from "./browser-discovery";
 import { listVendorCache } from "./cache";
+import { pluginFormatCapabilities } from "./generated/format-capabilities";
+import type { AgentCapability, AgentRenderEngine } from "@anyfile/viewer-protocol";
 import { viewerRegistryEntries } from "@anyfile/viewer-registry";
 import { AGENT_VERSION } from "./version";
 
@@ -45,18 +47,35 @@ export async function collectDoctorReport(): Promise<DoctorReport> {
 export interface FormatListing {
   readonly id: string;
   readonly name: string;
+  readonly domain: string;
   readonly extensions: readonly string[];
   readonly workspaceAccess: "none" | "optional" | "required";
+  readonly extract: boolean;
+  readonly sql: boolean;
+  readonly renderImage: boolean;
+  readonly openEntry: boolean;
+  readonly capabilities: readonly AgentCapability[];
+  readonly renderEngines: readonly AgentRenderEngine[];
 }
 
-/** Summarises every registered viewer plugin id and the extensions it claims. */
+/** Summarises every registered viewer plugin id, its extensions, and Agent capabilities. */
 export function collectFormatListing(): FormatListing[] {
   return viewerRegistryEntries
-    .map(({ manifest }) => ({
-      id: manifest.id,
-      name: manifest.name.en,
-      extensions: [...new Set(manifest.formats.flatMap((format) => format.extensions))].sort(),
-      workspaceAccess: manifest.workspaceAccess,
-    }))
+    .map(({ manifest }) => {
+      const caps = pluginFormatCapabilities[manifest.id];
+      return {
+        id: manifest.id,
+        name: manifest.name.en,
+        domain: caps?.domain ?? "unknown",
+        extensions: [...new Set(manifest.formats.flatMap((format) => format.extensions))].sort(),
+        workspaceAccess: manifest.workspaceAccess,
+        extract: caps?.extract ?? false,
+        sql: caps?.sql ?? false,
+        renderImage: caps?.renderImage ?? false,
+        openEntry: caps?.openEntry ?? false,
+        capabilities: caps?.capabilities ?? [],
+        renderEngines: caps?.renderEngines ?? [],
+      };
+    })
     .sort((a, b) => a.id.localeCompare(b.id));
 }

@@ -1,3 +1,13 @@
 {
+  "domain": "documents",
+  "fileKind": "document",
+  "pwa": {
+    "group": "documents",
+    "accept": {
+      "application/mbox": [
+        ".mbox"
+      ]
+    }
+  },
   "runtimeSets": []
 }

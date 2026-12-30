@@ -1,3 +1,29 @@
 {
+  "domain": "documents",
+  "fileKind": [
+    {
+      "kind": "presentation",
+      "only": [
+        ".key"
+      ]
+    },
+    {
+      "kind": "document",
+      "only": [
+        ".pages"
+      ]
+    }
+  ],
+  "pwa": {
+    "group": "spreadsheets-data",
+    "accept": {
+      "application/vnd.apple.pages": [
+        ".pages"
+      ],
+      "application/vnd.apple.keynote": [
+        ".key"
+      ]
+    }
+  },
   "runtimeSets": []
 }

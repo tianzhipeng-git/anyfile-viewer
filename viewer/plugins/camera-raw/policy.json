@@ -1,4 +1,46 @@
 {
+  "domain": "images",
+  "fileKind": "image",
+  "pwa": {
+    "group": "camera-raw-360",
+    "accept": {
+      "image/x-adobe-dng": [
+        ".dng"
+      ],
+      "image/x-canon-cr2": [
+        ".cr2",
+        ".cr3",
+        ".crw"
+      ],
+      "image/x-nikon-nef": [
+        ".nef",
+        ".nrw"
+      ],
+      "image/x-sony-arw": [
+        ".arw",
+        ".sr2",
+        ".srf"
+      ],
+      "image/x-fuji-raf": [
+        ".raf"
+      ],
+      "image/x-olympus-orf": [
+        ".orf"
+      ],
+      "image/x-pentax-pef": [
+        ".pef"
+      ],
+      "image/x-panasonic-rw2": [
+        ".rw2"
+      ],
+      "image/x-leica-rwl": [
+        ".rwl"
+      ],
+      "image/x-dcraw": [
+        ".raw"
+      ]
+    }
+  },
   "runtimeSets": [
     {
       "id": "libraw",

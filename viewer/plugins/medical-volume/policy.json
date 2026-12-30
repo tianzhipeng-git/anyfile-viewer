@@ -1,3 +1,17 @@
 {
+  "domain": "images",
+  "fileKind": "image",
+  "pwa": {
+    "group": "images-design-fonts",
+    "accept": {
+      "application/x-nifti": [
+        ".nii"
+      ],
+      "application/x-nrrd": [
+        ".nrrd",
+        ".nhdr"
+      ]
+    }
+  },
   "runtimeSets": []
 }

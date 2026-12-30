@@ -1,3 +1,11 @@
 {
+  "domain": "developer",
+  "fileKind": {
+    "kind": "binary",
+    "exclude": [
+      ".obj"
+    ]
+  },
+  "pwa": "shared",
   "runtimeSets": []
 }

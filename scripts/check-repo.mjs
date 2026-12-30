@@ -4,6 +4,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, normalize } from "node:path";
 import { extractManifestId, loadGlobalPluginPolicy, readPluginPolicyFile } from "./plugin-policies.mjs";
 import { buildFormatMatrixMarkdown } from "./generate-format-matrix.mjs";
+import { buildGeneratedPluginWiringFiles } from "./generate-plugin-wiring.mjs";
 
 const MAX_LINES = 600;
 const MAX_FILE_BYTES = 2 * 1024 * 1024;
@@ -117,7 +118,8 @@ for (const name of pluginDirectories) {
   const root = join("viewer/plugins", name);
   const pkg = readJson(join(root, "package.json"));
   const where = `viewer/plugins/${name}`;
-  try { readPluginPolicyFile(root); } catch (error) { fail(`${where}: ${error.message}`); }
+  let pluginPolicy;
+  try { pluginPolicy = readPluginPolicyFile(root); } catch (error) { fail(`${where}: ${error.message}`); }
   const manifestSource = read(join(root, "src/manifest.ts"));
   const manifestId = extractManifestId(manifestSource);
   if (!manifestId) fail(`${where}/src/manifest.ts: missing literal id`);
@@ -128,6 +130,14 @@ for (const name of pluginDirectories) {
   if (registryDependencies[pkg.name] !== "workspace:*") fail(`${where}: viewer/registry/package.json must depend on ${pkg.name}`);
   if (!browserRegistrations.includes(`"${pkg.name}"`)) fail(`${where}: no browser loader in src/lib/viewer-registrations.ts`);
   if (!registrySource.includes(`"${pkg.name}/manifest"`)) fail(`${where}: not registered in @anyfile/viewer-registry (viewer/registry/src/)`);
+  if (pluginPolicy) {
+    const expectedRegistryFile = pluginPolicy.domain === "fallback"
+      ? "viewer/registry/src/index.ts"
+      : `viewer/registry/src/groups/${pluginPolicy.domain}.ts`;
+    if (!existsSync(expectedRegistryFile) || !read(expectedRegistryFile).includes(`"${pkg.name}/manifest"`)) {
+      fail(`${where}: policy.json domain "${pluginPolicy.domain}" does not match registration in ${expectedRegistryFile}`);
+    }
+  }
   if (pkg.exports?.["./probe"] && !registrySource.includes(`"${pkg.name}/probe"`)) fail(`${where}: probe not registered in @anyfile/viewer-registry`);
   if (pkg.exports?.["./browser-probe"] && !registrySource.includes(`"${pkg.name}/browser-probe"`)) fail(`${where}: browser-probe not registered in @anyfile/viewer-registry`);
   if (contentManifests.includes(`"${pkg.name}/manifest"`) === UNPUBLISHED_PLUGINS.has(name)) fail(`${where}: add it to src/content/manifests.ts (site pages) or UNPUBLISHED_PLUGINS`);
@@ -291,6 +301,16 @@ for (const [pkg, version] of new Map(licenseAssetPaths.map((path) => [path.join(
 
 if (!existsSync("docs/format-matrix.md") || read("docs/format-matrix.md") !== buildFormatMatrixMarkdown(".")) {
   fail("docs/format-matrix.md is out of date; run pnpm generate:format-matrix");
+}
+
+try {
+  for (const { path, content } of buildGeneratedPluginWiringFiles(".")) {
+    if (!existsSync(path) || read(path) !== content) {
+      fail(`${path} is out of date; run pnpm generate:plugins`);
+    }
+  }
+} catch (error) {
+  fail(`plugin wiring generation failed: ${error.message}`);
 }
 
 if (errors.length > 0) {

@@ -1,3 +1,16 @@
 {
+  "domain": "images",
+  "fileKind": "design",
+  "pwa": {
+    "group": "images-design-fonts",
+    "accept": {
+      "image/openraster": [
+        ".ora"
+      ],
+      "application/x-krita": [
+        ".kra"
+      ]
+    }
+  },
   "runtimeSets": []
 }

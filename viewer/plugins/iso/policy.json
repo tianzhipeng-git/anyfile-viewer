@@ -1,3 +1,13 @@
 {
+  "domain": "developer",
+  "fileKind": "binary",
+  "pwa": {
+    "group": "archives",
+    "accept": {
+      "application/x-iso9660-image": [
+        ".iso"
+      ]
+    }
+  },
   "runtimeSets": []
 }

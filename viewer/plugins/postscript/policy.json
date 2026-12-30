@@ -1,4 +1,16 @@
 {
+  "domain": "documents",
+  "fileKind": "document",
+  "pwa": {
+    "group": "documents",
+    "accept": {
+      "application/postscript": [
+        ".ps",
+        ".eps",
+        ".ai"
+      ]
+    }
+  },
   "runtimeSets": [
     {
       "id": "stet",

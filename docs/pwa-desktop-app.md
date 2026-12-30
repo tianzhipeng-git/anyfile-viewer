@@ -14,7 +14,7 @@
 
 ## 2. 系统双击打开文件（File Handling API）
 
-- 文件关联清单维护在 [src/lib/pwa/file-handlers.ts](../src/lib/pwa/file-handlers.ts)，所有分组 `action` 指向 `/{locale}/view`，`launch_type` 为 `"single-client"`（同时多选多个文件时在同一个工作区打开）。
+- 文件关联清单维护在 [src/lib/pwa/file-handlers.ts](../src/lib/pwa/file-handlers.ts)（由 `pnpm generate:plugins` 从各插件 `policy.json` 的 `pwa` 字段自动生成），所有分组 `action` 指向 `/{locale}/view`，`launch_type` 为 `"single-client"`（同时多选多个文件时在同一个工作区打开）。
 - 清单受单元测试（[src/lib/pwa/manifest.test.ts](../src/lib/pwa/manifest.test.ts)）强制约束：
   - 精选高频查看格式，唯一扩展名总数远低于 Chromium 300 个上限，单个扩展名不超过 16 字符且仅限单点后缀。
   - 排除可执行程序、脚本、安装包、证书安装器与 `.html`/`.chm` 等高危或浏览器接管后缀。

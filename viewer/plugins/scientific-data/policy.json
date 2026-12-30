@@ -1,4 +1,22 @@
 {
+  "domain": "developer",
+  "fileKind": "database",
+  "pwa": {
+    "group": "medical-scientific-text",
+    "accept": {
+      "application/x-hdf": [
+        ".h5",
+        ".hdf5"
+      ],
+      "application/x-netcdf": [
+        ".nc",
+        ".nc4"
+      ],
+      "application/x-matlab-data": [
+        ".mat"
+      ]
+    }
+  },
   "runtimeSets": [
     {
       "id": "h5wasm",

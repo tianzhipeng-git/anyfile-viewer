@@ -1,3 +1,14 @@
 {
+  "domain": "images",
+  "fileKind": "image",
+  "pwa": {
+    "group": "spreadsheets-data",
+    "accept": {
+      "image/fits": [
+        ".fits",
+        ".fts"
+      ]
+    }
+  },
   "runtimeSets": []
 }

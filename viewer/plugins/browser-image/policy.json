@@ -1,3 +1,35 @@
 {
+  "domain": "images",
+  "fileKind": "image",
+  "pwa": {
+    "group": "images-design-fonts",
+    "accept": {
+      "image/jpeg": [
+        ".jpg",
+        ".jpeg",
+        ".jfif"
+      ],
+      "image/png": [
+        ".png",
+        ".apng"
+      ],
+      "image/gif": [
+        ".gif"
+      ],
+      "image/webp": [
+        ".webp"
+      ],
+      "image/avif": [
+        ".avif"
+      ],
+      "image/bmp": [
+        ".bmp"
+      ],
+      "image/x-icon": [
+        ".ico",
+        ".cur"
+      ]
+    }
+  },
   "runtimeSets": []
 }

@@ -1,4 +1,23 @@
 {
+  "domain": "publications",
+  "fileKind": "document",
+  "pwa": {
+    "group": "ebooks-comics",
+    "accept": {
+      "application/vnd.comicbook+zip": [
+        ".cbz"
+      ],
+      "application/vnd.comicbook-rar": [
+        ".cbr"
+      ],
+      "application/x-cb7": [
+        ".cb7"
+      ],
+      "application/x-cbt": [
+        ".cbt"
+      ]
+    }
+  },
   "runtimeSets": [
     {
       "id": "comic-archive",

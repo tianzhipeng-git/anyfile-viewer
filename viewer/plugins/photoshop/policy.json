@@ -1,3 +1,14 @@
 {
+  "domain": "images",
+  "fileKind": "design",
+  "pwa": {
+    "group": "images-design-fonts",
+    "accept": {
+      "image/vnd.adobe.photoshop": [
+        ".psd",
+        ".psb"
+      ]
+    }
+  },
   "runtimeSets": []
 }

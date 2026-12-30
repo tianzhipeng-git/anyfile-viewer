@@ -1,4 +1,23 @@
 {
+  "domain": "media",
+  "fileKind": "video",
+  "pwa": {
+    "group": "video-audio",
+    "accept": {
+      "video/x-msvideo": [
+        ".avi"
+      ],
+      "video/x-ms-wmv": [
+        ".wmv",
+        ".asf"
+      ],
+      "video/mpeg": [
+        ".mpg",
+        ".mpeg",
+        ".vob"
+      ]
+    }
+  },
   "runtimeSets": [
     {
       "id": "ffmpeg-playback",
