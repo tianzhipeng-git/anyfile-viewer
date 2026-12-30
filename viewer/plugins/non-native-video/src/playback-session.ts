@@ -16,6 +16,8 @@ import {
 type MediaIterator = AsyncGenerator<WrappedCanvas | WrappedAudioBuffer, void, unknown>;
 
 export class PlaybackSession {
+  onPlayback?: () => void;
+  onFailure?: () => void;
   readonly #media: MediaDescription;
   readonly #elements: PlayerElements;
   readonly #copy: PlayerCopy;
@@ -175,6 +177,7 @@ export class PlaybackSession {
         await this.#waitFor(frame.timestamp, generation);
         if (!this.#isActive(generation)) break;
         this.#draw(frame);
+        this.onPlayback?.();
       }
     } finally {
       this.#iterators.delete(iterator);
@@ -279,6 +282,7 @@ export class PlaybackSession {
     this.#position = this.currentPosition();
     this.#playing = false;
     this.#failed = true;
+    this.onFailure?.();
     this.#cancelPipelines();
     this.#elements.playButton.disabled = true;
     this.#elements.seek.disabled = true;

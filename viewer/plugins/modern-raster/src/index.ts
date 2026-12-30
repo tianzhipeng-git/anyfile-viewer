@@ -38,7 +38,7 @@ function bitmapFromRgba(rgba: ArrayBuffer, width: number, height: number) {
 }
 
 async function openModernRaster(context: OpenViewerContext): Promise<ViewerController> {
-  const { file, signal, container, reportProgress } = context;
+  const { file, signal, container, reportProgress, reportPreview } = context;
   const copy = copyFor(context.locale);
   let root: HTMLElement | undefined;
   let elements: ModernRasterElements | undefined;
@@ -69,7 +69,10 @@ async function openModernRaster(context: OpenViewerContext): Promise<ViewerContr
         frameIndex = (frameIndex + 1) % frameCount;
         timer = setTimeout(() => void next(), frame.durationMs);
       } catch {
-        if (elements && !disposed) elements.status.textContent = copy.frameFailed;
+        if (elements && !disposed) {
+          elements.status.textContent = copy.frameFailed;
+          if (!signal.aborted) reportPreview?.({ outcome: "failure", reason: "open-failed" });
+        }
       }
     };
     timer = setTimeout(() => void next(), 0);
@@ -138,6 +141,7 @@ async function openModernRaster(context: OpenViewerContext): Promise<ViewerContr
     updateModernMetadata(elements, info, context.locale);
     signal.addEventListener("abort", dispose, { once: true });
     reportProgress({ stage: "ready", message: copy.ready });
+    if (!disposed && !signal.aborted) reportPreview?.({ outcome: "success", kind: info.animated ? "animation" : "static" });
     return { dispose };
   } catch (error) {
     dispose();

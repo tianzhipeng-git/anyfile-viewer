@@ -2254,7 +2254,11 @@ importers:
         specifier: workspace:*
         version: link:../protocol
 
-  viewer/ui: {}
+  viewer/ui:
+    dependencies:
+      '@anyfile/viewer-protocol':
+        specifier: workspace:*
+        version: link:../protocol
 
   viewer/zip:
     dependencies:

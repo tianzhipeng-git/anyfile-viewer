@@ -18,7 +18,7 @@ const MAX_FILE_BYTES = 32 * 1024 * 1024;
 let sequence = 0;
 
 async function openFont(context: OpenViewerContext): Promise<ViewerController> {
-  const { container, file, locale, reportProgress, signal } = context;
+  const { container, file, locale, reportProgress, reportPreview, signal } = context;
   const copy = selectMessages(locale, {
     en: {
       reading: "Reading font file…",
@@ -78,6 +78,7 @@ async function openFont(context: OpenViewerContext): Promise<ViewerController> {
     container.append(view.root);
     signal.addEventListener("abort", dispose, { once: true });
     reportProgress({ stage: "ready", message: copy.ready });
+    if (!disposed && !signal.aborted) reportPreview?.({ outcome: "success", kind: "static" });
     return { dispose };
   } catch (error) {
     dispose();

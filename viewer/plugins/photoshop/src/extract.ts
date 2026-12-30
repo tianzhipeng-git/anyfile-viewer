@@ -1,10 +1,9 @@
 import {
   downscaleRgba,
   AgentError,
-  HARD_READ_MAX_BYTES,
   abortError,
-  isViewerAbortError,
-  paginateLines,
+  mapExtractorError,
+  readFilteredLines,
   type ExtractContext,
   type InspectPayload,
   type JsonValue,
@@ -28,16 +27,14 @@ const PLUGIN_ID = "photoshop-document";
 const MAX_DIRECT_DECODE_BYTES = 64 * 1024 * 1024;
 
 function mapError(error: unknown): never {
-  if (error instanceof AgentError) throw error;
-  if (isViewerAbortError(error)) throw error;
-  if (error instanceof RangeError) {
-    throw new AgentError("resource-limit", error.message, { pluginId: PLUGIN_ID, cause: error });
-  }
-  throw new AgentError(
-    "invalid-file",
-    error instanceof Error ? error.message : "Failed to decode Photoshop document.",
-    { pluginId: PLUGIN_ID, cause: error },
-  );
+  return mapExtractorError(error, PLUGIN_ID, {
+    classify: (err) =>
+      err instanceof RangeError
+        ? new AgentError("resource-limit", err.message, { pluginId: PLUGIN_ID, cause: err })
+        : undefined,
+    preserveErrorMessage: true,
+    fallbackMessage: "Failed to decode Photoshop document.",
+  });
 }
 
 async function readPsdHeaderForRender(context: ExtractContext): Promise<PhotoshopHeader> {
@@ -148,26 +145,10 @@ const photoshopExtractor: StructuredExtractor = {
       mapError(error);
     }
 
-    let lines = target === "layers"
+    const lines = target === "layers"
       ? formatLayersLines(doc.layers)
       : formatSummaryLines(doc.header, doc.info, doc.channels, context.source.size, doc.layers);
-
-    let filterApplied: boolean | undefined;
-    if (params.filter && params.filter.trim().length > 0) {
-      const needle = params.filter.toLowerCase();
-      lines = lines.filter((line) => line.toLowerCase().includes(needle));
-      filterApplied = true;
-    }
-
-    const budget = Math.min(params.maxBytes, HARD_READ_MAX_BYTES);
-    const page = paginateLines(lines, params.cursor, budget, PLUGIN_ID);
-    return {
-      content: page.content,
-      contentType: "markdown",
-      ...(page.nextCursor ? { nextCursor: page.nextCursor } : {}),
-      truncated: page.truncated,
-      ...(filterApplied !== undefined ? { filterApplied } : {}),
-    };
+    return readFilteredLines(lines, params, PLUGIN_ID);
   },
 
   async renderImage(

@@ -1,6 +1,13 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  VIEWER_PROTOCOL_VERSION,
+  ViewerError,
+  type OpenViewerContext,
+  type ViewerPluginManifest,
+  type ViewerPreviewResult,
+} from "@anyfile/viewer-protocol";
 
 import {
   VIEWER_THEME_TOKEN_NAMES,
@@ -8,6 +15,7 @@ import {
   createDataTable,
   createFilterInput,
   createInspectorShell,
+  createInspectorViewer,
   createKeyValueList,
   createNotice,
   createPager,
@@ -216,5 +224,100 @@ describe("theme token contract", () => {
     for (const css of [inspectorStyles, tableViewerStyles]) {
       expect(css).not.toMatch(/#f1f5f9|#f8fafc|#fffbeb|#fee2e2|#64748b|#6b7280/i);
     }
+  });
+});
+
+describe("createInspectorViewer", () => {
+  const manifest: ViewerPluginManifest = {
+    protocolVersion: VIEWER_PROTOCOL_VERSION,
+    id: "demo-inspector",
+    name: { en: "Demo Inspector", "zh-CN": "示例检视器" },
+    formats: [{ name: { en: "Demo", "zh-CN": "示例" }, extensions: [".demo"] }],
+    workspaceAccess: "none",
+  };
+
+  function makeContext(signal = new AbortController().signal) {
+    const container = document.createElement("div");
+    const previews: ViewerPreviewResult[] = [];
+    const progress: string[] = [];
+    const context: OpenViewerContext = {
+      file: new File(["hello"], "sample.demo"),
+      container,
+      signal,
+      locale: "en",
+      reportProgress: (item) => progress.push(item.stage),
+      reportPreview: (result) => previews.push(result),
+    };
+    return { container, previews, progress, context };
+  }
+
+  it("loads, mounts, reports preview automatically, and disposes on abort", async () => {
+    const abortController = new AbortController();
+    const { container, previews, progress, context } = makeContext(abortController.signal);
+    const cleanup = vi.fn();
+
+    const plugin = createInspectorViewer({
+      manifest,
+      messages: {
+        loading: { en: "Loading…", "zh-CN": "加载中…" },
+        ready: { en: "Opened", "zh-CN": "已打开" },
+        invalid: { en: "Invalid file.", "zh-CN": "无效文件。" },
+      },
+      load: async ({ file }) => await file.text(),
+      render: (text) => {
+        const shell = createInspectorShell({ className: "demo", title: text });
+        shell.onDispose(cleanup);
+        return shell;
+      },
+    });
+
+    const controller = await plugin.open(context);
+    expect(container.querySelector(".anyfile-inspector__title")?.textContent).toBe("hello");
+    expect(progress).toEqual(["loading", "ready"]);
+    expect(previews).toEqual([{ outcome: "success", kind: "structure" }]);
+
+    abortController.abort();
+    expect(cleanup).toHaveBeenCalledTimes(1);
+    expect(container.childElementCount).toBe(0);
+    await controller.dispose();
+    expect(cleanup).toHaveBeenCalledTimes(1);
+  });
+
+  it("normalizes unknown errors and cleans up on failure without reporting preview", async () => {
+    const { previews, context } = makeContext();
+    const plugin = createInspectorViewer({
+      manifest,
+      messages: {
+        ready: { en: "Opened", "zh-CN": "已打开" },
+        invalid: { en: "Corrupt demo.", "zh-CN": "示例已损坏。" },
+      },
+      load: () => {
+        throw new Error("boom");
+      },
+      render: () => document.createElement("div"),
+    });
+
+    await expect(plugin.open(context)).rejects.toMatchObject({
+      code: "invalid-file",
+      message: "Corrupt demo.",
+    });
+    expect(previews).toEqual([]);
+
+    const customPlugin = createInspectorViewer({
+      manifest,
+      messages: {
+        ready: { en: "Opened", "zh-CN": "已打开" },
+        invalid: { en: "Corrupt demo.", "zh-CN": "示例已损坏。" },
+      },
+      load: () => {
+        throw new RangeError("limit");
+      },
+      render: () => document.createElement("div"),
+      mapError: (error) => (error instanceof RangeError ? new ViewerError("resource-limit", "Too big.") : undefined),
+    });
+    await expect(customPlugin.open(context)).rejects.toMatchObject({
+      code: "resource-limit",
+      message: "Too big.",
+    });
   });
 });

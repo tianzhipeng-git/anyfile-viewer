@@ -13,6 +13,8 @@ const UNCHECKED_PATHS = /^(third_party|licenses|\.agents|public)\/|\/(examples|f
 const PLUGINS_WITHOUT_SAMPLES = new Set([]);
 // Registered plugins without a site page in src/content/manifests.ts.
 const UNPUBLISHED_PLUGINS = new Set([]);
+// Fallback viewer plugins that intentionally record `fallback` instead of `reportPreview`.
+const PLUGINS_WITHOUT_PREVIEW_REPORT = new Set(["hex"]);
 const SAMPLE_DIRECTORIES = ["examples", "fixtures"];
 const NON_SAMPLE = /^(readme|license|notice|sources?)(\.|$)|\.(md|json|txt|py|mjs|ts)$/i;
 const PROBE_BROWSER_GLOBALS = /\b(VideoDecoder|AudioDecoder|AudioContext|Worker|window|document|navigator|DOMParser|createImageBitmap|OffscreenCanvas|HTMLElement)\b/;
@@ -133,6 +135,14 @@ for (const name of pluginDirectories) {
 
   const sources = walk(join(root, "src"));
   if (!sources.some((path) => /\.test\.ts$/.test(path))) fail(`${where}: has no *.test.ts`);
+
+  if (!PLUGINS_WITHOUT_PREVIEW_REPORT.has(name)) {
+    const runtimeSources = sources.filter((path) => /\.[cm]?[jt]sx?$/.test(path) && !/\.test\.tsx?$/.test(path));
+    const reportsPreview = runtimeSources.some((path) => /\b(reportPreview|createInspectorViewer)\b/.test(stripCommentsAndStrings(read(path))));
+    if (!reportsPreview) {
+      fail(`${where}: must report preview readiness via context.reportPreview or createInspectorViewer()`);
+    }
+  }
 
   if (pkg.exports?.["./extract"]) {
     if (pkg.exports["./extract"] !== "./src/extract.ts") {

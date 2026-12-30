@@ -30,7 +30,9 @@ afterEach(() => { vi.unstubAllGlobals(); });
 describe("font viewer", () => {
   it("opens a real font, renders the specimen and releases it on dispose", async () => {
     const test = createViewerTestContext(await sample());
-    const controller = await fontViewer.open(test.context);
+    const reportPreview = vi.fn();
+    const controller = await fontViewer.open({ ...test.context, reportPreview });
+    expect(reportPreview).toHaveBeenCalledExactlyOnceWith({ outcome: "success", kind: "static" });
     const root = test.container.querySelector<HTMLElement>(".anyfile-font-viewer")!;
     expect(root.textContent).toContain("Abel");
     expect(test.container.textContent).toContain("Version 1.003");
@@ -60,7 +62,9 @@ describe("font viewer", () => {
 
   it("rejects files that are not fonts and cleans up", async () => {
     const test = createViewerTestContext(new File(["not a font"], "fake.ttf"));
-    await expect(fontViewer.open(test.context)).rejects.toMatchObject({ code: "invalid-file" });
+    const reportPreview = vi.fn();
+    await expect(fontViewer.open({ ...test.context, reportPreview })).rejects.toMatchObject({ code: "invalid-file" });
+    expect(reportPreview).not.toHaveBeenCalled();
     expect(test.container.childElementCount).toBe(0);
     test.cleanup();
   });

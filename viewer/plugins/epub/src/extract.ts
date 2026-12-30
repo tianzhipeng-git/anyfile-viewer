@@ -1,9 +1,8 @@
 import {
   AgentError,
-  ViewerError,
   abortError,
   createSessionExtractor,
-  isViewerAbortError,
+  mapExtractorError,
   markdownDocumentHeader,
   readPagedTextDocument,
   type ExtractContext,
@@ -21,17 +20,19 @@ import { EPUB_LIMITS, elements, parsePublication, parseXml, type EpubPublication
 const PLUGIN_ID = "epub-reader";
 
 function mapError(error: unknown): never {
-  if (error instanceof AgentError || isViewerAbortError(error)) throw error;
-  if (error instanceof ProtectedBookError) {
-    if (/fixed-layout/i.test(error.message)) {
-      throw new AgentError("unsupported-capability", "Fixed-layout EPUB is not supported.", { pluginId: PLUGIN_ID, cause: error });
-    }
-    throw new AgentError("encrypted-file", "DRM-protected or obfuscated EPUB is not supported.", { pluginId: PLUGIN_ID, cause: error });
-  }
-  if (error instanceof ViewerError && (error.code === "resource-limit" || error.code === "missing-related-file")) {
-    throw new AgentError(error.code, `EPUB: ${error.message}`, { pluginId: PLUGIN_ID, cause: error });
-  }
-  throw new AgentError("invalid-file", "The file is not a readable EPUB book.", { pluginId: PLUGIN_ID, cause: error });
+  return mapExtractorError(error, PLUGIN_ID, {
+    viewerErrorPrefix: "EPUB: ",
+    messages: { "invalid-file": "The file is not a readable EPUB book." },
+    classify(err) {
+      if (err instanceof ProtectedBookError) {
+        if (/fixed-layout/i.test(err.message)) {
+          return new AgentError("unsupported-capability", "Fixed-layout EPUB is not supported.", { pluginId: PLUGIN_ID, cause: err });
+        }
+        return new AgentError("encrypted-file", "DRM-protected or obfuscated EPUB is not supported.", { pluginId: PLUGIN_ID, cause: err });
+      }
+      return undefined;
+    },
+  });
 }
 
 /** Chapter titles from the TOC entry pointing at the start of each spine document. */

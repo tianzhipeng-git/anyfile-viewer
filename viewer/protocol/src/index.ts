@@ -20,6 +20,10 @@ export {
   type LocalizedText,
 } from "@anyfile/i18n";
 
+import {
+  AgentError,
+  type AgentErrorCode,
+} from "./agent";
 export {
   AGENT_ERROR_CODES,
   AgentError,
@@ -36,6 +40,8 @@ export {
   paginateText,
   parsePageTarget,
   parsePositionCursor,
+  readFilteredLines,
+  readFilteredTable,
   readPagedTextDocument,
   renderMarkdownTablePage,
   truncateUtf8,
@@ -513,6 +519,57 @@ export async function readBlob(blob: Blob, signal: AbortSignal): Promise<Uint8Ar
 export function normalizeViewerError(error: unknown, message = "Unable to open this file."): ViewerError {
   if (error instanceof ViewerError) return error;
   return new ViewerError("open-failed", message, { cause: error });
+}
+
+export interface MapExtractorErrorOptions {
+  /** Fallback message used for unmapped errors (or non-Error values when `preserveErrorMessage` is true). */
+  readonly fallbackMessage?: string;
+  /** When true, reuse `error.message` for generic `Error` instances instead of `fallbackMessage`. */
+  readonly preserveErrorMessage?: boolean;
+  /** Optional prefix prepended to mapped `ViewerError` messages (e.g. `"EPUB: "`). */
+  readonly viewerErrorPrefix?: string;
+  /** Map `WebAssembly.RuntimeError` to `"resource-limit"` (default `true`). */
+  readonly mapWasmRuntimeError?: boolean;
+  /** Optional message overrides keyed by mapped `AgentErrorCode`. */
+  readonly messages?: Partial<Record<AgentErrorCode, string>>;
+  /** Optional custom classifier run before default `ViewerError` / fallback mapping. */
+  readonly classify?: (error: unknown) => AgentError | undefined;
+}
+
+function mapViewerErrorCode(code: ViewerErrorCode): AgentErrorCode {
+  if (code === "resource-limit" || code === "missing-related-file" || code === "runtime-unavailable") return code;
+  if (code === "unsupported-environment") return "runtime-unavailable";
+  return "invalid-file";
+}
+
+/** Maps parser / `ViewerError` / WASM errors to a structured `AgentError` while rethrowing `AgentError` and abort errors. */
+export function mapExtractorError(
+  error: unknown,
+  pluginId: string,
+  options?: MapExtractorErrorOptions,
+): never {
+  if (error instanceof AgentError || isViewerAbortError(error)) throw error;
+  const custom = options?.classify?.(error);
+  if (custom) throw custom;
+  if (
+    options?.mapWasmRuntimeError !== false &&
+    typeof WebAssembly !== "undefined" &&
+    error instanceof WebAssembly.RuntimeError
+  ) {
+    const message = options?.messages?.["resource-limit"] ?? "The file exceeds WebAssembly memory limits.";
+    throw new AgentError("resource-limit", message, { pluginId, cause: error });
+  }
+  if (error instanceof ViewerError) {
+    const code = mapViewerErrorCode(error.code);
+    const message = options?.messages?.[code] ??
+      (options?.viewerErrorPrefix ? `${options.viewerErrorPrefix}${error.message}` : error.message);
+    throw new AgentError(code, message, { pluginId, cause: error });
+  }
+  const message = options?.messages?.["invalid-file"] ??
+    (options?.preserveErrorMessage && error instanceof Error && error.message
+      ? error.message
+      : options?.fallbackMessage ?? (error instanceof Error && error.message ? error.message : "Failed to read file."));
+  throw new AgentError("invalid-file", message, { pluginId, cause: error });
 }
 
 export function manifestName(manifest: ViewerPluginManifest, locale: Locale): string {

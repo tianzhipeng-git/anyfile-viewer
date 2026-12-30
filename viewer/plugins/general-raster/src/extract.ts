@@ -1,10 +1,9 @@
 import {
   downscaleRgba,
   AgentError,
-  ViewerError,
   abortError,
   escapeMarkdownCell,
-  isViewerAbortError,
+  mapExtractorError,
   markdownDocumentHeader,
   parsePageTarget,
   readPagedTextDocument,
@@ -38,14 +37,6 @@ type LoadedMeta =
       readonly info: { readonly format: RasterFormat; readonly width: number; readonly height: number; readonly bitDepth: number; readonly hasAlpha: boolean };
     };
 
-function mapError(error: unknown): never {
-  if (error instanceof AgentError || isViewerAbortError(error)) throw error;
-  if (error instanceof ViewerError) {
-    throw new AgentError(error.code === "resource-limit" ? "resource-limit" : "invalid-file", error.message, { pluginId: PLUGIN_ID, cause: error });
-  }
-  throw new AgentError("invalid-file", error instanceof Error ? error.message : "Failed to decode raster image.", { pluginId: PLUGIN_ID, cause: error });
-}
-
 async function guarded<T>(context: ExtractContext, run: () => Promise<T>): Promise<T> {
   if (context.signal.aborted) throw abortError();
   try {
@@ -54,7 +45,10 @@ async function guarded<T>(context: ExtractContext, run: () => Promise<T>): Promi
     return result;
   } catch (error) {
     if (context.signal.aborted) throw abortError();
-    mapError(error);
+    mapExtractorError(error, PLUGIN_ID, {
+      preserveErrorMessage: true,
+      fallbackMessage: "Failed to decode raster image.",
+    });
   }
 }
 

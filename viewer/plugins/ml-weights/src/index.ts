@@ -1,50 +1,41 @@
-import {
-  ViewerError,
-  selectMessages,
-  type FileViewerPlugin,
-  type OpenViewerContext,
-  type ViewerController,
-  abortError,
-  isViewerAbortError,
-} from "@anyfile/viewer-protocol";
+import { localizeText, type FileViewerPlugin } from "@anyfile/viewer-protocol";
+import { createInspectorViewer } from "@anyfile/viewer-ui";
 
 import { mlWeightsManifest } from "./manifest";
 import { readModel } from "./parse";
 import { createModelView } from "./ui";
 
-async function openModel(context: OpenViewerContext): Promise<ViewerController> {
-  const { container, file, locale, reportPreview, reportProgress, signal } = context;
-  const copy = selectMessages(locale, {
-    en: { reading: "Reading model weights…", rendering: "Preparing tensor list…", ready: "Model weights opened", invalid: "The file is damaged or is not a valid safetensors/GGUF model." },
-    "zh-CN": { reading: "正在读取模型权重…", rendering: "正在整理张量清单…", ready: "模型权重已打开", invalid: "文件已损坏，或不是有效的 safetensors/GGUF 模型。" },
-  });
-  let view: ReturnType<typeof createModelView> | undefined;
-  let disposed = false;
-  const dispose = () => {
-    if (disposed) return;
-    disposed = true;
-    signal.removeEventListener("abort", dispose);
-    view?.dispose();
-  };
+export const mlWeightsViewer: FileViewerPlugin = createInspectorViewer({
+  manifest: mlWeightsManifest,
+  messages: {
+    ready: { en: "Model weights opened", "zh-CN": "模型权重已打开" },
+    invalid: {
+      en: "The file is damaged or is not a valid safetensors/GGUF model.",
+      "zh-CN": "文件已损坏，或不是有效的 safetensors/GGUF 模型。",
+    },
+  },
+  load({ file, locale, reportProgress, signal }) {
+    reportProgress({
+      stage: "reading",
+      message: localizeText(
+        { en: "Reading model weights…", "zh-CN": "正在读取模型权重…" },
+        locale,
+      ),
+      loaded: 0,
+      total: file.size,
+    });
+    return readModel(file, signal, reportProgress, locale);
+  },
+  render(document, { locale, reportProgress }) {
+    reportProgress({
+      stage: "rendering",
+      message: localizeText(
+        { en: "Preparing tensor list…", "zh-CN": "正在整理张量清单…" },
+        locale,
+      ),
+    });
+    return createModelView(document, locale);
+  },
+});
 
-  try {
-    reportProgress({ stage: "reading", message: copy.reading, loaded: 0, total: file.size });
-    const document = await readModel(file, signal, reportProgress, locale);
-    if (signal.aborted) throw abortError();
-    reportProgress({ stage: "rendering", message: copy.rendering });
-    view = createModelView(document, locale);
-    if (signal.aborted) throw abortError();
-    container.append(view.root);
-    signal.addEventListener("abort", dispose, { once: true });
-    reportProgress({ stage: "ready", message: copy.ready });
-    reportPreview?.({ outcome: "success", kind: "structure" });
-    return { dispose };
-  } catch (error) {
-    dispose();
-    if (error instanceof ViewerError || isViewerAbortError(error)) throw error;
-    throw new ViewerError("invalid-file", copy.invalid, { cause: error });
-  }
-}
-
-export const mlWeightsViewer: FileViewerPlugin = { manifest: mlWeightsManifest, open: openModel };
 export { mlWeightsManifest } from "./manifest";

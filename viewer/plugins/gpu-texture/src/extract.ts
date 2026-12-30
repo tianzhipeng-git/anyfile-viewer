@@ -2,10 +2,8 @@ import {
   abortError,
   AgentError,
   downscaleRgba,
-  HARD_READ_MAX_BYTES,
-  isViewerAbortError,
-  paginateLines,
-  ViewerError,
+  mapExtractorError,
+  readFilteredLines,
   type ExtractContext,
   type InspectPayload,
   type JsonValue,
@@ -29,22 +27,10 @@ import {
 const PLUGIN_ID = "gpu-texture";
 
 function mapError(error: unknown): never {
-  if (error instanceof AgentError) throw error;
-  if (isViewerAbortError(error)) throw error;
-  if (error instanceof ViewerError) {
-    const code =
-      error.code === "resource-limit"
-        ? "resource-limit"
-        : error.code === "unsupported-environment"
-          ? "runtime-unavailable"
-          : "invalid-file";
-    throw new AgentError(code, error.message, { pluginId: PLUGIN_ID, cause: error });
-  }
-  throw new AgentError(
-    "invalid-file",
-    error instanceof Error ? error.message : "Failed to parse GPU texture.",
-    { pluginId: PLUGIN_ID, cause: error },
-  );
+  return mapExtractorError(error, PLUGIN_ID, {
+    preserveErrorMessage: true,
+    fallbackMessage: "Failed to parse GPU texture.",
+  });
 }
 
 async function loadTextureHeader(context: ExtractContext): Promise<GpuTextureInfo> {
@@ -292,23 +278,7 @@ const gpuTextureExtractor: StructuredExtractor = {
       parseTextureTarget(params.target, info);
     }
 
-    let lines = formatTextureMarkdown(info);
-    let filterApplied: boolean | undefined;
-    if (params.filter && params.filter.trim().length > 0) {
-      const needle = params.filter.toLowerCase();
-      lines = lines.filter((line) => line.toLowerCase().includes(needle));
-      filterApplied = true;
-    }
-
-    const budget = Math.min(params.maxBytes, HARD_READ_MAX_BYTES);
-    const page = paginateLines(lines, params.cursor, budget, PLUGIN_ID);
-    return {
-      content: page.content,
-      contentType: "markdown",
-      ...(page.nextCursor ? { nextCursor: page.nextCursor } : {}),
-      truncated: page.truncated,
-      ...(filterApplied !== undefined ? { filterApplied } : {}),
-    };
+    return readFilteredLines(formatTextureMarkdown(info), params, PLUGIN_ID);
   },
 
   async renderImage(

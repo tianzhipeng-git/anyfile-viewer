@@ -42,8 +42,29 @@ export const epubViewer: FileViewerPlugin = {
       zip = await openBookZip(context.file, lifetime.signal);
       const book = await parsePublication(zip, lifetime.signal);
       checkBookAbort(lifetime.signal);
+      let previewReported = false;
+      const initialPath = book.spine[0]?.path;
+      const reportInitialPreview = () => {
+        if (previewReported || disposed || lifetime.signal.aborted) return;
+        previewReported = true;
+        context.reportPreview?.({ outcome: "success", kind: "static" });
+      };
       context.container.append(root);
-      viewport = createPublicationViewport(root, { ...book, loadSection: (path, signal) => prepareChapter(zip!, book, path, signal) }, context.locale, copy);
+      viewport = createPublicationViewport(
+        root,
+        {
+          ...book,
+          async loadSection(path, signal) {
+            const chapter = await prepareChapter(zip!, book, path, signal);
+            if (path === initialPath && !signal.aborted) {
+              queueMicrotask(() => queueMicrotask(reportInitialPreview));
+            }
+            return chapter;
+          },
+        },
+        context.locale,
+        copy,
+      );
       return { dispose, captureImage: viewport.captureImage };
     } catch (error) {
       if (error instanceof ProtectedBookError && !lifetime.signal.aborted) {

@@ -3,16 +3,14 @@ import { ProtectedBookError, type BookSource } from "@anyfile/viewer-zip/book-so
 import { openBookZip } from "@anyfile/viewer-zip/zip-source";
 import {
   AgentError,
-  HARD_READ_MAX_BYTES,
   ViewerError,
   abortError,
   escapeMarkdownCell,
-  isViewerAbortError,
+  mapExtractorError,
   markdownDocumentHeader,
-  paginateLines,
   parsePageTarget,
-  parsePositionCursor,
-  renderMarkdownTablePage,
+  readFilteredLines,
+  readFilteredTable,
   type ExtractedEntryFile,
   type ExtractContext,
   type InspectPayload,
@@ -33,12 +31,6 @@ const PAGE_COLUMNS = ["#", "Image", "Bytes", "Type", "Double page"];
 /** Max page targets listed by `inspect`; `page:N` targets work for every page regardless. */
 const MAX_PAGE_TARGETS = 200;
 const PAGE_TARGET_PREFIX = "page:";
-const WORKER_CODES: Record<string, "encrypted-file" | "resource-limit" | "invalid-file"> = {
-  protected: "encrypted-file",
-  "resource-limit": "resource-limit",
-  "invalid-file": "invalid-file",
-  "missing-related-file": "invalid-file",
-};
 
 interface Comic {
   readonly format: string;
@@ -49,17 +41,26 @@ interface Comic {
 }
 
 function mapError(error: unknown): never {
-  if (error instanceof AgentError || isViewerAbortError(error)) throw error;
-  const options = { pluginId: PLUGIN_ID, cause: error };
-  if (error instanceof ProtectedBookError || (error instanceof Error && error.message === "protected")) {
-    throw new AgentError("encrypted-file", "The comic archive is encrypted.", options);
-  }
-  const code = error instanceof ViewerError
-    ? error.code === "resource-limit" ? "resource-limit" : error.code === "unsupported-environment" ? "runtime-unavailable" : "invalid-file"
-    : error instanceof WebAssembly.RuntimeError ? "resource-limit" : error instanceof Error ? WORKER_CODES[error.message] ?? "invalid-file" : "invalid-file";
-  const message = code === "resource-limit" ? "The comic archive exceeds safety limits."
-    : code === "runtime-unavailable" ? "The comic archive decoder is unavailable." : "The file is not a readable comic archive.";
-  throw new AgentError(code, message, options);
+  return mapExtractorError(error, PLUGIN_ID, {
+    messages: {
+      "resource-limit": "The comic archive exceeds safety limits.",
+      "runtime-unavailable": "The comic archive decoder is unavailable.",
+      "invalid-file": "The file is not a readable comic archive.",
+    },
+    classify(err) {
+      const options = { pluginId: PLUGIN_ID, cause: err };
+      if (err instanceof ProtectedBookError || (err instanceof Error && err.message === "protected")) {
+        return new AgentError("encrypted-file", "The comic archive is encrypted.", options);
+      }
+      if (err instanceof ViewerError && err.code === "missing-related-file") {
+        return new AgentError("invalid-file", "The file is not a readable comic archive.", options);
+      }
+      if (err instanceof Error && err.message === "resource-limit") {
+        return new AgentError("resource-limit", "The comic archive exceeds safety limits.", options);
+      }
+      return undefined;
+    },
+  });
 }
 
 let archiveRuntime: Promise<ArchiveModule> | undefined;
@@ -161,23 +162,6 @@ const pageRow = (comic: Comic, index: number) => {
   return [index + 1, page.path, comic.sizes[index]!, page.type, page.double ? "yes" : ""];
 };
 
-function matches(row: readonly unknown[], needle: string | undefined) {
-  return !needle || row.some((cell) => String(cell).toLowerCase().includes(needle));
-}
-
-function readPages(comic: Comic, params: ReadParams, maxBytes: number, needle: string | undefined): ReadResult {
-  const start = parsePositionCursor(params.cursor, "row:", PLUGIN_ID);
-  if (start > comic.pages.length) throw new AgentError("target-not-found", `Cursor row ${start} is out of range.`, { pluginId: PLUGIN_ID });
-  function* rows() {
-    for (let index = start; index < comic.pages.length; index += 1) {
-      const row = pageRow(comic, index);
-      yield matches(row, needle) ? row : null;
-    }
-  }
-  const page = renderMarkdownTablePage({ columns: PAGE_COLUMNS, rows: rows(), start, maxBytes, cursorPrefix: "row:" });
-  return needle ? { ...page, filterApplied: true } : page;
-}
-
 const comicBookExtractor: StructuredExtractor = {
   async inspect(context: ExtractContext): Promise<InspectPayload> {
     const comic = await loadComic(context);
@@ -223,22 +207,19 @@ const comicBookExtractor: StructuredExtractor = {
       throw new AgentError("target-not-found", `Comic target not found: "${params.target}".`, { pluginId: PLUGIN_ID });
     }
     const comic = await loadComic(context);
-    const maxBytes = Math.min(params.maxBytes, HARD_READ_MAX_BYTES);
-    const needle = params.filter?.trim().toLowerCase() || undefined;
-    if (params.target === "pages") return readPages(comic, params, maxBytes, needle);
+    if (params.target === "pages") {
+      return readFilteredTable(PAGE_COLUMNS, comic.pages.map((_, index) => pageRow(comic, index)), params, PLUGIN_ID);
+    }
     if (params.target?.startsWith(PAGE_TARGET_PREFIX)) {
       const index = pageIndex(comic, params.target);
-      let lines = pageLines(comic, index);
-      if (needle) lines = lines.filter((line) => line.toLowerCase().includes(needle));
-      return { contentType: "markdown", ...paginateLines(lines, params.cursor, maxBytes, PLUGIN_ID), ...(needle ? { filterApplied: true } : {}) };
+      return readFilteredLines(pageLines(comic, index), params, PLUGIN_ID);
     }
-    let lines = infoLines(comic, context.file.name);
+    const lines = infoLines(comic, context.file.name);
     if (params.target === undefined) {
       lines.push("", "## Pages", "", `| ${PAGE_COLUMNS.join(" | ")} |`, `| ${PAGE_COLUMNS.map(() => "---").join(" | ")} |`);
       for (let index = 0; index < comic.pages.length; index += 1) lines.push(`| ${pageRow(comic, index).map(escapeMarkdownCell).join(" | ")} |`);
     }
-    if (needle) lines = lines.filter((line) => line.toLowerCase().includes(needle));
-    return { contentType: "markdown", ...paginateLines(lines, params.cursor, maxBytes, PLUGIN_ID), ...(needle ? { filterApplied: true } : {}) };
+    return readFilteredLines(lines, params, PLUGIN_ID);
   },
 
   async renderImage(

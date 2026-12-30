@@ -1,10 +1,8 @@
 import {
   AgentError,
-  DEFAULT_READ_MAX_BYTES,
   escapeMarkdownCell,
-  isViewerAbortError,
-  paginateLines,
-  ViewerError,
+  mapExtractorError,
+  readFilteredLines,
   type ExtractContext,
   type InspectPayload,
   type JsonValue,
@@ -18,28 +16,17 @@ import { analyzeMesh3d, type Mesh3dAnalysis } from "./extract-formats";
 const PLUGIN_ID = "mesh-3d";
 
 function mapError(error: unknown): never {
-  if (error instanceof AgentError) throw error;
-  if (isViewerAbortError(error)) throw error;
-  if (error instanceof RangeError) {
-    throw new AgentError("resource-limit", error.message || "3D model exceeds resource limits.", {
-      pluginId: PLUGIN_ID,
-      cause: error,
-    });
-  }
-  if (error instanceof ViewerError) {
-    const code =
-      error.code === "resource-limit"
-        ? "resource-limit"
-        : error.code === "unsupported-environment"
-          ? "runtime-unavailable"
-          : "invalid-file";
-    throw new AgentError(code, error.message, { pluginId: PLUGIN_ID, cause: error });
-  }
-  throw new AgentError(
-    "invalid-file",
-    error instanceof Error ? error.message : "Failed to extract 3D model.",
-    { pluginId: PLUGIN_ID, cause: error },
-  );
+  return mapExtractorError(error, PLUGIN_ID, {
+    classify: (err) =>
+      err instanceof RangeError
+        ? new AgentError("resource-limit", err.message || "3D model exceeds resource limits.", {
+            pluginId: PLUGIN_ID,
+            cause: err,
+          })
+        : undefined,
+    preserveErrorMessage: true,
+    fallbackMessage: "Failed to extract 3D model.",
+  });
 }
 
 function fmtNum(n: number): string {
@@ -228,24 +215,7 @@ const mesh3dExtractor: StructuredExtractor = {
       );
     }
 
-    let lines = buildTargetLines(analysis, target);
-    let filterApplied: boolean | undefined;
-    if (params.filter && params.filter.trim().length > 0) {
-      const needle = params.filter.toLowerCase();
-      lines = lines.filter((line) => line.toLowerCase().includes(needle));
-      filterApplied = true;
-    }
-
-    const maxBytes = params.maxBytes ?? DEFAULT_READ_MAX_BYTES;
-    const page = paginateLines(lines, params.cursor, maxBytes, PLUGIN_ID);
-
-    return {
-      contentType: "markdown",
-      content: page.content,
-      truncated: page.truncated,
-      ...(page.nextCursor !== undefined ? { nextCursor: page.nextCursor } : {}),
-      ...(filterApplied !== undefined ? { filterApplied } : {}),
-    };
+    return readFilteredLines(buildTargetLines(analysis, target), params, PLUGIN_ID);
   },
 };
 

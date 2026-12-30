@@ -50,9 +50,11 @@ describe("MOBI routing and safe chapters", () => {
   });
   it("preserves abort and cleans DRM state without touching the host", async () => {
     const test = createViewerTestContext(file("drm.azw"));
+    const reportPreview = vi.fn();
     try {
-      const controller = await mobiViewer.open(test.context);
+      const controller = await mobiViewer.open({ ...test.context, reportPreview });
       expect(test.container.textContent).toContain("DRM");
+      expect(reportPreview).not.toHaveBeenCalled();
       test.abortController.abort(); await controller.dispose(); await controller.dispose();
       expect(test.container.children).toHaveLength(0);
       expect(test.outside.dataset.viewerTestOutside).toBe("untouched");

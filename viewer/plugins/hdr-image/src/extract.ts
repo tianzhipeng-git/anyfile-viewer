@@ -1,11 +1,9 @@
 import {
   downscaleRgba,
   AgentError,
-  HARD_READ_MAX_BYTES,
-  ViewerError,
   abortError,
-  isViewerAbortError,
-  paginateLines,
+  mapExtractorError,
+  readFilteredLines,
   type ExtractContext,
   type InspectPayload,
   type JsonValue,
@@ -45,17 +43,10 @@ type InspectedHdr =
   | { readonly kind: "radiance-hdr"; readonly header: RadianceHdrHeader; readonly parts: readonly HdrPartSummary[] };
 
 function mapError(error: unknown): never {
-  if (error instanceof AgentError) throw error;
-  if (isViewerAbortError(error)) throw error;
-  if (error instanceof ViewerError) {
-    const code = error.code === "resource-limit" ? "resource-limit" : "invalid-file";
-    throw new AgentError(code, error.message, { pluginId: PLUGIN_ID, cause: error });
-  }
-  throw new AgentError(
-    "invalid-file",
-    error instanceof Error ? error.message : "Failed to decode HDR / OpenEXR image.",
-    { pluginId: PLUGIN_ID, cause: error },
-  );
+  return mapExtractorError(error, PLUGIN_ID, {
+    preserveErrorMessage: true,
+    fallbackMessage: "Failed to decode HDR / OpenEXR image.",
+  });
 }
 
 async function inspectHdrSource(context: ExtractContext): Promise<InspectedHdr> {
@@ -222,23 +213,11 @@ const hdrImageExtractor: StructuredExtractor = {
     const inspected = await inspectHdrSource(context);
     const selection = resolveTargetSelection(inspected, params.target);
 
-    let lines = formatHeaderSummaryMarkdown(inspected, selection, context.source.size);
-    let filterApplied: boolean | undefined;
-    if (params.filter && params.filter.trim().length > 0) {
-      const needle = params.filter.toLowerCase();
-      lines = lines.filter((line) => line.toLowerCase().includes(needle));
-      filterApplied = true;
-    }
-
-    const budget = Math.min(params.maxBytes, HARD_READ_MAX_BYTES);
-    const page = paginateLines(lines, params.cursor, budget, PLUGIN_ID);
-    return {
-      content: page.content,
-      contentType: "markdown",
-      ...(page.nextCursor ? { nextCursor: page.nextCursor } : {}),
-      truncated: page.truncated,
-      ...(filterApplied !== undefined ? { filterApplied } : {}),
-    };
+    return readFilteredLines(
+      formatHeaderSummaryMarkdown(inspected, selection, context.source.size),
+      params,
+      PLUGIN_ID,
+    );
   },
 
   async renderImage(

@@ -54,7 +54,7 @@ async function decodePreview(blob: Blob, name: string, signal: AbortSignal) {
 }
 
 async function openPixelmatorPxd(context: OpenViewerContext): Promise<ViewerController> {
-  const { container, file, reportProgress, signal } = context;
+  const { container, file, reportProgress, reportPreview, signal } = context;
   const copy = selectMessages(context.locale, { en: {
     reading: "Inspecting Pixelmator document…", extracting: "Extracting the embedded preview…", ready: "Pixelmator preview opened",
     invalid: "The file is not a valid Pixelmator Pro document with an embedded preview.", limit: "The Pixelmator document preview exceeds browser safety limits.", unsupported: "This browser cannot decode the embedded Pixelmator preview.",
@@ -126,6 +126,7 @@ async function openPixelmatorPxd(context: OpenViewerContext): Promise<ViewerCont
     viewport = new PxdPreviewViewport(elements, bitmap);
     signal.addEventListener("abort", dispose, { once: true });
     reportProgress({ stage: "ready", message: copy.ready });
+    if (!disposed && !signal.aborted) reportPreview?.({ outcome: "success", kind: "static" });
     return { dispose };
   } catch (error) {
     dispose();

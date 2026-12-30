@@ -1,10 +1,9 @@
 import {
   AgentError,
-  HARD_READ_MAX_BYTES,
   abortError,
   downscaleRgba,
-  isViewerAbortError,
-  paginateLines,
+  mapExtractorError,
+  readFilteredLines,
   type ExtractContext,
   type InspectPayload,
   type JsonValue,
@@ -33,24 +32,25 @@ interface LoadedOraKrita {
 }
 
 function mapError(error: unknown): never {
-  if (error instanceof AgentError || isViewerAbortError(error)) throw error;
-  if (error instanceof PackageEncryptedError) {
-    throw new AgentError("encrypted-file", "Password-protected layered files are not supported.", {
-      pluginId: PLUGIN_ID,
-      cause: error,
-    });
-  }
-  if (error instanceof PackageLimitError) {
-    throw new AgentError("resource-limit", "The layered image exceeds safety limits.", {
-      pluginId: PLUGIN_ID,
-      cause: error,
-    });
-  }
-  throw new AgentError(
-    "invalid-file",
-    error instanceof Error ? error.message : "The file is not a readable OpenRaster or Krita document.",
-    { pluginId: PLUGIN_ID, cause: error },
-  );
+  return mapExtractorError(error, PLUGIN_ID, {
+    classify: (err) => {
+      if (err instanceof PackageEncryptedError) {
+        return new AgentError("encrypted-file", "Password-protected layered files are not supported.", {
+          pluginId: PLUGIN_ID,
+          cause: err,
+        });
+      }
+      if (err instanceof PackageLimitError) {
+        return new AgentError("resource-limit", "The layered image exceeds safety limits.", {
+          pluginId: PLUGIN_ID,
+          cause: err,
+        });
+      }
+      return undefined;
+    },
+    preserveErrorMessage: true,
+    fallbackMessage: "The file is not a readable OpenRaster or Krita document.",
+  });
 }
 
 function findCompositeEntry(pkg: OraKritaPackage): string | undefined {
@@ -172,26 +172,10 @@ const oraKritaExtractor: StructuredExtractor = {
     if (target === "composite" && !loaded.compositeEntry) {
       throw new AgentError("target-not-found", `ORA/KRA target not found: "${target}".`, { pluginId: PLUGIN_ID });
     }
-    let lines = target === "layers"
+    const lines = target === "layers"
       ? formatLayersLines(loaded.tree.layers)
       : formatSummaryLines(loaded, context.source.size);
-
-    let filterApplied: boolean | undefined;
-    if (params.filter && params.filter.trim().length > 0) {
-      const needle = params.filter.toLowerCase();
-      lines = lines.filter((line) => line.toLowerCase().includes(needle));
-      filterApplied = true;
-    }
-
-    const budget = Math.min(params.maxBytes, HARD_READ_MAX_BYTES);
-    const page = paginateLines(lines, params.cursor, budget, PLUGIN_ID);
-    return {
-      content: page.content,
-      contentType: "markdown",
-      ...(page.nextCursor ? { nextCursor: page.nextCursor } : {}),
-      truncated: page.truncated,
-      ...(filterApplied !== undefined ? { filterApplied } : {}),
-    };
+    return readFilteredLines(lines, params, PLUGIN_ID);
   },
 
   async renderImage(

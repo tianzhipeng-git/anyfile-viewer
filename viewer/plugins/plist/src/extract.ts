@@ -1,8 +1,8 @@
 import {
   AgentError,
   abortError,
-  isViewerAbortError,
-  paginateLines,
+  mapExtractorError,
+  readFilteredLines,
   type ExtractContext,
   type InspectPayload,
   type JsonValue,
@@ -44,20 +44,20 @@ function toJsonValue(value: PlistValue): JsonValue {
   }
 }
 
+const PLUGIN_ID = "apple-plist";
+
 function mapError(error: unknown): never {
-  if (error instanceof AgentError) throw error;
-  if (isViewerAbortError(error)) throw error;
-  if (error instanceof PlistError) {
-    throw new AgentError(error.code === "resource-limit" ? "resource-limit" : "invalid-file", error.message, {
-      pluginId: "apple-plist",
-      cause: error,
-    });
-  }
-  throw new AgentError(
-    "invalid-file",
-    error instanceof Error ? error.message : "Failed to parse property list.",
-    { pluginId: "apple-plist", cause: error },
-  );
+  mapExtractorError(error, PLUGIN_ID, {
+    fallbackMessage: "Failed to parse property list.",
+    preserveErrorMessage: true,
+    classify: (err) =>
+      err instanceof PlistError
+        ? new AgentError(err.code === "resource-limit" ? "resource-limit" : "invalid-file", err.message, {
+            pluginId: PLUGIN_ID,
+            cause: err,
+          })
+        : undefined,
+  });
 }
 
 const plistExtractor: StructuredExtractor = {
@@ -143,24 +143,9 @@ const plistExtractor: StructuredExtractor = {
     }
 
     const jsonText = JSON.stringify(toJsonValue(selectedValue), null, 2);
-    let lines = jsonText.split("\n");
-    let filterApplied: boolean | undefined;
-    if (params.filter && params.filter.trim().length > 0) {
-      const needle = params.filter.toLowerCase();
-      lines = lines.filter((line) => line.toLowerCase().includes(needle));
-      filterApplied = true;
-    }
-
-    const page = paginateLines(lines, params.cursor, params.maxBytes, "apple-plist");
-    const isWholeJson = !page.truncated && !params.cursor && !filterApplied;
-
-    return {
-      content: page.content,
-      contentType: isWholeJson ? "json" : "text",
-      ...(page.nextCursor ? { nextCursor: page.nextCursor } : {}),
-      truncated: page.truncated,
-      ...(filterApplied !== undefined ? { filterApplied } : {}),
-    };
+    const page = readFilteredLines(jsonText.split("\n"), params, PLUGIN_ID, "text");
+    const isWholeJson = !page.truncated && !params.cursor && !page.filterApplied;
+    return isWholeJson ? { ...page, contentType: "json" } : page;
   },
 };
 
