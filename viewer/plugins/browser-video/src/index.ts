@@ -45,12 +45,14 @@ function mapMediaError(error: MediaLoadError, copy: ReturnType<typeof copyFor>) 
 }
 
 async function openBrowserVideo(context: OpenViewerContext): Promise<ViewerController> {
-  const { container, file, reportProgress, signal } = context;
+  const { container, file, reportProgress, reportPreview, signal } = context;
   const copy = copyFor(context.locale);
   let objectUrl: string | undefined;
   let root: HTMLElement | undefined;
   let video: HTMLVideoElement | undefined;
   let subtitles: MediaSubtitlesController | undefined;
+  let playingListener: (() => void) | undefined;
+  let errorListener: (() => void) | undefined;
   let disposed = false;
 
   const dispose = () => {
@@ -60,6 +62,10 @@ async function openBrowserVideo(context: OpenViewerContext): Promise<ViewerContr
     subtitles?.dispose();
     subtitles = undefined;
     if (video) {
+      if (playingListener) video.removeEventListener("playing", playingListener);
+      if (errorListener) video.removeEventListener("error", errorListener);
+      playingListener = undefined;
+      errorListener = undefined;
       try { video.pause(); } catch { /* Media state may already be detached. */ }
       video.querySelectorAll("source").forEach((source) => source.remove());
       video.removeAttribute("src");
@@ -110,7 +116,16 @@ async function openBrowserVideo(context: OpenViewerContext): Promise<ViewerContr
       mode: "video-native",
       mediaElement: video,
     });
+    playingListener = () => {
+      if (!disposed && !signal.aborted) reportPreview?.({ outcome: "success", kind: "video_playback" });
+    };
+    errorListener = () => {
+      if (!disposed && !signal.aborted) reportPreview?.({ outcome: "failure", reason: "open-failed" });
+    };
+    video.addEventListener("playing", playingListener);
+    video.addEventListener("error", errorListener);
     reportProgress({ stage: "ready", message: copy.ready });
+    if (!disposed && !signal.aborted) reportPreview?.({ outcome: "success", kind: "video_frame" });
     return { dispose };
   } catch (error) {
     dispose();

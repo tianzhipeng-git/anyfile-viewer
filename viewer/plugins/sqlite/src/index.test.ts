@@ -40,7 +40,10 @@ describe("SQLite viewer", () => {
     mockedCreateSession.mockResolvedValue(session);
     const context = createViewerTestContext(new File(["sqlite"], "people.sqlite"));
     contexts.push(context);
-    const controller = await sqliteViewer.open(context.context);
+    const reportPreview = vi.fn();
+    const controller = await sqliteViewer.open({ ...context.context, reportPreview });
+
+    expect(reportPreview).toHaveBeenCalledExactlyOnceWith({ outcome: "success", kind: "structure" });
 
     expect(context.container.textContent).toContain("Ada");
     context.container.querySelector<HTMLButtonElement>("[data-next]")!.click();

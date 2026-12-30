@@ -1,7 +1,7 @@
 import {
   AgentError,
   abortError,
-  isViewerAbortError,
+  mapExtractorError,
   markdownDocumentHeader,
   readPagedTextDocument,
   type ExtractContext,
@@ -25,11 +25,13 @@ interface Loaded {
 }
 
 function mapError(error: unknown): never {
-  if (error instanceof AgentError || isViewerAbortError(error)) throw error;
-  if (error instanceof XpsLimitError) {
-    throw new AgentError("resource-limit", "The XPS document exceeds safety limits.", { pluginId: PLUGIN_ID, cause: error });
-  }
-  throw new AgentError("invalid-file", "The file is not a readable XPS document.", { pluginId: PLUGIN_ID, cause: error });
+  mapExtractorError(error, PLUGIN_ID, {
+    fallbackMessage: "The file is not a readable XPS document.",
+    classify: (err) =>
+      err instanceof XpsLimitError
+        ? new AgentError("resource-limit", "The XPS document exceeds safety limits.", { pluginId: PLUGIN_ID, cause: err })
+        : undefined,
+  });
 }
 
 async function withDocument<T>(

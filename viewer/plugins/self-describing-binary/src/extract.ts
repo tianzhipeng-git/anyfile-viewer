@@ -1,8 +1,8 @@
 import {
   AgentError,
   abortError,
-  isViewerAbortError,
-  paginateLines,
+  mapExtractorError,
+  readFilteredLines,
   type ExtractContext,
   type InspectPayload,
   type JsonValue,
@@ -50,19 +50,17 @@ function toJsonValue(value: DataValue): JsonValue {
 }
 
 function mapError(error: unknown): never {
-  if (error instanceof AgentError) throw error;
-  if (isViewerAbortError(error)) throw error;
-  if (error instanceof DecodeError) {
-    throw new AgentError(error.code === "resource-limit" ? "resource-limit" : "invalid-file", error.message, {
-      pluginId: PLUGIN_ID,
-      cause: error,
-    });
-  }
-  throw new AgentError(
-    "invalid-file",
-    error instanceof Error ? error.message : "Failed to decode the document.",
-    { pluginId: PLUGIN_ID, cause: error },
-  );
+  mapExtractorError(error, PLUGIN_ID, {
+    fallbackMessage: "Failed to decode the document.",
+    preserveErrorMessage: true,
+    classify: (err) =>
+      err instanceof DecodeError
+        ? new AgentError(err.code === "resource-limit" ? "resource-limit" : "invalid-file", err.message, {
+            pluginId: PLUGIN_ID,
+            cause: err,
+          })
+        : undefined,
+  });
 }
 
 async function load(context: ExtractContext) {
@@ -139,24 +137,9 @@ const selfDescribingExtractor: StructuredExtractor = {
     }
 
     const jsonText = JSON.stringify(toJsonValue(selected), null, 2);
-    let lines = jsonText.split("\n");
-    let filterApplied: boolean | undefined;
-    if (params.filter && params.filter.trim().length > 0) {
-      const needle = params.filter.toLowerCase();
-      lines = lines.filter((line) => line.toLowerCase().includes(needle));
-      filterApplied = true;
-    }
-
-    const page = paginateLines(lines, params.cursor, params.maxBytes, PLUGIN_ID);
-    const isWholeJson = !page.truncated && !params.cursor && !filterApplied;
-
-    return {
-      content: page.content,
-      contentType: isWholeJson ? "json" : "text",
-      ...(page.nextCursor ? { nextCursor: page.nextCursor } : {}),
-      truncated: page.truncated,
-      ...(filterApplied !== undefined ? { filterApplied } : {}),
-    };
+    const page = readFilteredLines(jsonText.split("\n"), params, PLUGIN_ID, "text");
+    const isWholeJson = !page.truncated && !params.cursor && !page.filterApplied;
+    return isWholeJson ? { ...page, contentType: "json" } : page;
   },
 };
 

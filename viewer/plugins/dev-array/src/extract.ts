@@ -1,9 +1,8 @@
 import {
   AgentError,
   HARD_READ_MAX_BYTES,
-  ViewerError,
   abortError,
-  isViewerAbortError,
+  mapExtractorError,
   parsePositionCursor,
   renderMarkdownTablePage,
   truncateUtf8,
@@ -29,17 +28,10 @@ const MAX_SLICE_BYTES = 1024 * 1024;
 const NPY_MAGIC = [0x93, 0x4e, 0x55, 0x4d, 0x50, 0x59] as const;
 
 function mapError(error: unknown): never {
-  if (error instanceof AgentError) throw error;
-  if (isViewerAbortError(error)) throw error;
-  if (error instanceof ViewerError) {
-    const code = error.code === "resource-limit" ? "resource-limit" : "invalid-file";
-    throw new AgentError(code, error.message, { pluginId: PLUGIN_ID, cause: error });
-  }
-  throw new AgentError(
-    "invalid-file",
-    error instanceof Error ? error.message : "Failed to parse NumPy array.",
-    { pluginId: PLUGIN_ID, cause: error },
-  );
+  return mapExtractorError(error, PLUGIN_ID, {
+    fallbackMessage: "Failed to parse NumPy array.",
+    preserveErrorMessage: true,
+  });
 }
 
 async function detectContainer(context: ExtractContext): Promise<"npy" | "npz"> {

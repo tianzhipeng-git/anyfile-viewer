@@ -2,7 +2,7 @@ import {
   AgentError,
   ViewerError,
   abortError,
-  isViewerAbortError,
+  mapExtractorError,
   markdownDocumentHeader,
   readPagedTextDocument,
   type ExtractContext,
@@ -26,14 +26,15 @@ const FB2_TAGS: Record<string, string> = {
 };
 
 function mapError(error: unknown): never {
-  if (error instanceof AgentError || isViewerAbortError(error)) throw error;
-  if (error instanceof ProtectedBookError) {
-    throw new AgentError("encrypted-file", "Encrypted FictionBook archives are not supported.", { pluginId: PLUGIN_ID, cause: error });
-  }
-  if (error instanceof ViewerError && error.code === "resource-limit") {
-    throw new AgentError("resource-limit", `FictionBook: ${error.message}`, { pluginId: PLUGIN_ID, cause: error });
-  }
-  throw new AgentError("invalid-file", "The file is not a readable FictionBook document.", { pluginId: PLUGIN_ID, cause: error });
+  return mapExtractorError(error, PLUGIN_ID, {
+    viewerErrorPrefix: "FictionBook: ",
+    messages: { "invalid-file": "The file is not a readable FictionBook document." },
+    classify: (err) => (
+      err instanceof ProtectedBookError
+        ? new AgentError("encrypted-file", "Encrypted FictionBook archives are not supported.", { pluginId: PLUGIN_ID, cause: err })
+        : undefined
+    ),
+  });
 }
 
 async function withBook<T>(context: ExtractContext, run: (book: Fb2Book) => Promise<T>): Promise<T> {

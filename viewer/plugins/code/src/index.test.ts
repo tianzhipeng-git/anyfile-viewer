@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { ViewerError, validateManifest } from "@anyfile/viewer-protocol";
 import { createOversizedVirtualInputs, createViewerTestContext } from "@anyfile/viewer-test";
 
@@ -128,9 +128,11 @@ describe("Code viewer", () => {
       maxTotalBytesRead: WINDOW_BYTES,
     });
     const test = createViewerTestContext(file);
+    const reportPreview = vi.fn();
     try {
-      const controller = await codeViewer.open({ ...test.context, locale: "zh-CN" });
+      const controller = await codeViewer.open({ ...test.context, locale: "zh-CN", reportPreview });
       try {
+        expect(reportPreview).toHaveBeenCalledExactlyOnceWith({ outcome: "success", kind: "static" });
         const stats = tracker.stats();
         expect(stats.violations).toEqual([]);
         expect(stats.fullFileReads).toBe(0);

@@ -1,50 +1,41 @@
-import {
-  ViewerError,
-  selectMessages,
-  type FileViewerPlugin,
-  type OpenViewerContext,
-  type ViewerController,
-  abortError,
-  isViewerAbortError,
-} from "@anyfile/viewer-protocol";
+import { localizeText, type FileViewerPlugin } from "@anyfile/viewer-protocol";
+import { createInspectorViewer } from "@anyfile/viewer-ui";
 
 import { bittorrentManifest } from "./manifest";
 import { readTorrent } from "./parse";
 import { createTorrentView } from "./ui";
 
-async function openTorrent(context: OpenViewerContext): Promise<ViewerController> {
-  const { container, file, locale, reportPreview, reportProgress, signal } = context;
-  const copy = selectMessages(locale, {
-    en: { reading: "Reading torrent file…", rendering: "Preparing torrent metadata…", ready: "Torrent file opened", invalid: "The file is damaged or is not a valid torrent file." },
-    "zh-CN": { reading: "正在读取种子文件…", rendering: "正在整理种子元数据…", ready: "种子文件已打开", invalid: "文件已损坏，或不是有效的种子文件。" },
-  });
-  let view: ReturnType<typeof createTorrentView> | undefined;
-  let disposed = false;
-  const dispose = () => {
-    if (disposed) return;
-    disposed = true;
-    signal.removeEventListener("abort", dispose);
-    view?.dispose();
-  };
+export const bittorrentViewer: FileViewerPlugin = createInspectorViewer({
+  manifest: bittorrentManifest,
+  messages: {
+    ready: { en: "Torrent file opened", "zh-CN": "种子文件已打开" },
+    invalid: {
+      en: "The file is damaged or is not a valid torrent file.",
+      "zh-CN": "文件已损坏，或不是有效的种子文件。",
+    },
+  },
+  load({ file, locale, reportProgress, signal }) {
+    reportProgress({
+      stage: "reading",
+      message: localizeText(
+        { en: "Reading torrent file…", "zh-CN": "正在读取种子文件…" },
+        locale,
+      ),
+      loaded: 0,
+      total: file.size,
+    });
+    return readTorrent(file, signal, reportProgress, locale);
+  },
+  render(document, { file, locale, reportProgress }) {
+    reportProgress({
+      stage: "rendering",
+      message: localizeText(
+        { en: "Preparing torrent metadata…", "zh-CN": "正在整理种子元数据…" },
+        locale,
+      ),
+    });
+    return createTorrentView(file.name, document, locale);
+  },
+});
 
-  try {
-    reportProgress({ stage: "reading", message: copy.reading, loaded: 0, total: file.size });
-    const document = await readTorrent(file, signal, reportProgress, locale);
-    if (signal.aborted) throw abortError();
-    reportProgress({ stage: "rendering", message: copy.rendering });
-    view = createTorrentView(file.name, document, locale);
-    if (signal.aborted) throw abortError();
-    container.append(view.root);
-    signal.addEventListener("abort", dispose, { once: true });
-    reportProgress({ stage: "ready", message: copy.ready });
-    reportPreview?.({ outcome: "success", kind: "structure" });
-    return { dispose };
-  } catch (error) {
-    dispose();
-    if (error instanceof ViewerError || isViewerAbortError(error)) throw error;
-    throw new ViewerError("invalid-file", copy.invalid, { cause: error });
-  }
-}
-
-export const bittorrentViewer: FileViewerPlugin = { manifest: bittorrentManifest, open: openTorrent };
 export { bittorrentManifest } from "./manifest";

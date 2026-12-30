@@ -1,58 +1,36 @@
-import {
-  ViewerError,
-  selectMessages,
-  type FileViewerPlugin,
-  type OpenViewerContext,
-  type ViewerController,
-  abortError,
-  isViewerAbortError,
-} from "@anyfile/viewer-protocol";
+import { localizeText, type FileViewerPlugin } from "@anyfile/viewer-protocol";
+import { createInspectorViewer } from "@anyfile/viewer-ui";
 
 import { harManifest } from "./manifest";
 import { readHar } from "./parse";
 import { createHarView } from "./ui";
 
-async function openHar(context: OpenViewerContext): Promise<ViewerController> {
-  const { container, file, locale, reportProgress, signal } = context;
-  const copy = selectMessages(locale, {
-    en: { reading: "Reading HAR file…", rendering: "Preparing network requests…", ready: "HAR file opened", invalid: "The file is damaged or is not a valid HAR file." },
-    "zh-CN": { reading: "正在读取 HAR 文件…", rendering: "正在整理网络请求…", ready: "HAR 文件已打开", invalid: "文件已损坏，或内容不是有效的 HAR。" },
-  });
-  let view: ReturnType<typeof createHarView> | undefined;
-  let disposed = false;
-  const dispose = () => {
-    if (disposed) return;
-    disposed = true;
-    signal.removeEventListener("abort", dispose);
-    view?.dispose();
-  };
+const MESSAGES = {
+  reading: { en: "Reading HAR file…", "zh-CN": "正在读取 HAR 文件…" },
+  rendering: { en: "Preparing network requests…", "zh-CN": "正在整理网络请求…" },
+  ready: { en: "HAR file opened", "zh-CN": "HAR 文件已打开" },
+  invalid: {
+    en: "The file is damaged or is not a valid HAR file.",
+    "zh-CN": "文件已损坏，或内容不是有效的 HAR。",
+  },
+} as const;
 
-  try {
+export const harViewer: FileViewerPlugin = createInspectorViewer({
+  manifest: harManifest,
+  messages: { ready: MESSAGES.ready, invalid: MESSAGES.invalid },
+  load({ file, locale, reportProgress, signal }) {
     reportProgress({
       stage: "reading",
-      message: copy.reading,
+      message: localizeText(MESSAGES.reading, locale),
       loaded: 0,
       total: file.size,
     });
-    const document = await readHar(file, signal, reportProgress, locale);
-    if (signal.aborted) throw abortError();
-    reportProgress({ stage: "rendering", message: copy.rendering });
-    view = createHarView(file.name, document, locale);
-    if (signal.aborted) throw abortError();
-    container.append(view.root);
-    signal.addEventListener("abort", dispose, { once: true });
-    reportProgress({ stage: "ready", message: copy.ready });
-    return { dispose };
-  } catch (error) {
-    dispose();
-    if (error instanceof ViewerError || isViewerAbortError(error)) throw error;
-    throw new ViewerError(
-      "invalid-file",
-      copy.invalid,
-      { cause: error },
-    );
-  }
-}
+    return readHar(file, signal, reportProgress, locale);
+  },
+  render(document, { file, locale, reportProgress }) {
+    reportProgress({ stage: "rendering", message: localizeText(MESSAGES.rendering, locale) });
+    return createHarView(file.name, document, locale);
+  },
+});
 
-export const harViewer: FileViewerPlugin = { manifest: harManifest, open: openHar };
 export { harManifest } from "./manifest";

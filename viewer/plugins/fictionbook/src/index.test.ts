@@ -75,8 +75,10 @@ it.each(["normal.fb2", "utf16.fb2", "utf16be.fb2", "cp1251.fb2"])("reads structu
 it.each(["normal.fb2.zip", "single-fb2.zip"])("opens a single main book: %s", async (name) => {
   expect(await probeFictionBook({ file: file(name), signal: signal() })).toBe(4);
   const test = createViewerTestContext(file(name)); contexts.push(test);
-  const controller = await fictionBookViewer.open(test.context);
+  const reportPreview = vi.fn();
+  const controller = await fictionBookViewer.open({ ...test.context, reportPreview });
   expect(test.container.textContent).toContain("Original fixture");
+  await vi.waitFor(() => expect(reportPreview).toHaveBeenCalledExactlyOnceWith({ outcome: "success", kind: "static" }));
   await controller.dispose(); await controller.dispose();
   expect(test.container.children).toHaveLength(0);
   expect(test.outside.dataset.viewerTestOutside).toBe("untouched");

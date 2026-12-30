@@ -7,6 +7,7 @@ import { type PlayerCopy, type PlayerElements, updateTime } from "./ui";
 type AudioIterator = AsyncGenerator<WrappedAudioBuffer, void, unknown>;
 
 export class AudioPlaybackSession {
+  onFailure?: () => void;
   readonly #media: AudioDescription;
   readonly #elements: PlayerElements;
   readonly #copy: PlayerCopy;
@@ -145,7 +146,7 @@ export class AudioPlaybackSession {
 
   #showFailure() {
     if (this.#disposed || this.#failed) return;
-    this.#position = this.currentPosition(); this.#playing = false; this.#failed = true; this.#cancelPipeline();
+    this.#position = this.currentPosition(); this.#playing = false; this.#failed = true; this.onFailure?.(); this.#cancelPipeline();
     this.#elements.play.disabled = true; this.#elements.seek.disabled = true; this.#elements.status.textContent = this.#copy.failed; this.#elements.status.dataset.visible = "true";
   }
 

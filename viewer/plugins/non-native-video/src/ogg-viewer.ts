@@ -116,7 +116,7 @@ function createUi(fileName: string, copy: { play: string; pause: string; replay:
 }
 
 export async function openOggVideo(context: OpenViewerContext): Promise<ViewerController> {
-  const { container, file, reportProgress, signal } = context;
+  const { container, file, reportProgress, reportPreview, signal } = context;
   const copy = selectMessages(context.locale, { "zh-CN": {
     runtime: "Ogg 解码运行时加载失败，请重试。", unsupported: "当前浏览器缺少 Ogg 软件解码所需能力。",
     invalid: "文件不是受支持的 Ogg Theora 视频。", audioUnsupported: "当前浏览器缺少 Web Audio 能力。",
@@ -150,6 +150,8 @@ export async function openOggVideo(context: OpenViewerContext): Promise<ViewerCo
   container.append(ui.root);
   const objectUrl = URL.createObjectURL(file);
   let subtitles: MediaSubtitlesController | undefined;
+  let onPlay: (() => void) | undefined;
+  let onError: (() => void) | undefined;
   let disposed = false;
   const onAbort = () => void dispose();
   const update = () => {
@@ -164,6 +166,10 @@ export async function openOggVideo(context: OpenViewerContext): Promise<ViewerCo
     signal.removeEventListener("abort", onAbort);
     subtitles?.dispose();
     subtitles = undefined;
+    if (onPlay) player.removeEventListener("playing", onPlay);
+    if (onError) player.removeEventListener("error", onError);
+    onPlay = undefined;
+    onError = undefined;
     player.pause();
     player.src = "";
     await audioContext?.close();
@@ -206,7 +212,12 @@ export async function openOggVideo(context: OpenViewerContext): Promise<ViewerCo
       mode: "video-stage",
       getCurrentTime: () => player.currentTime || 0,
     });
+    onPlay = () => { if (!disposed && !signal.aborted) reportPreview?.({ outcome: "success", kind: "video_playback" }); };
+    onError = () => { if (!disposed && !signal.aborted) reportPreview?.({ outcome: "failure", reason: "open-failed" }); };
+    player.addEventListener("playing", onPlay);
+    player.addEventListener("error", onError);
     reportProgress({ stage: "ready", message: copy.ready });
+    if (!disposed && !signal.aborted) reportPreview?.({ outcome: "success", kind: "video_frame" });
     return { dispose };
   } catch (error) {
     await dispose();

@@ -1,12 +1,11 @@
 import {
   AgentError,
-  HARD_READ_MAX_BYTES,
-  ViewerError,
   abortError,
-  isViewerAbortError,
+  mapExtractorError,
   markdownDocumentHeader,
-  paginateLines,
   parsePositionCursor,
+  readFilteredLines,
+  readFilteredTable,
   renderMarkdownTablePage,
   type ExtractContext,
   type InspectPayload,
@@ -22,17 +21,10 @@ const MAX_SOURCE_TARGETS = 500;
 const encoder = new TextEncoder();
 
 function mapError(error: unknown): never {
-  if (error instanceof AgentError) throw error;
-  if (isViewerAbortError(error)) throw error;
-  if (error instanceof ViewerError) {
-    const code = error.code === "resource-limit" ? "resource-limit" : "invalid-file";
-    throw new AgentError(code, error.message, { pluginId: PLUGIN_ID, cause: error });
-  }
-  throw new AgentError(
-    "invalid-file",
-    error instanceof Error ? error.message : "Failed to parse source map.",
-    { pluginId: PLUGIN_ID, cause: error },
-  );
+  return mapExtractorError(error, PLUGIN_ID, {
+    fallbackMessage: "Failed to parse source map.",
+    preserveErrorMessage: true,
+  });
 }
 
 async function loadDocument(context: ExtractContext): Promise<SourceMapDocument> {
@@ -81,24 +73,6 @@ function buildOverviewLines(fileName: string, doc: SourceMapDocument): string[] 
   return lines;
 }
 
-function readFilteredLines(
-  lines: readonly string[],
-  params: ReadParams,
-  maxBytes: number,
-  contentType: ReadResult["contentType"],
-): ReadResult {
-  const needle = params.filter?.trim().toLowerCase();
-  const filtered = needle ? lines.filter((line) => line.toLowerCase().includes(needle)) : lines;
-  const page = paginateLines(filtered, params.cursor, maxBytes, PLUGIN_ID);
-  return {
-    content: page.content,
-    contentType,
-    ...(page.nextCursor ? { nextCursor: page.nextCursor } : {}),
-    truncated: page.truncated,
-    ...(needle ? { filterApplied: true } : {}),
-  };
-}
-
 const devSourceMapExtractor: StructuredExtractor = {
   async inspect(context: ExtractContext): Promise<InspectPayload> {
     const doc = await loadDocument(context);
@@ -136,40 +110,25 @@ const devSourceMapExtractor: StructuredExtractor = {
 
   async read(context: ExtractContext, params: ReadParams): Promise<ReadResult> {
     const doc = await loadDocument(context);
-    const maxBytes = Math.min(params.maxBytes, HARD_READ_MAX_BYTES);
     const target = params.target ?? "overview";
 
     if (target === "overview") {
-      return readFilteredLines(buildOverviewLines(context.source.name, doc), params, maxBytes, "markdown");
+      return readFilteredLines(buildOverviewLines(context.source.name, doc), params, PLUGIN_ID, "markdown");
     }
 
     if (target === "sources") {
-      const start = parsePositionCursor(params.cursor, "row:", PLUGIN_ID);
-      if (start > doc.sources.length) {
-        throw new AgentError("target-not-found", `Cursor row ${start} is out of range.`, { pluginId: PLUGIN_ID });
-      }
-      const needle = params.filter?.trim().toLowerCase();
-      function* rows() {
-        for (let i = start; i < doc.sources.length; i += 1) {
-          const source = doc.sources[i];
-          const row = [
-            String(i),
-            source.path,
-            source.content !== null ? "Yes" : "No",
-            source.content !== null ? String(encoder.encode(source.content).byteLength) : "0",
-            source.ignored ? "Yes" : "No",
-          ];
-          yield needle && !row.some((cell) => cell.toLowerCase().includes(needle)) ? null : row;
-        }
-      }
-      const result = renderMarkdownTablePage({
-        columns: ["Index", "Path", "Embedded", "Bytes", "Ignored"],
-        rows: rows(),
-        start,
-        maxBytes,
-        cursorPrefix: "row:",
-      });
-      return { ...result, ...(needle ? { filterApplied: true } : {}) };
+      return readFilteredTable(
+        ["Index", "Path", "Embedded", "Bytes", "Ignored"],
+        doc.sources.map((source, i) => [
+          String(i),
+          source.path,
+          source.content !== null ? "Yes" : "No",
+          source.content !== null ? String(encoder.encode(source.content).byteLength) : "0",
+          source.ignored ? "Yes" : "No",
+        ]),
+        params,
+        PLUGIN_ID,
+      );
     }
 
     if (target === "mappings") {
@@ -198,7 +157,7 @@ const devSourceMapExtractor: StructuredExtractor = {
         columns: ["Generated (L:C)", "Source", "Original (L:C)", "Name"],
         rows: rows(),
         start,
-        maxBytes,
+        maxBytes: params.maxBytes,
         cursorPrefix: "row:",
       });
       return { ...result, ...(needle ? { filterApplied: true } : {}) };
@@ -215,11 +174,11 @@ const devSourceMapExtractor: StructuredExtractor = {
         return readFilteredLines(
           [`No embedded sourcesContent available for ${source.path} (source:${index}).`],
           params,
-          maxBytes,
+          PLUGIN_ID,
           "text",
         );
       }
-      return readFilteredLines(source.content.split(/\r?\n/), params, maxBytes, "text");
+      return readFilteredLines(source.content.split(/\r?\n/), params, PLUGIN_ID, "text");
     }
 
     throw new AgentError("target-not-found", `Source map target not found: "${target}".`, { pluginId: PLUGIN_ID });

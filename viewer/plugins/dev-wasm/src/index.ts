@@ -1,39 +1,35 @@
-import { ViewerError, selectMessages, type FileViewerPlugin, type OpenViewerContext } from "@anyfile/viewer-protocol";
+import { ViewerError, localizeText, type FileViewerPlugin } from "@anyfile/viewer-protocol";
+import { createInspectorViewer } from "@anyfile/viewer-ui";
 
 import { devWasmManifest } from "./manifest";
 import { parseWasm } from "./parser";
 import { createWasmView } from "./ui";
 
-async function openWasm(context: OpenViewerContext) {
-  const { container, file, reportProgress, signal } = context;
-  const copy = selectMessages(context.locale, { "zh-CN": {
-    parsing: "正在解析 WebAssembly 结构…", ready: "WebAssembly 模块已打开", invalid: "文件不是有效的 WebAssembly 模块。",
-  }, en: {
-    parsing: "Parsing WebAssembly structure…", ready: "WebAssembly module opened", invalid: "The file is not a valid WebAssembly module.",
-  } });
-  let root: HTMLElement | undefined;
-  let disposed = false;
-  const dispose = () => {
-    if (disposed) return;
-    disposed = true;
-    signal.removeEventListener("abort", dispose);
-    root?.remove();
-  };
-  try {
-    reportProgress({ stage: "parsing", message: copy.parsing });
-    const wasmModule = await parseWasm(file, signal);
-    if (signal.aborted) throw new DOMException("Viewer operation aborted.", "AbortError");
-    root = createWasmView(file.name, wasmModule, context.locale);
-    container.append(root);
-    signal.addEventListener("abort", dispose, { once: true });
-    reportProgress({ stage: "ready", message: copy.ready });
-    return { dispose };
-  } catch (error) {
-    dispose();
-    if (error instanceof DOMException && error.name === "AbortError") throw error;
-    throw new ViewerError(error instanceof ViewerError ? error.code : "invalid-file", copy.invalid, { cause: error });
-  }
-}
+const MESSAGES = {
+  parsing: { en: "Parsing WebAssembly structure…", "zh-CN": "正在解析 WebAssembly 结构…" },
+  ready: { en: "WebAssembly module opened", "zh-CN": "WebAssembly 模块已打开" },
+  invalid: {
+    en: "The file is not a valid WebAssembly module.",
+    "zh-CN": "文件不是有效的 WebAssembly 模块。",
+  },
+} as const;
 
-export const devWasmViewer: FileViewerPlugin = { manifest: devWasmManifest, open: openWasm };
+export const devWasmViewer: FileViewerPlugin = createInspectorViewer({
+  manifest: devWasmManifest,
+  messages: { ready: MESSAGES.ready, invalid: MESSAGES.invalid },
+  load({ file, locale, reportProgress, signal }) {
+    reportProgress({ stage: "parsing", message: localizeText(MESSAGES.parsing, locale) });
+    return parseWasm(file, signal);
+  },
+  render(wasmModule, { file, locale }) {
+    return createWasmView(file.name, wasmModule, locale);
+  },
+  mapError(error, { locale }) {
+    if (error instanceof ViewerError) {
+      return new ViewerError(error.code, localizeText(MESSAGES.invalid, locale), { cause: error });
+    }
+    return undefined;
+  },
+});
+
 export { devWasmManifest } from "./manifest";

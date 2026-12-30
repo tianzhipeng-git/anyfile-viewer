@@ -2,14 +2,11 @@ import { parseDicom, readPart10Header, type DataSet } from "./dicom-parser";
 import {
   downscaleRgba,
   AgentError,
-  HARD_READ_MAX_BYTES,
-  ViewerError,
   abortError,
-  isViewerAbortError,
-  paginateLines,
+  mapExtractorError,
   parsePageTarget,
-  parsePositionCursor,
-  renderMarkdownTablePage,
+  readFilteredLines,
+  readFilteredTable,
   type ExtractContext,
   type InspectPayload,
   type JsonValue,
@@ -23,7 +20,7 @@ import {
 import { readFrameFromReader } from "./decoder";
 import { indexEncapsulatedFrames, type RangeReader } from "./encapsulated";
 import { inspectDicom, isParseableSyntax, type DicomSource } from "./header";
-import { dicomTagRows, type TagRow } from "./tag-table";
+import { dicomTagRows } from "./tag-table";
 import { MAX_HEADER_BYTES } from "./types";
 
 const PLUGIN_ID = "dicom";
@@ -68,11 +65,9 @@ interface Loaded {
 }
 
 function mapError(error: unknown): never {
-  if (error instanceof AgentError || isViewerAbortError(error)) throw error;
-  if (error instanceof ViewerError) {
-    throw new AgentError(error.code === "resource-limit" ? "resource-limit" : "invalid-file", error.message, { pluginId: PLUGIN_ID, cause: error });
-  }
-  throw new AgentError("invalid-file", "Invalid DICOM data.", { pluginId: PLUGIN_ID, cause: error });
+  return mapExtractorError(error, PLUGIN_ID, {
+    fallbackMessage: "Invalid DICOM data.",
+  });
 }
 
 async function guarded<T>(context: ExtractContext, run: () => Promise<T>): Promise<T> {
@@ -126,20 +121,9 @@ function frameLines({ dicom }: Loaded, index: number): string[] {
   ];
 }
 
-function readTags(loaded: Loaded, params: ReadParams, maxBytes: number): ReadResult {
+function readTags(loaded: Loaded, params: ReadParams): ReadResult {
   const rows = dicomTagRows(loaded.data, loaded.dicom.info.syntax === BIG_ENDIAN);
-  const start = parsePositionCursor(params.cursor, "row:", PLUGIN_ID);
-  if (start > rows.length) throw new AgentError("target-not-found", `Cursor row ${start} is out of range.`, { pluginId: PLUGIN_ID });
-  const needle = params.filter?.trim().toLowerCase();
-  const matches = (row: TagRow) => !needle || row.some((cell) => cell.toLowerCase().includes(needle));
-  const page = renderMarkdownTablePage({
-    columns: ["Tag", "Keyword", "VR", "Value"],
-    rows: rows.slice(start).map((row) => (matches(row) ? row : null)),
-    start,
-    maxBytes,
-    cursorPrefix: "row:",
-  });
-  return needle ? { ...page, filterApplied: true } : page;
+  return readFilteredTable(["Tag", "Keyword", "VR", "Value"], rows, params, PLUGIN_ID);
 }
 
 const dicomExtractor: StructuredExtractor = {
@@ -185,12 +169,9 @@ const dicomExtractor: StructuredExtractor = {
   read(context: ExtractContext, params: ReadParams): Promise<ReadResult> {
     return guarded(context, async () => {
       const loaded = await load(context);
-      const maxBytes = Math.min(params.maxBytes, HARD_READ_MAX_BYTES);
-      if (params.target === undefined || params.target === "tags") return readTags(loaded, params, maxBytes);
+      if (params.target === undefined || params.target === "tags") return readTags(loaded, params);
       const index = parsePageTarget(params.target, frameCount(loaded), PLUGIN_ID, "frame");
-      const needle = params.filter?.trim().toLowerCase();
-      const lines = frameLines(loaded, index).filter((line) => !needle || line.toLowerCase().includes(needle));
-      return { contentType: "markdown", ...paginateLines(lines, params.cursor, maxBytes, PLUGIN_ID), ...(needle ? { filterApplied: true } : {}) };
+      return readFilteredLines(frameLines(loaded, index), params, PLUGIN_ID);
     });
   },
 

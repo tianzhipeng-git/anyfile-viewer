@@ -29,6 +29,13 @@ export {
   type KeyValueListOptions,
 } from "./inspector";
 export {
+  createInspectorViewer,
+  type CreateInspectorViewerOptions,
+  type InspectorViewHandle,
+  type InspectorViewResult,
+  type InspectorViewerMessages,
+} from "./inspector-viewer";
+export {
   createDataTable,
   type DataTable,
   type DataTableColumn,

@@ -1,13 +1,10 @@
 import {
   AgentError,
-  HARD_READ_MAX_BYTES,
-  ViewerError,
   abortError,
-  isViewerAbortError,
+  mapExtractorError,
   markdownDocumentHeader,
-  paginateLines,
-  parsePositionCursor,
-  renderMarkdownTablePage,
+  readFilteredLines,
+  readFilteredTable,
   type ExtractContext,
   type InspectPayload,
   type ReadParams,
@@ -21,17 +18,10 @@ import { parseNativeBinary } from "./parser";
 const PLUGIN_ID = "dev-native-binary-viewer";
 
 function mapError(error: unknown): never {
-  if (error instanceof AgentError) throw error;
-  if (isViewerAbortError(error)) throw error;
-  if (error instanceof ViewerError) {
-    const code = error.code === "resource-limit" ? "resource-limit" : "invalid-file";
-    throw new AgentError(code, error.message, { pluginId: PLUGIN_ID, cause: error });
-  }
-  throw new AgentError(
-    "invalid-file",
-    error instanceof Error ? error.message : "Failed to parse native binary.",
-    { pluginId: PLUGIN_ID, cause: error },
-  );
+  return mapExtractorError(error, PLUGIN_ID, {
+    fallbackMessage: "Failed to parse native binary.",
+    preserveErrorMessage: true,
+  });
 }
 
 async function loadReport(context: ExtractContext): Promise<NativeBinaryReport> {
@@ -127,87 +117,47 @@ function buildOverviewLines(report: NativeBinaryReport): string[] {
   return lines;
 }
 
-function readFilteredLines(lines: readonly string[], params: ReadParams, maxBytes: number): ReadResult {
-  const needle = params.filter?.trim().toLowerCase();
-  const filtered = needle ? lines.filter((line) => line.toLowerCase().includes(needle)) : lines;
-  const page = paginateLines(filtered, params.cursor, maxBytes, PLUGIN_ID);
-  return {
-    content: page.content,
-    contentType: "markdown",
-    ...(page.nextCursor ? { nextCursor: page.nextCursor } : {}),
-    truncated: page.truncated,
-    ...(needle ? { filterApplied: true } : {}),
-  };
-}
-
-function readTable(
-  columns: readonly string[],
-  allRows: readonly (readonly string[])[],
-  params: ReadParams,
-  maxBytes: number,
-): ReadResult {
-  const start = parsePositionCursor(params.cursor, "row:", PLUGIN_ID);
-  if (start > allRows.length) {
-    throw new AgentError("target-not-found", `Cursor row ${start} is out of range.`, { pluginId: PLUGIN_ID });
-  }
-  const needle = params.filter?.trim().toLowerCase();
-  function* rowGen() {
-    for (let i = start; i < allRows.length; i += 1) {
-      const row = allRows[i];
-      yield needle && !row.some((cell) => cell.toLowerCase().includes(needle)) ? null : row;
-    }
-  }
-  const result = renderMarkdownTablePage({
-    columns,
-    rows: rowGen(),
-    start,
-    maxBytes,
-    cursorPrefix: "row:",
-  });
-  return { ...result, ...(needle ? { filterApplied: true } : {}) };
-}
-
-function readSliceTable(slice: BinarySliceReport, tableKind: string, params: ReadParams, maxBytes: number): ReadResult {
+function readSliceTable(slice: BinarySliceReport, tableKind: string, params: ReadParams): ReadResult {
   switch (tableKind) {
     case "sections":
       if (slice.sections.length === 0) break;
-      return readTable(
+      return readFilteredTable(
         ["Index", "Name", "Type", "Flags", "Address", "Offset", "Size"],
         slice.sections.map((s) => [String(s.index), s.name, s.type, s.flags, s.address, s.offset, String(s.size)]),
         params,
-        maxBytes,
+        PLUGIN_ID,
       );
     case "segments":
       if (slice.segments.length === 0) break;
-      return readTable(
+      return readFilteredTable(
         ["Name", "Flags", "Offset", "Virtual Address", "File Size", "Memory Size", "Detail"],
         slice.segments.map((s) => [s.name, s.flags, s.offset, s.virtualAddress, s.fileSize, s.memorySize, s.detail]),
         params,
-        maxBytes,
+        PLUGIN_ID,
       );
     case "dependencies":
       if (slice.dependencies.length === 0) break;
-      return readTable(
+      return readFilteredTable(
         ["Kind", "Name", "Detail"],
         slice.dependencies.map((d) => [d.kind, d.name, d.detail]),
         params,
-        maxBytes,
+        PLUGIN_ID,
       );
     case "symbols":
       if (slice.symbols.length === 0) break;
-      return readTable(
+      return readFilteredTable(
         ["Name", "Kind", "Binding", "Section", "Value", "Size"],
         slice.symbols.map((s) => [s.name, s.kind, s.binding, s.section, s.value, s.size ?? ""]),
         params,
-        maxBytes,
+        PLUGIN_ID,
       );
     case "members":
       if (!slice.members || slice.members.length === 0) break;
-      return readTable(
+      return readFilteredTable(
         ["Index", "Name", "Kind", "Size", "Mode", "Modified", "Offset"],
         slice.members.map((m) => [String(m.index), m.name, m.kind, String(m.size), m.mode, m.mtime, String(m.offset)]),
         params,
-        maxBytes,
+        PLUGIN_ID,
       );
   }
   throw new AgentError("target-not-found", `Native binary target not found: "${params.target}".`, { pluginId: PLUGIN_ID });
@@ -243,11 +193,10 @@ const devNativeBinaryExtractor: StructuredExtractor = {
 
   async read(context: ExtractContext, params: ReadParams): Promise<ReadResult> {
     const report = await loadReport(context);
-    const maxBytes = Math.min(params.maxBytes, HARD_READ_MAX_BYTES);
     const target = params.target ?? "overview";
 
     if (target === "overview") {
-      return readFilteredLines(buildOverviewLines(report), params, maxBytes);
+      return readFilteredLines(buildOverviewLines(report), params, PLUGIN_ID);
     }
 
     const sliceMatch = /^slice:([1-9]\d*)(?::([a-z]+))?$/.exec(target);
@@ -258,13 +207,13 @@ const devNativeBinaryExtractor: StructuredExtractor = {
         throw new AgentError("target-not-found", `Binary slice not found: "${target}".`, { pluginId: PLUGIN_ID });
       }
       if (!sliceMatch[2]) {
-        return readFilteredLines(buildSliceOverviewLines(slice), params, maxBytes);
+        return readFilteredLines(buildSliceOverviewLines(slice), params, PLUGIN_ID);
       }
-      return readSliceTable(slice, sliceMatch[2], params, maxBytes);
+      return readSliceTable(slice, sliceMatch[2], params);
     }
 
     if (report.slices.length === 1) {
-      return readSliceTable(report.slices[0], target, params, maxBytes);
+      return readSliceTable(report.slices[0], target, params);
     }
 
     throw new AgentError("target-not-found", `Native binary target not found: "${target}".`, { pluginId: PLUGIN_ID });

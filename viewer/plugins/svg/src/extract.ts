@@ -1,11 +1,10 @@
 import { parseXmlDocument } from "@anyfile/runtime-assets/xml";
 import {
   AgentError,
-  HARD_READ_MAX_BYTES,
   abortError,
-  isViewerAbortError,
-  paginateLines,
+  mapExtractorError,
   paginateText,
+  readFilteredLines,
   type ExtractContext,
   type InspectPayload,
   type JsonValue,
@@ -33,11 +32,16 @@ interface SvgDocument {
 }
 
 function mapError(error: unknown): never {
-  if (error instanceof AgentError || isViewerAbortError(error)) throw error;
-  if (error instanceof RangeError) {
-    throw new AgentError("resource-limit", "The SVG exceeds the 128 MiB safety limit.", { pluginId: PLUGIN_ID, cause: error });
-  }
-  throw new AgentError("invalid-file", "The file is not a valid, complete SVG.", { pluginId: PLUGIN_ID, cause: error });
+  mapExtractorError(error, PLUGIN_ID, {
+    fallbackMessage: "The file is not a valid, complete SVG.",
+    classify: (err) =>
+      err instanceof RangeError
+        ? new AgentError("resource-limit", "The SVG exceeds the 128 MiB safety limit.", {
+            pluginId: PLUGIN_ID,
+            cause: err,
+          })
+        : undefined,
+  });
 }
 
 async function loadSvg(context: ExtractContext): Promise<SvgDocument> {
@@ -122,11 +126,6 @@ function countBy(elements: readonly Element[]) {
   return Object.fromEntries([...counts].sort((a, b) => b[1] - a[1]).slice(0, 30)) as Record<string, JsonValue>;
 }
 
-function filterLines(lines: readonly string[], filter: string | undefined) {
-  const needle = filter?.trim().toLowerCase();
-  return needle ? lines.filter((line) => line.toLowerCase().includes(needle)) : undefined;
-}
-
 const svgExtractor: StructuredExtractor = {
   async inspect(context: ExtractContext): Promise<InspectPayload> {
     const { source, root, elements, compressed } = await loadSvg(context);
@@ -171,15 +170,14 @@ const svgExtractor: StructuredExtractor = {
       throw new AgentError("target-not-found", `SVG target not found: "${target}".`, { pluginId: PLUGIN_ID });
     }
     const svg = await loadSvg(context);
-    const maxBytes = Math.min(params.maxBytes, HARD_READ_MAX_BYTES);
-    const lines = target === "text" ? textLines(svg.root) : undefined;
-    const source = target === "source" ? abbreviateDataUris(svg.source) : undefined;
-    const filtered = filterLines(lines ?? source!.split("\n"), params.filter);
-    if (filtered) {
-      return { contentType: "text", ...paginateLines(filtered, params.cursor, maxBytes, PLUGIN_ID), filterApplied: true };
+    if (target === "text") {
+      return readFilteredLines(textLines(svg.root), params, PLUGIN_ID, "text");
     }
-    if (lines) return { contentType: "text", ...paginateLines(lines, params.cursor, maxBytes, PLUGIN_ID) };
-    return paginateText(source!, params.cursor, maxBytes, "text", PLUGIN_ID);
+    const source = abbreviateDataUris(svg.source);
+    if (params.filter?.trim()) {
+      return readFilteredLines(source.split("\n"), params, PLUGIN_ID, "text");
+    }
+    return paginateText(source, params.cursor, params.maxBytes, "text", PLUGIN_ID);
   },
 };
 

@@ -35,8 +35,28 @@ export const mobiViewer: FileViewerPlugin = {
         async dispose() { worker?.dispose(); },
       };
       const book = await mobiPublication(source, result, lifetime.signal);
+      let previewReported = false;
+      const initialPath = book.spine[0]?.path;
+      const reportInitialPreview = () => {
+        if (previewReported || disposed || lifetime.signal.aborted) return;
+        previewReported = true;
+        context.reportPreview?.({ outcome: "success", kind: "static" });
+      };
       lifetime.signal.throwIfAborted(); context.container.append(root);
-      viewport = createPublicationViewport(root, book, context.locale);
+      viewport = createPublicationViewport(
+        root,
+        {
+          ...book,
+          async loadSection(path, signal) {
+            const chapter = await book.loadSection(path, signal);
+            if (path === initialPath && !signal.aborted) {
+              queueMicrotask(() => queueMicrotask(reportInitialPreview));
+            }
+            return chapter;
+          },
+        },
+        context.locale,
+      );
       return { dispose, captureImage: viewport.captureImage };
     } catch (error) {
       if (error instanceof ProtectedBookError && !lifetime.signal.aborted) {

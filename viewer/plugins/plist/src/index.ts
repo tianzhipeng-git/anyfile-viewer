@@ -1,67 +1,64 @@
 import {
   ViewerError,
-  selectMessages,
+  localizeText,
   type FileViewerPlugin,
-  type OpenViewerContext,
-  type ViewerController,
-  abortError,
-  isViewerAbortError,
+  type LocalizedText,
 } from "@anyfile/viewer-protocol";
+import { createInspectorViewer } from "@anyfile/viewer-ui";
 
 import { plistManifest } from "./manifest";
 import { readPlist } from "./parse";
 import { PlistError } from "./types";
 import { createPlistView } from "./ui";
 
-async function openPlist(context: OpenViewerContext): Promise<ViewerController> {
-  const { container, file, locale, reportPreview, reportProgress, signal } = context;
-  const copy = selectMessages(locale, {
-    en: {
-      reading: "Reading property list…",
-      rendering: "Preparing property list…",
-      ready: "Property list opened",
-      invalid: "The file is damaged or is not a valid property list.",
-      limit: "The property list exceeds the 16 MiB limit.",
-    },
-    "zh-CN": {
-      reading: "正在读取属性列表…",
-      rendering: "正在整理属性列表…",
-      ready: "属性列表已打开",
-      invalid: "文件已损坏，或不是有效的属性列表。",
-      limit: "属性列表超过 16 MiB 上限，无法打开。",
-    },
-  });
-  let view: ReturnType<typeof createPlistView> | undefined;
-  let disposed = false;
-  const dispose = () => {
-    if (disposed) return;
-    disposed = true;
-    signal.removeEventListener("abort", dispose);
-    view?.dispose();
-  };
+const INVALID_MESSAGE: LocalizedText = {
+  en: "The file is damaged or is not a valid property list.",
+  "zh-CN": "文件已损坏，或不是有效的属性列表。",
+};
 
-  try {
-    reportProgress({ stage: "reading", message: copy.reading, loaded: 0, total: file.size });
-    const document = await readPlist(file, signal);
-    if (signal.aborted) throw abortError();
-    reportProgress({ stage: "rendering", message: copy.rendering });
-    view = createPlistView(file.name, document, locale);
-    if (signal.aborted) throw abortError();
-    container.append(view.root);
-    signal.addEventListener("abort", dispose, { once: true });
-    reportProgress({ stage: "ready", message: copy.ready, loaded: file.size, total: file.size });
-    reportPreview?.({ outcome: "success", kind: "structure" });
-    return { dispose };
-  } catch (error) {
-    dispose();
-    if (error instanceof ViewerError || isViewerAbortError(error)) throw error;
+const LIMIT_MESSAGE: LocalizedText = {
+  en: "The property list exceeds the 16 MiB limit.",
+  "zh-CN": "属性列表超过 16 MiB 上限，无法打开。",
+};
+
+export const plistViewer: FileViewerPlugin = createInspectorViewer({
+  manifest: plistManifest,
+  messages: {
+    ready: { en: "Property list opened", "zh-CN": "属性列表已打开" },
+    invalid: INVALID_MESSAGE,
+  },
+  load({ file, locale, reportProgress, signal }) {
+    reportProgress({
+      stage: "reading",
+      message: localizeText(
+        { en: "Reading property list…", "zh-CN": "正在读取属性列表…" },
+        locale,
+      ),
+      loaded: 0,
+      total: file.size,
+    });
+    return readPlist(file, signal);
+  },
+  render(document, { file, locale, reportProgress }) {
+    reportProgress({
+      stage: "rendering",
+      message: localizeText(
+        { en: "Preparing property list…", "zh-CN": "正在整理属性列表…" },
+        locale,
+      ),
+    });
+    return createPlistView(file.name, document, locale);
+  },
+  mapError(error, { locale }) {
     if (error instanceof PlistError) {
-      const message = error.code === "resource-limit" ? copy.limit : copy.invalid;
-      throw new ViewerError(error.code, message, { cause: error });
+      const message = localizeText(
+        error.code === "resource-limit" ? LIMIT_MESSAGE : INVALID_MESSAGE,
+        locale,
+      );
+      return new ViewerError(error.code, message, { cause: error });
     }
-    throw new ViewerError("invalid-file", copy.invalid, { cause: error });
-  }
-}
+    return undefined;
+  },
+});
 
-export const plistViewer: FileViewerPlugin = { manifest: plistManifest, open: openPlist };
 export { plistManifest } from "./manifest";

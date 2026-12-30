@@ -1,14 +1,13 @@
 import "./dom-matrix-polyfill";
 import {
   AgentError,
-  HARD_READ_MAX_BYTES,
   abortError,
   createSessionExtractor,
-  isViewerAbortError,
+  mapExtractorError,
   markdownDocumentHeader,
-  paginateLines,
   paginateText,
   readBlob,
+  readFilteredLines,
   readPagedTextDocument,
   type BinarySource,
   type ExtractContext,
@@ -95,11 +94,13 @@ class SourceRangeTransport extends PDFDataRangeTransport {
 }
 
 function mapError(error: unknown): never {
-  if (error instanceof AgentError || isViewerAbortError(error)) throw error;
-  if (error instanceof Error && error.name === "PasswordException") {
-    throw new AgentError("encrypted-file", "The PDF is password protected.", { pluginId: PLUGIN_ID, cause: error });
-  }
-  throw new AgentError("invalid-file", "The file is not a readable PDF document.", { pluginId: PLUGIN_ID, cause: error });
+  return mapExtractorError(error, PLUGIN_ID, {
+    classify: (err) =>
+      err instanceof Error && err.name === "PasswordException"
+        ? new AgentError("encrypted-file", "The PDF is password protected.", { pluginId: PLUGIN_ID, cause: err })
+        : undefined,
+    messages: { "invalid-file": "The file is not a readable PDF document." },
+  });
 }
 
 async function destroyTaskBounded(task: ReturnType<typeof getDocument>): Promise<void> {
@@ -343,11 +344,8 @@ async function outlineTitles(doc: PDFDocumentProxy) {
 
 /** Pages a markdown extras block (form fields / annotations) by byte offset, honouring `filter`. */
 function paginateExtras(text: string, params: ReadParams): ReadResult {
-  const maxBytes = Math.min(params.maxBytes, HARD_READ_MAX_BYTES);
-  const needle = params.filter?.trim().toLowerCase();
-  if (!needle) return paginateText(text, params.cursor, maxBytes, "markdown", PLUGIN_ID);
-  const lines = text.split("\n").filter((line) => line.toLowerCase().includes(needle));
-  return { contentType: "markdown", ...paginateLines(lines, params.cursor, maxBytes, PLUGIN_ID), filterApplied: true };
+  if (params.filter?.trim()) return readFilteredLines(text.split("\n"), params, PLUGIN_ID);
+  return paginateText(text, params.cursor, params.maxBytes, "markdown", PLUGIN_ID);
 }
 
 const pdfExtractor: StructuredExtractor = createSessionExtractor(openPdfSession, { openEntry: true });

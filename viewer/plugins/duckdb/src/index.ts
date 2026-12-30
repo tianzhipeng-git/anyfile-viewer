@@ -136,7 +136,7 @@ async function mountDataViewer(
 }
 
 async function openData(context: OpenViewerContext): Promise<ViewerController> {
-  const { container, file, reportProgress, signal } = context;
+  const { container, file, reportProgress, reportPreview, signal } = context;
   const copy = getCopy(context.locale);
   let session: DataSession | undefined;
   let view: Awaited<ReturnType<typeof mountDataViewer>> | undefined;
@@ -163,6 +163,7 @@ async function openData(context: OpenViewerContext): Promise<ViewerController> {
     container.append(view.root);
     signal.addEventListener("abort", abort, { once: true });
     reportProgress({ stage: "ready", message: copy.ready });
+    if (!disposed && !signal.aborted) reportPreview?.({ outcome: "success", kind: "structure" });
     return { dispose };
   } catch (error) {
     await dispose();

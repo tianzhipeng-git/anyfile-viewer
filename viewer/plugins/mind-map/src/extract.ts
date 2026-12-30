@@ -2,9 +2,8 @@ import { readBookZipCatalog } from "@anyfile/viewer-zip/catalog";
 import { ProtectedBookError } from "@anyfile/viewer-zip/book-source";
 import {
   AgentError,
-  ViewerError,
   abortError,
-  isViewerAbortError,
+  mapExtractorError,
   markdownDocumentHeader,
   readPagedTextDocument,
   type ExtractContext,
@@ -20,14 +19,16 @@ const PLUGIN_ID = "mind-map";
 const KIND_LABELS: Record<string, string> = { detached: "floating", summary: "summary", callout: "callout" };
 
 function mapError(error: unknown): never {
-  if (error instanceof AgentError || isViewerAbortError(error)) throw error;
-  if (error instanceof ProtectedBookError) {
-    throw new AgentError("encrypted-file", "The mind map archive is encrypted.", { pluginId: PLUGIN_ID, cause: error });
-  }
-  if (error instanceof ViewerError && error.code === "resource-limit") {
-    throw new AgentError("resource-limit", "The mind map exceeds safety limits.", { pluginId: PLUGIN_ID, cause: error });
-  }
-  throw new AgentError("invalid-file", "The file is not a readable mind map.", { pluginId: PLUGIN_ID, cause: error });
+  return mapExtractorError(error, PLUGIN_ID, {
+    classify: (err) =>
+      err instanceof ProtectedBookError
+        ? new AgentError("encrypted-file", "The mind map archive is encrypted.", { pluginId: PLUGIN_ID, cause: err })
+        : undefined,
+    messages: {
+      "resource-limit": "The mind map exceeds safety limits.",
+      "invalid-file": "The file is not a readable mind map.",
+    },
+  });
 }
 
 async function formatName(file: File, signal: AbortSignal) {

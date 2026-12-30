@@ -3,11 +3,10 @@ import {
   AgentError,
   ViewerError,
   abortError,
-  isViewerAbortError,
-  paginateLines,
+  mapExtractorError,
   paginateText,
-  parsePositionCursor,
-  renderMarkdownTablePage,
+  readFilteredLines,
+  readFilteredTable,
   type ExtractContext,
   type ExtractedEntryFile,
   type InspectPayload,
@@ -80,29 +79,25 @@ function loadLibarchiveModule(context: ExtractContext): Promise<SevenZipArchiveM
 }
 
 function mapError(error: unknown): never {
-  if (error instanceof AgentError || isViewerAbortError(error)) throw error;
-  if (error instanceof Error && error.message === "protected") {
-    throw new AgentError("encrypted-file", "The archive or entry is encrypted.", { pluginId: PLUGIN_ID, cause: error });
-  }
-  if (error instanceof Error && error.message === "target-not-found") {
-    throw new AgentError("target-not-found", "Archive member not found.", { pluginId: PLUGIN_ID, cause: error });
-  }
-  if (
-    (error instanceof ViewerError && error.code === "resource-limit") ||
-    (error instanceof Error && error.message === "resource-limit") ||
-    error instanceof WebAssembly.RuntimeError
-  ) {
-    throw new AgentError("resource-limit", "The archive exceeds metadata safety limits.", { pluginId: PLUGIN_ID, cause: error });
-  }
-  if (error instanceof ViewerError && error.code === "unsupported-environment") {
-    throw new AgentError("runtime-unavailable", "This runtime cannot process this archive format.", {
-      pluginId: PLUGIN_ID,
-      cause: error,
-    });
-  }
-  throw new AgentError("invalid-file", "The file is damaged or is not a supported archive format.", {
-    pluginId: PLUGIN_ID,
-    cause: error,
+  return mapExtractorError(error, PLUGIN_ID, {
+    messages: {
+      "resource-limit": "The archive exceeds metadata safety limits.",
+      "runtime-unavailable": "This runtime cannot process this archive format.",
+      "invalid-file": "The file is damaged or is not a supported archive format.",
+    },
+    classify(err) {
+      if (!(err instanceof Error)) return undefined;
+      if (err.message === "protected") {
+        return new AgentError("encrypted-file", "The archive or entry is encrypted.", { pluginId: PLUGIN_ID, cause: err });
+      }
+      if (err.message === "target-not-found") {
+        return new AgentError("target-not-found", "Archive member not found.", { pluginId: PLUGIN_ID, cause: err });
+      }
+      if (err.message === "resource-limit") {
+        return new AgentError("resource-limit", "The archive exceeds metadata safety limits.", { pluginId: PLUGIN_ID, cause: err });
+      }
+      return undefined;
+    },
   });
 }
 
@@ -196,26 +191,11 @@ function entryRow(entry: ArchiveEntry): string[] {
 }
 
 function readEntries(entries: readonly ArchiveEntry[], params: ReadParams): ReadResult {
-  const start = parsePositionCursor(params.cursor, "row:", PLUGIN_ID);
-  if (start > entries.length) {
-    throw new AgentError("target-not-found", `Cursor row ${start} is out of range.`, { pluginId: PLUGIN_ID });
-  }
-  const needle = params.filter?.trim().toLowerCase();
-  const result = renderMarkdownTablePage({
-    columns: ENTRY_COLUMNS,
-    rows: entries.slice(start).map((entry) => {
-      const row = entryRow(entry);
-      return !needle || row.some((cell) => cell.toLowerCase().includes(needle)) ? row : null;
-    }),
-    start,
-    maxBytes: params.maxBytes,
-    cursorPrefix: "row:",
-  });
-  return needle ? { ...result, filterApplied: true } : result;
+  return readFilteredTable(ENTRY_COLUMNS, entries.map(entryRow), params, PLUGIN_ID);
 }
 
 function readFields(metadata: ArchiveMetadata, params: ReadParams): ReadResult {
-  let lines = [
+  const lines = [
     `# ${metadata.format}`,
     "",
     `- **Kind**: ${metadata.kind}`,
@@ -223,16 +203,7 @@ function readFields(metadata: ArchiveMetadata, params: ReadParams): ReadResult {
     ...metadata.fields.map(({ label: name, value }) => `- **${name}**: ${value}`),
     ...(metadata.limitation ? [`- **Limitation**: ${metadata.limitation}`] : []),
   ];
-  const needle = params.filter?.trim().toLowerCase();
-  if (needle) lines = lines.filter((line) => line.toLowerCase().includes(needle));
-  const page = paginateLines(lines, params.cursor, params.maxBytes, PLUGIN_ID);
-  return {
-    content: page.content,
-    contentType: "markdown",
-    truncated: page.truncated,
-    ...(page.nextCursor ? { nextCursor: page.nextCursor } : {}),
-    ...(needle ? { filterApplied: true } : {}),
-  };
+  return readFilteredLines(lines, params, PLUGIN_ID);
 }
 
 function decodeText(bytes: Uint8Array): string | undefined {

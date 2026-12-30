@@ -35,7 +35,7 @@ const messages = {
 };
 
 async function openGeneralRaster(context: OpenViewerContext): Promise<ViewerController> {
-  const { file, container, signal, locale, reportProgress } = context;
+  const { file, container, signal, locale, reportProgress, reportPreview } = context;
   const copy = selectMessages(locale, messages);
   let root: HTMLDivElement | undefined;
   let elements: RasterViewerElements | undefined;
@@ -94,6 +94,7 @@ async function openGeneralRaster(context: OpenViewerContext): Promise<ViewerCont
     };
     elements.pageSelect.addEventListener("change", pageChange);
     reportProgress({ stage: "ready", message: copy.ready });
+    if (!disposed && !signal.aborted) reportPreview?.({ outcome: "success", kind: "static" });
     return { dispose };
   } catch (error) {
     dispose();

@@ -1,13 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { HARD_READ_MAX_BYTES } from "./agent";
+import { AgentError, HARD_READ_MAX_BYTES } from "./agent";
 import {
   downscaleRgba,
   paginateLines,
   paginateText,
   parsePositionCursor,
+  readFilteredLines,
+  readFilteredTable,
   readPagedTextDocument,
   renderMarkdownTablePage,
 } from "./agent-format";
+import { ViewerError, abortError, mapExtractorError } from "./index";
 
 const ids = (content: string) => content.split("\n").slice(2).map((line) => Number(line.split("|")[1]));
 
@@ -167,5 +170,68 @@ describe("downscaleRgba", () => {
         expect.objectContaining({ code: "invalid-argument" }),
       );
     }
+  });
+});
+
+describe("readFilteredLines and readFilteredTable", () => {
+  it("filters and paginates lines with filterApplied flag", () => {
+    const lines = ["Alpha", "Beta needle", "Gamma", "Delta NEEDLE"];
+    const unfiltered = readFilteredLines(lines, { maxBytes: 1024 }, "test-plugin");
+    expect(unfiltered).toEqual({
+      content: lines.join("\n"),
+      contentType: "markdown",
+      truncated: false,
+    });
+    const filtered = readFilteredLines(lines, { filter: " needle ", maxBytes: 1024 }, "test-plugin", "text");
+    expect(filtered).toEqual({
+      content: "Beta needle\nDelta NEEDLE",
+      contentType: "text",
+      truncated: false,
+      filterApplied: true,
+    });
+  });
+
+  it("filters and paginates table rows and rejects out-of-range cursors", () => {
+    const rows = [
+      ["1", "alpha"],
+      ["2", "beta"],
+      ["3", "ALPHA-2"],
+    ];
+    const filtered = readFilteredTable(["id", "name"], rows, { filter: "alpha", maxBytes: 1024 }, "test-plugin");
+    expect(filtered.filterApplied).toBe(true);
+    expect(filtered.content).toContain("| 1 | alpha |");
+    expect(filtered.content).not.toContain("| 2 | beta |");
+    expect(filtered.content).toContain("| 3 | ALPHA-2 |");
+    expect(() => readFilteredTable(["id", "name"], rows, { cursor: "row:9", maxBytes: 1024 }, "test-plugin"))
+      .toThrowError(expect.objectContaining({ code: "target-not-found", pluginId: "test-plugin" }));
+  });
+});
+
+describe("mapExtractorError", () => {
+  it("rethrows AgentError and abort errors unchanged", () => {
+    const existing = new AgentError("encrypted-file", "locked", { pluginId: "p" });
+    expect(() => mapExtractorError(existing, "p")).toThrow(existing);
+    const aborted = abortError();
+    expect(() => mapExtractorError(aborted, "p")).toThrow(aborted);
+  });
+
+  it("maps ViewerError, WebAssembly.RuntimeError, custom classifiers, and fallback errors", () => {
+    expect(() => mapExtractorError(new ViewerError("resource-limit", "too big"), "p"))
+      .toThrowError(expect.objectContaining({ code: "resource-limit", message: "too big", pluginId: "p" }));
+    expect(() => mapExtractorError(new ViewerError("unsupported-environment", "no wasm"), "p"))
+      .toThrowError(expect.objectContaining({ code: "runtime-unavailable", message: "no wasm", pluginId: "p" }));
+    expect(() => mapExtractorError(new ViewerError("missing-related-file", "missing"), "p", { viewerErrorPrefix: "EPUB: " }))
+      .toThrowError(expect.objectContaining({ code: "missing-related-file", message: "EPUB: missing", pluginId: "p" }));
+    expect(() => mapExtractorError(new WebAssembly.RuntimeError("oom"), "p", { messages: { "resource-limit": "WASM limit." } }))
+      .toThrowError(expect.objectContaining({ code: "resource-limit", message: "WASM limit.", pluginId: "p" }));
+    expect(() => mapExtractorError(new Error("boom"), "p", { fallbackMessage: "Bad file." }))
+      .toThrowError(expect.objectContaining({ code: "invalid-file", message: "Bad file.", pluginId: "p" }));
+    expect(() => mapExtractorError(new Error("boom"), "p", { fallbackMessage: "Bad file.", preserveErrorMessage: true }))
+      .toThrowError(expect.objectContaining({ code: "invalid-file", message: "boom", pluginId: "p" }));
+    expect(() => mapExtractorError(new Error("protected"), "p", {
+      classify: (err) => err instanceof Error && err.message === "protected"
+        ? new AgentError("encrypted-file", "Encrypted.", { pluginId: "p", cause: err })
+        : undefined,
+    })).toThrowError(expect.objectContaining({ code: "encrypted-file", message: "Encrypted.", pluginId: "p" }));
   });
 });

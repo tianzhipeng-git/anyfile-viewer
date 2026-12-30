@@ -72,9 +72,11 @@ describe("CBZ reader", () => {
   });
   it("returns a stable encrypted-content state", async () => {
     const test = createViewerTestContext(file("encrypted.cbz"));
+    const reportPreview = vi.fn();
     try {
-      const controller = await comicBookViewer.open(test.context);
+      const controller = await comicBookViewer.open({ ...test.context, reportPreview });
       expect(test.container.textContent).toContain("不支持加密");
+      expect(reportPreview).not.toHaveBeenCalled();
       await controller.dispose();
       await controller.dispose();
     } finally {

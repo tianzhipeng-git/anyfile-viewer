@@ -65,7 +65,7 @@ function installLargeTextStyles(root: HTMLElement): void {
 }
 
 export async function openLargeText(context: OpenViewerContext): Promise<ViewerController> {
-  const { container, file, locale, reportProgress, signal } = context;
+  const { container, file, locale, reportProgress, reportPreview, signal } = context;
   const copy = selectMessages(locale, {
     "zh-CN": {
       reading: "正在读取大文件首屏窗口…",
@@ -476,6 +476,7 @@ export async function openLargeText(context: OpenViewerContext): Promise<ViewerC
     }
 
     reportProgress({ stage: "ready", message: copy.ready });
+    if (!disposed && !signal.aborted) reportPreview?.({ outcome: "success", kind: "static" });
     return { dispose };
   } catch (error) {
     dispose();

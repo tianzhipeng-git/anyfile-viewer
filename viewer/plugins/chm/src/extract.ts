@@ -1,8 +1,7 @@
 import {
   AgentError,
-  ViewerError,
   abortError,
-  isViewerAbortError,
+  mapExtractorError,
   markdownDocumentHeader,
   readPagedTextDocument,
   type ExtractContext,
@@ -33,11 +32,10 @@ interface ChmBook {
 }
 
 function mapError(error: unknown): never {
-  if (error instanceof AgentError || isViewerAbortError(error)) throw error;
-  if (error instanceof ViewerError && (error.code === "resource-limit" || error.code === "missing-related-file")) {
-    throw new AgentError(error.code, `CHM: ${error.message}`, { pluginId: PLUGIN_ID, cause: error });
-  }
-  throw new AgentError("invalid-file", "The file is not a readable CHM help file.", { pluginId: PLUGIN_ID, cause: error });
+  return mapExtractorError(error, PLUGIN_ID, {
+    viewerErrorPrefix: "CHM: ",
+    messages: { "invalid-file": "The file is not a readable CHM help file." },
+  });
 }
 
 /** Topic titles from the contents tree, then `#TOPICS`, then the file name. */

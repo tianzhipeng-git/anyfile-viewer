@@ -10,6 +10,7 @@ import {
   assertReadOnlySqliteSql,
   createSessionExtractor,
   isViewerAbortError,
+  mapExtractorError,
   parsePositionCursor,
   quoteSqliteIdent,
   renderMarkdownTablePage,
@@ -52,31 +53,31 @@ interface EmbeddedFile {
 }
 
 function mapError(error: unknown): never {
-  if (error instanceof AgentError) throw error;
-  if (isViewerAbortError(error)) throw error;
-  if (error instanceof ProtectedBookError) {
-    throw new AgentError("encrypted-file", "Password-protected workbooks are not supported.", {
-      pluginId: PLUGIN_ID,
-      cause: error,
-    });
-  }
-  if (error instanceof ViewerError) {
-    throw new AgentError(
-      error.code === "resource-limit" ? "resource-limit" : "invalid-file",
-      error.code === "resource-limit"
-        ? "Workbook exceeds the ZIP expansion limit."
-        : "File is not a readable ZIP-based spreadsheet workbook.",
-      { pluginId: PLUGIN_ID, cause: error },
-    );
-  }
-  if (error instanceof ExcelWorkbookError) {
-    throw new AgentError(error.code, error.message, { pluginId: PLUGIN_ID, cause: error });
-  }
-  throw new AgentError(
-    "invalid-file",
-    error instanceof Error ? error.message : "Failed to parse spreadsheet workbook.",
-    { pluginId: PLUGIN_ID, cause: error },
-  );
+  return mapExtractorError(error, PLUGIN_ID, {
+    preserveErrorMessage: true,
+    fallbackMessage: "Failed to parse spreadsheet workbook.",
+    classify(err) {
+      if (err instanceof ProtectedBookError) {
+        return new AgentError("encrypted-file", "Password-protected workbooks are not supported.", {
+          pluginId: PLUGIN_ID,
+          cause: err,
+        });
+      }
+      if (err instanceof ViewerError) {
+        return new AgentError(
+          err.code === "resource-limit" ? "resource-limit" : "invalid-file",
+          err.code === "resource-limit"
+            ? "Workbook exceeds the ZIP expansion limit."
+            : "File is not a readable ZIP-based spreadsheet workbook.",
+          { pluginId: PLUGIN_ID, cause: err },
+        );
+      }
+      if (err instanceof ExcelWorkbookError) {
+        return new AgentError(err.code, err.message, { pluginId: PLUGIN_ID, cause: err });
+      }
+      return undefined;
+    },
+  });
 }
 
 async function loadWorkbook(

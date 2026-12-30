@@ -1,12 +1,10 @@
 import {
   ViewerError,
   abortError,
-  isViewerAbortError,
   readBlob,
   selectMessages,
   type FileViewerPlugin,
   type OpenViewerContext,
-  type ViewerController,
 } from "@anyfile/viewer-protocol";
 import {
   formatSubtitleTime,
@@ -19,6 +17,7 @@ import {
   createDataTable,
   createFilterInput,
   createInspectorShell,
+  createInspectorViewer,
   createKeyValueList,
   createNotice,
   createPager,
@@ -35,7 +34,6 @@ function copyFor(locale: OpenViewerContext["locale"]) {
   return selectMessages(locale, {
     en: {
       reading: "Reading subtitle cues…",
-      ready: "Subtitles opened",
       tooLarge: "This subtitle file exceeds the 32 MiB limit.",
       invalid: "The file is damaged or is not a supported text subtitle format.",
       empty: "No timed cues were found in this file.",
@@ -62,7 +60,6 @@ function copyFor(locale: OpenViewerContext["locale"]) {
     },
     "zh-CN": {
       reading: "正在解析字幕时间轴…",
-      ready: "字幕已打开",
       tooLarge: "字幕文件超过 32 MiB 上限。",
       invalid: "文件已损坏或不是受支持的文本字幕格式。",
       empty: "此文件中未找到有效的时间轴条目。",
@@ -91,7 +88,6 @@ function copyFor(locale: OpenViewerContext["locale"]) {
 }
 
 function renderDocument(
-  container: HTMLElement,
   fileName: string,
   fileSize: number,
   doc: SubtitleDocument,
@@ -227,55 +223,39 @@ function renderDocument(
   shell.toolbar.append(tabs.element);
   shell.viewport.append(contentHost);
   renderBody();
-  container.append(shell.root);
   return shell;
 }
 
-async function openSubtitle(context: OpenViewerContext): Promise<ViewerController> {
-  const { container, file, locale, reportProgress, reportPreview, signal } = context;
-  const copy = copyFor(locale);
-  let shell: ReturnType<typeof createInspectorShell> | undefined;
-  let disposed = false;
-
-  const dispose = () => {
-    if (disposed) return;
-    disposed = true;
-    signal.removeEventListener("abort", dispose);
-    shell?.dispose();
-    shell = undefined;
-  };
-
-  try {
-    if (signal.aborted) throw abortError();
+export const subtitleViewer: FileViewerPlugin = createInspectorViewer({
+  manifest: subtitleManifest,
+  messages: {
+    ready: { en: "Subtitles opened", "zh-CN": "字幕已打开" },
+    invalid: {
+      en: "The file is damaged or is not a supported text subtitle format.",
+      "zh-CN": "文件已损坏或不是受支持的文本字幕格式。",
+    },
+  },
+  async load({ file, locale, reportProgress, signal }) {
+    const copy = copyFor(locale);
     if (file.size > MAX_SUBTITLE_BYTES) {
       throw new ViewerError("resource-limit", copy.tooLarge);
     }
     reportProgress({ stage: "reading", message: copy.reading, loaded: 0, total: file.size });
     const bytes = await readBlob(file, signal);
     if (signal.aborted) throw abortError();
-    let doc: SubtitleDocument;
     try {
-      doc = parseSubtitleBytes(bytes, file.name);
+      return parseSubtitleBytes(bytes, file.name);
     } catch (error) {
       throw new ViewerError("invalid-file", copy.invalid, { cause: error });
     }
-    if (signal.aborted) throw abortError();
-    signal.addEventListener("abort", dispose, { once: true });
-    shell = renderDocument(container, file.name, file.size, doc, locale);
-    reportProgress({ stage: "ready", message: copy.ready });
-    reportPreview?.({ outcome: "success", kind: "structure" });
-    return { dispose };
-  } catch (error) {
-    dispose();
-    if (isViewerAbortError(error)) throw error;
-    if (error instanceof ViewerError) throw error;
-    throw new ViewerError("open-failed", copy.invalid, { cause: error });
-  }
-}
-
-export const subtitleViewer: FileViewerPlugin = {
-  manifest: subtitleManifest,
-  open: openSubtitle,
-};
+  },
+  render(doc, { file, locale }) {
+    return renderDocument(file.name, file.size, doc, locale);
+  },
+  mapError(error, { locale }) {
+    if (error instanceof ViewerError) return undefined;
+    return new ViewerError("open-failed", copyFor(locale).invalid, { cause: error });
+  },
+});
 
 export { subtitleManifest } from "./manifest";
