@@ -1,4 +1,23 @@
 {
+  "domain": "developer",
+  "fileKind": "database",
+  "pwa": {
+    "group": "spreadsheets-data",
+    "accept": {
+      "application/x-spss-sav": [
+        ".sav",
+        ".zsav",
+        ".por"
+      ],
+      "application/x-stata-dta": [
+        ".dta"
+      ],
+      "application/x-sas-data": [
+        ".sas7bdat",
+        ".xpt"
+      ]
+    }
+  },
   "runtimeSets": [
     {
       "id": "readstat",

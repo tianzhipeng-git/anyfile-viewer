@@ -1,3 +1,31 @@
 {
+  "domain": "media",
+  "fileKind": [
+    {
+      "kind": "image",
+      "only": [
+        ".jpg",
+        ".jpeg",
+        ".36p"
+      ]
+    },
+    {
+      "kind": "video",
+      "only": [
+        ".360"
+      ]
+    }
+  ],
+  "pwa": {
+    "group": "camera-raw-360",
+    "accept": {
+      "video/x-gopro-360": [
+        ".360"
+      ],
+      "image/x-gopro-360-photo": [
+        ".36p"
+      ]
+    }
+  },
   "runtimeSets": []
 }

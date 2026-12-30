@@ -1,3 +1,6 @@
 {
+  "domain": "developer",
+  "fileKind": "developer",
+  "pwa": false,
   "runtimeSets": []
 }

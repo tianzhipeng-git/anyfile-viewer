@@ -1,4 +1,33 @@
 {
+  "domain": "media",
+  "fileKind": [
+    {
+      "kind": "image",
+      "only": [
+        ".insp",
+        ".dng"
+      ]
+    },
+    {
+      "kind": "video",
+      "only": [
+        ".lrv",
+        ".insv"
+      ]
+    }
+  ],
+  "pwa": {
+    "group": "camera-raw-360",
+    "accept": {
+      "video/x-insta360": [
+        ".insv",
+        ".lrv"
+      ],
+      "image/x-insta360": [
+        ".insp"
+      ]
+    }
+  },
   "runtimeSets": [
     {
       "id": "libraw",

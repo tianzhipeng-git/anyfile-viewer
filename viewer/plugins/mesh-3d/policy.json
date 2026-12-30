@@ -1,4 +1,38 @@
 {
+  "domain": "cad-3d",
+  "fileKind": "model",
+  "pwa": {
+    "group": "cad-bim-3d",
+    "accept": {
+      "model/gltf-binary": [
+        ".glb"
+      ],
+      "model/gltf+json": [
+        ".gltf"
+      ],
+      "model/stl": [
+        ".stl"
+      ],
+      "model/obj": [
+        ".obj"
+      ],
+      "application/x-ply": [
+        ".ply"
+      ],
+      "model/x-off": [
+        ".off"
+      ],
+      "application/vnd.autodesk.fbx": [
+        ".fbx"
+      ],
+      "model/vnd.collada+xml": [
+        ".dae"
+      ],
+      "application/vnd.sketchup.skp": [
+        ".skp"
+      ]
+    }
+  },
   "runtimeSets": [
     {
       "id": "three-gltf-decoders",

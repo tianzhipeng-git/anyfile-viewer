@@ -1,4 +1,21 @@
 {
+  "domain": "images",
+  "fileKind": "image",
+  "pwa": {
+    "group": "images-design-fonts",
+    "accept": {
+      "image/heic": [
+        ".heic"
+      ],
+      "image/heif": [
+        ".heif",
+        ".hif"
+      ],
+      "image/jxl": [
+        ".jxl"
+      ]
+    }
+  },
   "runtimeSets": [
     {
       "id": "jxl-oxide",

@@ -1,3 +1,32 @@
 {
+  "domain": "documents",
+  "fileKind": [
+    {
+      "kind": "presentation",
+      "only": [
+        ".ppt"
+      ]
+    },
+    {
+      "kind": "document",
+      "exclude": [
+        ".ppt"
+      ]
+    }
+  ],
+  "pwa": {
+    "group": "documents",
+    "accept": {
+      "application/msword": [
+        ".doc"
+      ],
+      "application/rtf": [
+        ".rtf"
+      ],
+      "application/vnd.ms-powerpoint": [
+        ".ppt"
+      ]
+    }
+  },
   "runtimeSets": []
 }

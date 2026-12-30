@@ -1,3 +1,22 @@
 {
+  "domain": "cad-3d",
+  "fileKind": "model",
+  "pwa": {
+    "group": "cad-bim-3d",
+    "accept": {
+      "model/vnd.usdz+zip": [
+        ".usdz"
+      ],
+      "model/vnd.usd": [
+        ".usd",
+        ".usda",
+        ".usdc"
+      ],
+      "application/x-gaussian-splat": [
+        ".splat",
+        ".spz"
+      ]
+    }
+  },
   "runtimeSets": []
 }

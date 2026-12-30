@@ -1,4 +1,22 @@
 {
+  "domain": "cad-3d",
+  "fileKind": "model",
+  "pwa": {
+    "group": "cad-bim-3d",
+    "accept": {
+      "model/step": [
+        ".step",
+        ".stp"
+      ],
+      "model/iges": [
+        ".iges",
+        ".igs"
+      ],
+      "application/x-brep": [
+        ".brep"
+      ]
+    }
+  },
   "runtimeSets": [
     {
       "id": "occt-import-js",

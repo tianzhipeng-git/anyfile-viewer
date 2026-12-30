@@ -271,9 +271,52 @@ describe("@anyfile/agent CLI end-to-end", { timeout: 60_000 }, () => {
 
     const formats = await runCli(["formats", "--json"]);
     expect(formats.exitCode).toBe(0);
-    const listings = JSON.parse(formats.stdout) as { id: string; extensions: string[] }[];
+    const listings = JSON.parse(formats.stdout) as {
+      id: string;
+      domain: string;
+      extensions: string[];
+      extract: boolean;
+      sql: boolean;
+      renderImage: boolean;
+      openEntry: boolean;
+      capabilities: string[];
+      renderEngines: string[];
+    }[];
     const plist = listings.find((entry) => entry.id === "apple-plist");
+    expect(plist).toMatchObject({
+      domain: "developer",
+      extract: true,
+      sql: false,
+      renderImage: false,
+      openEntry: false,
+      capabilities: ["read"],
+      renderEngines: ["chromium"],
+    });
     expect(plist?.extensions).toContain(".plist");
+
+    const sqlite = listings.find((entry) => entry.id === "sqlite-database");
+    expect(sqlite).toMatchObject({
+      domain: "developer",
+      extract: true,
+      sql: true,
+      renderImage: false,
+      capabilities: ["read", "query"],
+    });
+
+    const hdr = listings.find((entry) => entry.id === "hdr-image");
+    expect(hdr).toMatchObject({
+      domain: "images",
+      extract: true,
+      sql: false,
+      renderImage: true,
+      capabilities: ["read", "render"],
+      renderEngines: ["node-pixel", "chromium"],
+    });
+
+    const plainFormats = await runCli(["formats"]);
+    expect(plainFormats.exitCode).toBe(0);
+    expect(plainFormats.stdout).toContain("sqlite-database\textract,sql,render:chromium\t");
+    expect(plainFormats.stdout).not.toContain("..plist");
 
     const doctor = await runCli(["doctor", "--json"]);
     expect(doctor.exitCode).toBe(0);

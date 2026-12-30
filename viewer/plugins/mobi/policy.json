@@ -1,4 +1,18 @@
 {
+  "domain": "publications",
+  "fileKind": "document",
+  "pwa": {
+    "group": "ebooks-comics",
+    "accept": {
+      "application/x-mobipocket-ebook": [
+        ".mobi",
+        ".azw",
+        ".azw3",
+        ".prc",
+        ".pdb"
+      ]
+    }
+  },
   "runtimeSets": [
     {
       "id": "libmobi",

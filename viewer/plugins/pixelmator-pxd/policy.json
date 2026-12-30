@@ -1,3 +1,13 @@
 {
+  "domain": "images",
+  "fileKind": "design",
+  "pwa": {
+    "group": "images-design-fonts",
+    "accept": {
+      "application/x-pixelmator": [
+        ".pxd"
+      ]
+    }
+  },
   "runtimeSets": []
 }

@@ -1,3 +1,22 @@
 {
+  "domain": "images",
+  "fileKind": "font",
+  "pwa": {
+    "group": "images-design-fonts",
+    "accept": {
+      "font/ttf": [
+        ".ttf"
+      ],
+      "font/otf": [
+        ".otf"
+      ],
+      "font/woff": [
+        ".woff"
+      ],
+      "font/woff2": [
+        ".woff2"
+      ]
+    }
+  },
   "runtimeSets": []
 }

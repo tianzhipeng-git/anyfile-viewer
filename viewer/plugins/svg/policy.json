@@ -1,3 +1,14 @@
 {
+  "domain": "images",
+  "fileKind": "image",
+  "pwa": {
+    "group": "images-design-fonts",
+    "accept": {
+      "image/svg+xml": [
+        ".svg",
+        ".svgz"
+      ]
+    }
+  },
   "runtimeSets": []
 }

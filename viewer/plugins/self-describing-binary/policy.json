@@ -1,3 +1,20 @@
 {
+  "domain": "developer",
+  "fileKind": "binary",
+  "pwa": {
+    "group": "archives",
+    "accept": {
+      "application/bson": [
+        ".bson"
+      ],
+      "application/cbor": [
+        ".cbor"
+      ],
+      "application/msgpack": [
+        ".msgpack",
+        ".mpk"
+      ]
+    }
+  },
   "runtimeSets": []
 }
