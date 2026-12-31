@@ -6,7 +6,7 @@
 
 - **插件 ID**：`powerpoint-presentation`
 - **支持格式**：`.pptx`（`application/vnd.openxmlformats-officedocument.presentationml.presentation`）、`.ppsx`（`application/vnd.openxmlformats-officedocument.presentationml.slideshow`，PowerPoint 放映文稿）
-- **能力**：幻灯片列表渲染、懒加载媒体与幻灯片、自适应缩放；支持 Agent `./extract` 结构化读取（演示文稿属性、按幻灯片读取正文/列表/表格、演讲者备注与批注），并通过 `openEntry` 按 `entry:<包内路径>` 原样读取内嵌对象与媒体（如 `ppt/embeddings/Microsoft_Excel_Sheet1.xlsx`、`ppt/media/image1.png`）；`inspect` 把这些部件列为 `kind: "entry"` 目标
+- **能力**：幻灯片列表渲染、懒加载媒体与幻灯片、自适应缩放，每张幻灯片下方展示演讲者备注与批注（含作者与时间）；支持 Agent `./extract` 结构化读取（演示文稿属性、按幻灯片读取正文/列表/表格、演讲者备注与批注），并通过 `openEntry` 按 `entry:<包内路径>` 原样读取内嵌对象与媒体（如 `ppt/embeddings/Microsoft_Excel_Sheet1.xlsx`、`ppt/media/image1.png`）；`inspect` 把这些部件列为 `kind: "entry"` 目标
 - **示例文件**：`examples/demo.pptx`、`examples/demo.ppsx`（同一内容，`slideshow.main+xml` 内容类型）
 - **不支持**：旧版 `.ppt`、`.odp`、宏、动画播放（`.ppsx` 仅按普通轮播页展示，不自动进入放映）
 
@@ -28,6 +28,8 @@
 
 3. **UI**
    - 工具栏 + 可滚动幻灯片区域
+   - 打开幻灯片后异步读取每页关联的备注页与批注部件（`annotations.ts`，与 `./extract` 共用解析），按幻灯片顺序把演讲者备注和批注追加到对应幻灯片卡片下方；窗口化重挂载不会移除这些内容，尺寸变化重建列表后会自动补回
+   - 备注与批注属于可选内容：部件缺失或无法解析时仅省略标注区域，不影响幻灯片渲染
    - 销毁时调用 `viewer.destroy()` 释放资源
 
 ## 依赖
@@ -44,7 +46,6 @@
 - 不播放动画、过渡效果、音视频自动播放
 - 复杂 SmartArt、3D 模型、嵌入 Excel 图表等可能渲染不完整
 - 内嵌 PDF 页（`pdfjs: false`）不会渲染
-- 演讲者备注、批注不展示
 - 整文件读入内存；幻灯片/媒体懒加载仅优化渲染阶段
 - 只读预览，不可编辑或导出
 

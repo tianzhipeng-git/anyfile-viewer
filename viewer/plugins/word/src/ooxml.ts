@@ -7,12 +7,14 @@ import {
   isViewerAbortError,
   paginateLines,
   paginateText,
+  type BinarySource,
   type ExtractContext,
   type ExtractedEntryFile,
   type ReadParams,
   type ReadResult,
   type TargetEntry,
 } from "@anyfile/viewer-protocol";
+import { blobToBinarySource } from "@anyfile/viewer-zip/eocd";
 import { entryBasename, resolveZipEntryMatch } from "@anyfile/viewer-zip/entry-path";
 import { openBookZip, ProtectedBookError, type BookZip } from "@anyfile/viewer-zip/zip-source";
 import { parseXmlDocument } from "@anyfile/runtime-assets/xml";
@@ -217,19 +219,27 @@ export function mapOoxmlError(error: unknown, pluginId: string, label: string): 
   });
 }
 
+/** Minimal OOXML source: Agent hosts pass a `BinarySource`, browser viewers only a `File`. */
+export interface OoxmlSourceContext {
+  readonly file: File;
+  readonly signal: AbortSignal;
+  readonly source?: BinarySource;
+}
+
 export async function openOoxmlPackage(
-  context: ExtractContext,
+  context: OoxmlSourceContext,
   pluginId: string,
   label: string,
 ): Promise<OoxmlPackage> {
   if (context.signal.aborted) throw abortError();
-  if (context.source.size > OOXML_LIMITS.maxInputBytes) {
+  const source = context.source ?? blobToBinarySource(context.file);
+  if (source.size > OOXML_LIMITS.maxInputBytes) {
     throw new AgentError("resource-limit", `The ${label} file exceeds safety limits.`, { pluginId });
   }
-  const head = await context.source.read(0, 8, context.signal);
+  const head = await source.read(0, 8, context.signal);
   if (isOle2Header(head)) {
-    const probeLen = Math.min(context.source.size, 64 * 1024);
-    const probe = await context.source.read(0, probeLen, context.signal);
+    const probeLen = Math.min(source.size, 64 * 1024);
+    const probe = await source.read(0, probeLen, context.signal);
     if (containsBytes(probe, ENCRYPTED_PACKAGE_UTF16) || containsBytes(probe, ENCRYPTION_INFO_UTF16)) {
       throw new AgentError("encrypted-file", `Password-protected ${label} files are not supported.`, { pluginId });
     }

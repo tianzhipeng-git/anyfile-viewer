@@ -29,16 +29,18 @@ import {
   type OoxmlProperties,
 } from "@anyfile/word-viewer/ooxml";
 
+import {
+  placeholderTypeOf,
+  readCommentAuthors,
+  readSlideAnnotations,
+  resolvePresentationPath,
+  resolveSlidePaths,
+  type SlideComment,
+} from "./annotations";
+
 const PLUGIN_ID = "powerpoint-presentation";
 const EMU_PER_INCH = 914400;
 const TITLE_PREVIEW_CHARS = 80;
-const IGNORED_NOTE_PLACEHOLDERS = new Set(["sldnum", "hdr", "ftr", "dt", "sldimg"]);
-
-interface SlideComment {
-  readonly author: string;
-  readonly date?: string;
-  readonly text: string;
-}
 
 interface SlideSummary {
   readonly index: number;
@@ -115,13 +117,6 @@ function extractTextBody(txBody: Element, links: ReadonlyMap<string, string>): s
   return lines;
 }
 
-function placeholderTypeOf(shape: Element): string | null {
-  const nvSpPr = firstChildByLocalName(shape, "nvSpPr");
-  const nvPr = nvSpPr ? firstChildByLocalName(nvSpPr, "nvPr") : undefined;
-  const ph = nvPr ? firstChildByLocalName(nvPr, "ph") : undefined;
-  return ph ? (attrByLocalName(ph, "type")?.toLowerCase() ?? "body") : null;
-}
-
 function extractTable(tbl: Element, links: ReadonlyMap<string, string>): string {
   const rows: string[][] = [];
   for (const tr of childrenByLocalName(tbl, "tr")) {
@@ -174,56 +169,6 @@ function walkShapeTree(
   }
 }
 
-async function parseCommentAuthors(pkg: OoxmlPackage, presRels: readonly { type: string; target: string; external: boolean }[]): Promise<ReadonlyMap<string, string>> {
-  const target =
-    presRels.find((rel) => !rel.external && rel.type.endsWith("/commentAuthors"))?.target ?? "ppt/commentAuthors.xml";
-  const root = await pkg.readOptionalXml(target);
-  const authors = new Map<string, string>();
-  if (!root) return authors;
-  for (const el of childrenByLocalName(root, "cmAuthor")) {
-    const id = attrByLocalName(el, "id");
-    const name = attrByLocalName(el, "name")?.trim();
-    if (id && name) authors.set(id, name);
-  }
-  return authors;
-}
-
-async function parseSlideNotes(pkg: OoxmlPackage, notesPath: string): Promise<string[]> {
-  const root = await pkg.readOptionalXml(notesPath);
-  if (!root) return [];
-  const cSld = firstChildByLocalName(root, "cSld");
-  const spTree = cSld ? firstChildByLocalName(cSld, "spTree") : undefined;
-  if (!spTree) return [];
-  const emptyLinks = new Map<string, string>();
-  const lines: string[] = [];
-  for (const sp of descendantsByLocalName(spTree, "sp")) {
-    const phType = placeholderTypeOf(sp);
-    if (phType && IGNORED_NOTE_PLACEHOLDERS.has(phType)) continue;
-    const txBody = firstChildByLocalName(sp, "txBody");
-    if (!txBody) continue;
-    lines.push(...extractTextBody(txBody, emptyLinks));
-  }
-  return lines;
-}
-
-async function parseSlideComments(
-  pkg: OoxmlPackage,
-  commentsPath: string,
-  authors: ReadonlyMap<string, string>,
-): Promise<SlideComment[]> {
-  const root = await pkg.readOptionalXml(commentsPath);
-  if (!root) return [];
-  const comments: SlideComment[] = [];
-  for (const cm of childrenByLocalName(root, "cm")) {
-    const authorId = attrByLocalName(cm, "authorId") ?? "";
-    const author = authors.get(authorId) ?? (authorId ? `Author #${authorId}` : "Unknown");
-    const date = attrByLocalName(cm, "dt")?.trim() || undefined;
-    const text = firstChildByLocalName(cm, "text")?.textContent?.trim() ?? "";
-    if (text) comments.push({ author, date, text });
-  }
-  return comments;
-}
-
 async function parseSlide(
   pkg: OoxmlPackage,
   slidePath: string,
@@ -243,12 +188,8 @@ async function parseSlide(
   const spTree = cSld ? firstChildByLocalName(cSld, "spTree") : undefined;
   if (spTree) walkShapeTree(spTree, links, state);
 
-  const notesRel = rels.find((rel) => !rel.external && rel.type.endsWith("/notesSlide"));
-  const commentsRel = rels.find((rel) => !rel.external && rel.type.endsWith("/comments"));
-  const [notes, comments] = await Promise.all([
-    notesRel ? parseSlideNotes(pkg, notesRel.target) : Promise.resolve([]),
-    commentsRel ? parseSlideComments(pkg, commentsRel.target, authors) : Promise.resolve([]),
-  ]);
+  const emptyLinks = new Map<string, string>();
+  const { notes, comments } = await readSlideAnnotations(pkg, rels, authors, (txBody) => extractTextBody(txBody, emptyLinks));
 
   const fallbackTitle = state.blocks[0]?.split("\n")[0]?.replace(/^[-*]\s+/, "").trim();
   const title = (state.title || fallbackTitle || "").slice(0, TITLE_PREVIEW_CHARS);
@@ -271,30 +212,12 @@ async function loadPresentation(context: ExtractContext): Promise<PresentationMo
   try {
     pkg = await openOoxmlPackage(context, PLUGIN_ID, "PPTX");
     const pkgRels = await pkg.relationships();
-    const presPath =
-      pkgRels.find((rel) => !rel.external && rel.type.endsWith("/officeDocument"))?.target ?? "ppt/presentation.xml";
+    const presPath = resolvePresentationPath(pkgRels);
     const presRoot = await pkg.readXml(presPath);
     const presRels = await pkg.relationships(presPath);
-    const relById = new Map(presRels.filter((r) => !r.external).map((r) => [r.id, r.target]));
+    const slidePaths = resolveSlidePaths(pkg, presRoot, presRels);
 
-    const slidePaths: string[] = [];
-    const sldIdLst = firstChildByLocalName(presRoot, "sldIdLst");
-    if (sldIdLst) {
-      for (const sldId of childrenByLocalName(sldIdLst, "sldId")) {
-        const relId = relIdOf(sldId);
-        const target = relId ? relById.get(relId) : undefined;
-        if (target) slidePaths.push(target);
-      }
-    }
-    if (slidePaths.length === 0) {
-      const fallback = pkg
-        .entries()
-        .filter((name) => /^ppt\/slides\/slide\d+\.xml$/i.test(name))
-        .sort((a, b) => Number(a.match(/\d+/)?.[0] ?? 0) - Number(b.match(/\d+/)?.[0] ?? 0));
-      slidePaths.push(...fallback);
-    }
-
-    const [properties, authors] = await Promise.all([pkg.readProperties(), parseCommentAuthors(pkg, presRels)]);
+    const [properties, authors] = await Promise.all([pkg.readProperties(), readCommentAuthors(pkg, presRels)]);
     const slides: SlideSummary[] = [];
     for (let i = 0; i < slidePaths.length; i += 1) {
       if (context.signal.aborted) throw abortError();

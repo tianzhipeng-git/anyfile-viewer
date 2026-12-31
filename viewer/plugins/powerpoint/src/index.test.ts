@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { AgentError, ViewerError, validateManifest } from "@anyfile/viewer-protocol";
 import {
   createDeferredFile,
@@ -116,6 +118,56 @@ describe("PowerPoint viewer protocol compliance", () => {
     expect(context.container.childElementCount).toBe(0);
     await controller.dispose();
     expect(destroyMock).toHaveBeenCalledOnce();
+  });
+
+  it("shows speaker notes and comments below their slides and keeps them after a re-render", async () => {
+    const listeners = new Map<string, () => void>();
+    const mountSlides = (host: HTMLElement) => {
+      host.replaceChildren();
+      for (let index = 0; index < 3; index += 1) {
+        const item = document.createElement("div");
+        item.dataset.slideIndex = String(index);
+        const wrapper = document.createElement("div");
+        wrapper.style.width = "960px";
+        wrapper.style.height = "540px";
+        const slide = document.createElement("div");
+        slide.textContent = `Rendered slide ${index + 1}`;
+        wrapper.append(slide);
+        item.append(wrapper);
+        host.append(item);
+      }
+    };
+    openMock.mockImplementation(async (_bytes, host: HTMLElement) => {
+      mountSlides(host);
+      return {
+        destroy: destroyMock,
+        addEventListener: (name: string, listener: () => void) => listeners.set(name, listener),
+        removeEventListener: vi.fn(),
+      };
+    });
+    const bytes = new Uint8Array(readFileSync(resolve(process.cwd(), "examples/demo.pptx")));
+    const context = testContext(new File([bytes], "demo.pptx"));
+    const controller = await powerpointViewer.open(context.context);
+
+    await vi.waitFor(() => {
+      expect(context.container.textContent).toContain("Walk through the latency reduction numbers in detail.");
+    });
+    const items = context.container.querySelectorAll<HTMLElement>("[data-slide-index]");
+    expect(items[0]!.textContent).toContain("演讲者备注");
+    expect(items[0]!.textContent).toContain("Welcome everyone to the Q4 product review.");
+    expect(items[1]!.textContent).toContain("Walk through the latency reduction numbers in detail.");
+    expect(items[1]!.querySelector<HTMLElement>(".anyfile-powerpoint-viewer__annotations")!.style.width).toBe("960px");
+    expect(items[2]!.textContent).toContain("批注");
+    expect(items[2]!.textContent).toContain("Alice Reviewer, 2026-01-16T10:15:00.000: ");
+    expect(items[2]!.textContent).toContain("Please highlight the 125ms latency target during Q&A.");
+
+    mountSlides(context.container.querySelector<HTMLElement>(".anyfile-powerpoint-viewer__slides")!);
+    listeners.get("rendercomplete")!();
+    const rerendered = context.container.querySelectorAll<HTMLElement>("[data-slide-index]");
+    expect(rerendered[2]!.textContent).toContain("Alice Reviewer");
+    expect(rerendered[2]!.querySelectorAll(".anyfile-powerpoint-viewer__annotations")).toHaveLength(1);
+
+    await controller.dispose();
   });
 
   it("reports preview and captures slides via captureImage with target, abort, and dispose guards", async () => {
