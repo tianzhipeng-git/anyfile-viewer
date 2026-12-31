@@ -1,7 +1,7 @@
 import { abortError, type BinarySource } from "@anyfile/viewer-protocol";
-import { inspectPhotoshopDocument, type PhotoshopLayerSummary } from "./decode";
+import { inspectPhotoshopDocument } from "./decode";
 import { inspectPhotoshopHeader, PHOTOSHOP_HEADER_BYTES, type PhotoshopHeader } from "./format";
-import type { PhotoshopDocumentInfo } from "./types";
+import type { PhotoshopDocumentInfo, PhotoshopLayerSummary } from "./types";
 
 export type AsyncBinarySource = Pick<BinarySource, "name" | "size" | "read">;
 

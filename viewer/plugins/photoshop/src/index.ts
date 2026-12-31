@@ -50,7 +50,7 @@ async function openPhotoshop(context: OpenViewerContext): Promise<ViewerControll
     const previewHeight = decoded.info.previewHeight ?? decoded.info.height;
     const bitmap = await createImageBitmap(new ImageData(decoded.rgba, previewWidth, previewHeight), { premultiplyAlpha: "none", colorSpaceConversion: "none" });
     if (signal.aborted) { bitmap.close(); throw abortError(); }
-    const elements = createPhotoshopElements(file.name, decoded.info, locale);
+    const elements = createPhotoshopElements(file.name, decoded.info, decoded.layers, locale);
     root = elements.root;
     container.append(root);
     viewport = new PhotoshopViewport(elements);

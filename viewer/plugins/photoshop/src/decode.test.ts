@@ -17,6 +17,10 @@ describe("Photoshop decoder", () => {
 
     expect(decoded.rgba).toEqual(source);
     expect(decoded.info).toMatchObject({ width: 2, height: 1, colorMode: "RGB", layerCount: 2, visibleLayerCount: 1 });
+    expect(decoded.layers).toEqual([
+      expect.objectContaining({ name: "Visible", depth: 0, visible: true, isGroup: false }),
+      expect.objectContaining({ name: "Hidden", depth: 0, visible: false, isGroup: false }),
+    ]);
   });
 
   it("decodes a saved PSB composite", () => {

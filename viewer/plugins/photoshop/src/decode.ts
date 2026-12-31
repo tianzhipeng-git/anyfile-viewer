@@ -1,20 +1,6 @@
 import { getCompositeImageData, initializeCanvas, readPsd, type Layer, type PixelArray } from "ag-psd";
 
-import type { PhotoshopDocumentInfo } from "./types";
-
-export interface PhotoshopLayerSummary {
-  readonly name: string;
-  readonly depth: number;
-  readonly visible: boolean;
-  readonly isGroup: boolean;
-  readonly opacity: number;
-  readonly blendMode?: string;
-  readonly left?: number;
-  readonly top?: number;
-  readonly right?: number;
-  readonly bottom?: number;
-  readonly text?: string;
-}
+import type { PhotoshopDocumentInfo, PhotoshopLayerSummary } from "./types";
 
 const MAX_DECODED_BYTES = 256 * 1024 * 1024;
 
@@ -151,5 +137,5 @@ export function decodePhotoshop(buffer: ArrayBuffer | Uint8Array) {
     layerCount: layers.total,
     visibleLayerCount: layers.visible,
   };
-  return { info, rgba: toEightBitRgba(pixels.data, pixelCount) };
+  return { info, rgba: toEightBitRgba(pixels.data, pixelCount), layers: collectLayerSummaries(psd.children) };
 }

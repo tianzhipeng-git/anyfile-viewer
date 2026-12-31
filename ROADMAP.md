@@ -28,7 +28,7 @@
 - [x] 低 | 为 `excel-workbook`（`.xlsx` / `.xlsm` / `.ods`）的 `./extract` 补齐内嵌对象与媒体 `openEntry` 支持 | 复用 `@anyfile/viewer-zip` 读取 ZIP 包目录：`inspect` 列出非 XML/关系/RDF/mimetype 包部件为 `entry:<路径>` 目标（最多 50 个，含 `embeddedFileCount`/`targetsTruncated`），`openEntry` 按路径/`entry:` 前缀/唯一 basename 读取并受 `maxBytes` 限制
 - [ ] 中 | 为 `statistical-data`（`.sav` / `.zsav` / `.por` / `.dta` / `.sas7bdat` / `.xpt`）的 `./extract` 补齐只读 SQL `query` 能力 | 统计数据集常含大量行列，当前 `viewer/plugins/stat-data/src/extract.ts` 仅支持分页读取，补齐只读 SQL 筛选聚合以对齐 `sqlite-database`/`duckdb-data`/`excel-workbook`
 - [x] 低 | 为 `powerpoint-presentation`（`.pptx` / `.ppsx`）补齐演讲者备注与批注展示 | `viewer/plugins/powerpoint/README.md` 已知限制；演讲者备注与批注为演示稿高频阅读信息。已实现：Web 查看器在每张幻灯片下方展示演讲者备注与批注（含作者、时间），与 `./extract` 共用 `annotations.ts` 解析；窗口化重挂载与尺寸变化重建后自动补回，标注部件缺失或损坏时仅省略标注区域
-- [ ] 低 | 为 `photoshop-document`（`.psd` / `.psb`）补齐只读图层树信息侧栏 | `docs/domains/images.md` 已记录缺口；当前仅展示合成图，补齐图层结构、混合模式与显隐状态检查以对齐 `ora-krita` 与 `design-source`
+- [x] 低 | 为 `photoshop-document`（`.psd` / `.psb`）补齐只读图层树信息侧栏 | `docs/domains/images.md` 已记录缺口；已实现：Worker 回传图层摘要，画布旁新增只读图层树侧栏（编组缩进、显隐、不透明度、混合模式、边界与文字摘要，最多渲染 2,000 行），大文件经范围读取跳过图层像素载荷；Web 与 `./extract` 共用 `PhotoshopLayerSummary`
 - [ ] 低 | 为 `browser-audio` / `non-native-audio` / `ffmpeg-audio` 补齐内嵌封面展示 | `docs/domains/audio.md` 候选；展示音频文件内嵌封面图，提升音频预览完整度
 - [ ] 中 | 新增商业智能报表查看器与 `./extract`（`.pbix` / `.pbit` / `.twb` / `.twbx`） | Power BI（macOS 无原生客户端）与 Tableau 属重型桌面软件且含企业机密指标严禁上传，支持本地检视数据模型、计算字段与页面结构
 - [ ] 中 | 新增 Windows 元文件矢量查看器（`.wmf` / `.emf`） | `docs/domains/images.md` 候选；遗留 Office 与 CAD 导出高频矢量格式，macOS/Linux 与浏览器原生无法打开（`open emf on mac` 搜索痛点强）
