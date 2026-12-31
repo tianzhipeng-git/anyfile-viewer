@@ -18,10 +18,10 @@ import {
   FULL_PREVIEW_MAX_EDGE,
   FULL_PREVIEW_MAX_PIXELS,
 } from "./composite-decode";
-import { decodePhotoshop, type PhotoshopLayerSummary } from "./decode";
+import { decodePhotoshop } from "./decode";
 import { inspectPhotoshopHeader, PHOTOSHOP_HEADER_BYTES, type PhotoshopHeader } from "./format";
 import { inspectPhotoshopFromSource } from "./range-inspect";
-import type { PhotoshopDocumentInfo } from "./types";
+import type { PhotoshopDocumentInfo, PhotoshopLayerSummary } from "./types";
 
 const PLUGIN_ID = "photoshop-document";
 const MAX_DIRECT_DECODE_BYTES = 64 * 1024 * 1024;

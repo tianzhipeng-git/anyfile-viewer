@@ -9,7 +9,7 @@ import {
 import { decodePhotoshop } from "./decode";
 import { inspectPhotoshopHeader, PHOTOSHOP_HEADER_BYTES } from "./format";
 import { inspectPhotoshopFromSource, type AsyncBinarySource } from "./range-inspect";
-import type { PhotoshopWorkerRequest, PhotoshopWorkerResponse } from "./types";
+import type { PhotoshopLayerSummary, PhotoshopWorkerRequest, PhotoshopWorkerResponse } from "./types";
 
 const MAX_DIRECT_DECODE_BYTES = 64 * 1024 * 1024;
 const worker = self as unknown as DedicatedWorkerGlobalScope;
@@ -46,7 +46,11 @@ async function handleMessage(request: PhotoshopWorkerRequest): Promise<void> {
       && Number.isSafeInteger(pixels)
       && pixels <= FULL_PREVIEW_MAX_PIXELS;
 
-    let decoded: { readonly info: Extract<PhotoshopWorkerResponse, { type: "decoded" }>["info"]; readonly rgba: Uint8ClampedArray<ArrayBuffer> };
+    let decoded: {
+      readonly info: Extract<PhotoshopWorkerResponse, { type: "decoded" }>["info"];
+      readonly rgba: Uint8ClampedArray<ArrayBuffer>;
+      readonly layers: readonly PhotoshopLayerSummary[];
+    };
     if (useDirectDecode) {
       decoded = decodePhotoshop(await file.arrayBuffer());
     } else {
@@ -54,7 +58,7 @@ async function handleMessage(request: PhotoshopWorkerRequest): Promise<void> {
       const signal = new AbortController().signal;
       const inspection = await inspectPhotoshopFromSource(source, signal);
       const composite = await decodePhotoshopCompositeFromSource(source, inspection, signal);
-      decoded = { info: composite.info, rgba: composite.rgba };
+      decoded = { info: composite.info, rgba: composite.rgba, layers: inspection.layers };
     }
     const response: PhotoshopWorkerResponse = { type: "decoded", id: request.id, ...decoded };
     worker.postMessage(response, [decoded.rgba.buffer]);
