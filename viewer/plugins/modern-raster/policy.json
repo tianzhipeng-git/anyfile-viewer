@@ -54,7 +54,17 @@
       ],
       "sources": [
         "same-origin"
-      ]
+      ],
+      "implementationFiles": [
+        "viewer/plugins/modern-raster/src/heif-runtime.ts"
+      ],
+      "requiredMarkers": [
+        "HEIF_ARTIFACT_VERSION = \"1.23.2-anyfile.1\""
+      ],
+      "buildInfo": {
+        "file": "third_party/heif-wasm/1.23.2-anyfile.1/build-info.json",
+        "vendorDir": "public/vendor/libheif/1.23.2-anyfile.1"
+      }
     }
   ]
 }

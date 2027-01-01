@@ -10,10 +10,6 @@ const MAX_LINES = 600;
 const MAX_FILE_BYTES = 2 * 1024 * 1024;
 const LINE_CHECKED = /\.(ts|tsx|mts|mjs|cjs|js|css|md|py|sh|c|cc|cpp|h|go)$/;
 const UNCHECKED_PATHS = /^(third_party|licenses|\.agents|public)\/|\/(examples|fixtures|validation)\//;
-// Plugins that predate the real-sample rule. Remove an entry once the plugin gains examples/.
-const PLUGINS_WITHOUT_SAMPLES = new Set([]);
-// Registered plugins without a site page in src/content/manifests.ts.
-const UNPUBLISHED_PLUGINS = new Set([]);
 // Fallback viewer plugins that intentionally record `fallback` instead of `reportPreview`.
 const PLUGINS_WITHOUT_PREVIEW_REPORT = new Set(["hex"]);
 const SAMPLE_DIRECTORIES = ["examples", "fixtures"];
@@ -140,7 +136,7 @@ for (const name of pluginDirectories) {
   }
   if (pkg.exports?.["./probe"] && !registrySource.includes(`"${pkg.name}/probe"`)) fail(`${where}: probe not registered in @anyfile/viewer-registry`);
   if (pkg.exports?.["./browser-probe"] && !registrySource.includes(`"${pkg.name}/browser-probe"`)) fail(`${where}: browser-probe not registered in @anyfile/viewer-registry`);
-  if (contentManifests.includes(`"${pkg.name}/manifest"`) === UNPUBLISHED_PLUGINS.has(name)) fail(`${where}: add it to src/content/manifests.ts (site pages) or UNPUBLISHED_PLUGINS`);
+  if (!contentManifests.includes(`"${pkg.name}/manifest"`)) fail(`${where}: add it to src/content/manifests.ts (site pages)`);
   if (!existsSync(join(root, "README.md"))) fail(`${where}: missing README.md`);
 
   const sources = walk(join(root, "src"));
@@ -173,8 +169,7 @@ for (const name of pluginDirectories) {
 
   const hasSamples = SAMPLE_DIRECTORIES.some((sub) => existsSync(join(root, sub))
     && walk(join(root, sub)).some((path) => !NON_SAMPLE.test(path.split("/").pop())));
-  if (!hasSamples && !PLUGINS_WITHOUT_SAMPLES.has(name)) fail(`${where}: add real sample files under examples/ (see docs/plugin-development.md)`);
-  if (hasSamples && PLUGINS_WITHOUT_SAMPLES.has(name)) fail(`${where}: now has samples; remove it from PLUGINS_WITHOUT_SAMPLES in scripts/check-repo.mjs`);
+  if (!hasSamples) fail(`${where}: add real sample files under examples/ (see docs/plugin-development.md)`);
 
   const manifestImports = [...read(join(root, "src/manifest.ts")).matchAll(/(?:from|import)\s*\(?\s*"([^"]+)"/g)].map((match) => match[1]);
   for (const specifier of manifestImports) {
@@ -258,6 +253,21 @@ if (existsSync("viewer/agent/src")) {
   }
 }
 
+const pluginDirSet = new Set(pluginDirectories);
+for (const path of tracked) {
+  if (!path.startsWith("docs/") || !path.endsWith(".md")) continue;
+  const fileName = path.slice(path.lastIndexOf("/") + 1);
+  if (/202\d-\d\d/.test(fileName)) {
+    fail(`${path}: dated doc filenames are not allowed under docs/; keep living docs undated`);
+  }
+  if (dirname(path) === "docs") {
+    const stem = fileName.slice(0, -3);
+    if (pluginDirSet.has(stem)) {
+      fail(`${path}: plugin documentation belongs in viewer/plugins/${stem}/README.md, not docs/${fileName}`);
+    }
+  }
+}
+
 // Upstream credits and license asset versions must match installed npm packages.
 const sharedPackageFiles = readdirSync("viewer", { withFileTypes: true })
   .filter((entry) => entry.isDirectory() && entry.name !== "plugins" && existsSync(join("viewer", entry.name, "package.json")))
@@ -265,9 +275,13 @@ const sharedPackageFiles = readdirSync("viewer", { withFileTypes: true })
 const npmVersions = new Map();
 for (const path of ["package.json", ...sharedPackageFiles, ...pluginDirectories.map((name) => join("viewer/plugins", name, "package.json"))]) {
   const pkg = readJson(path);
+  const isViewerPkg = path.startsWith("viewer/");
   for (const [name, spec] of Object.entries({ ...pkg.dependencies, ...pkg.devDependencies })) {
-    if (name.startsWith("@anyfile/") || name.startsWith("@types/")) continue;
     const version = spec.startsWith("npm:") ? spec.slice(spec.lastIndexOf("@") + 1) : spec;
+    if (isViewerPkg && /^[\^~]/.test(version)) {
+      fail(`${path}: dependency "${name}" uses range "${spec}"; pin an exact version`);
+    }
+    if (name.startsWith("@anyfile/") || name.startsWith("@types/")) continue;
     if (!/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(version)) continue;
     npmVersions.set(name, (npmVersions.get(name) ?? new Set()).add(version));
   }
@@ -300,7 +314,7 @@ for (const [pkg, version] of new Map(licenseAssetPaths.map((path) => [path.join(
 }
 
 if (!existsSync("docs/format-matrix.md") || read("docs/format-matrix.md") !== buildFormatMatrixMarkdown(".")) {
-  fail("docs/format-matrix.md is out of date; run pnpm generate:format-matrix");
+  fail("docs/format-matrix.md is out of date; run pnpm generate:plugins");
 }
 
 try {

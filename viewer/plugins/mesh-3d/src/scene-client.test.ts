@@ -33,3 +33,14 @@ it.each(["invalid-file", "resource-limit"])("propagates %s and cleans the worker
   await expect(pending).rejects.toBeInstanceOf(error === "resource-limit" ? RangeError : Error);
   expect(TestWorker.current.terminate).toHaveBeenCalledOnce();
 });
+it("preserves runtime-unavailable errors without downgrading to invalid-file", async () => {
+  vi.stubGlobal("Worker", TestWorker);
+  const pending = readScene(new ArrayBuffer(4), "dae", new AbortController().signal);
+  TestWorker.current.onmessage!({ data: { error: "runtime-unavailable", message: "window is not defined" } });
+  await expect(pending).rejects.toMatchObject({
+    name: "ViewerError",
+    code: "runtime-unavailable",
+    message: "window is not defined",
+  });
+  expect(TestWorker.current.terminate).toHaveBeenCalledOnce();
+});

@@ -4,6 +4,18 @@ import { PUBLISHED_LOCALES } from "../i18n/config";
 import { localizedPageMetadata } from "../lib/seo";
 import { getCategory, getFormat, getPanoramaViewer, publishedCategories, publishedFormats, publishedPanoramaViewers } from ".";
 
+const SEARCH_JARGON_PATTERN = /docx-preview|PDF\.js|WebAssembly|WebCodecs|Web Audio|browser Worker|浏览器 Worker/i;
+const PREVIEW_JARGON_PATTERN = /tessellat|virtualized|deserializ|docx-preview|PDF\.js|WebAssembly|WebCodecs|schema|离散化|虚拟化|反序列化|渲染器/iu;
+
+function assertNoBannedTerms(pageId: string, field: string, text: string, pattern: RegExp): void {
+  const flags = pattern.flags.includes("g") ? pattern.flags : `${pattern.flags}g`;
+  const matches = [...new Set(Array.from(text.matchAll(new RegExp(pattern.source, flags)), (m) => m[0]))];
+  expect(
+    matches,
+    `[${pageId}] field "${field}" contains banned jargon term(s): ${matches.map((m) => JSON.stringify(m)).join(", ")}`,
+  ).toEqual([]);
+}
+
 describe("user-facing search copy", () => {
   it("keeps DOCX search and visible copy about reading documents", () => {
     const format = getFormat("docx", "en")!;
@@ -17,15 +29,15 @@ describe("user-facing search copy", () => {
   it("uses consistent, distinct search copy across all published landing pages", () => {
     for (const locale of PUBLISHED_LOCALES) {
       const pages = [
-        ...publishedFormats.map(({ extension }) => getFormat(extension, locale)!),
-        ...publishedCategories.map(({ slug }) => getCategory(slug, locale)!),
-        ...publishedPanoramaViewers.map(({ viewerId }) => getPanoramaViewer(viewerId, locale)!),
+        ...publishedFormats.map(({ extension }) => ({ id: `${locale} format:${extension}`, page: getFormat(extension, locale)! })),
+        ...publishedCategories.map(({ slug }) => ({ id: `${locale} category:${slug}`, page: getCategory(slug, locale)! })),
+        ...publishedPanoramaViewers.map(({ viewerId }) => ({ id: `${locale} panorama:${viewerId}`, page: getPanoramaViewer(viewerId, locale)! })),
       ];
-      expect(new Set(pages.map(({ searchTitle }) => searchTitle)).size).toBe(pages.length);
-      for (const page of pages) {
-        expect(page.searchTitle).not.toContain("Anyfile");
-        expect(page.searchTitle).toContain(locale === "en" ? "Free, No Upload" : "免费，无需上传");
-        expect(page.description).not.toMatch(/docx-preview|PDF\.js|WebAssembly|WebCodecs|Web Audio|browser Worker|浏览器 Worker/i);
+      expect(new Set(pages.map(({ page }) => page.searchTitle)).size).toBe(pages.length);
+      for (const { id, page } of pages) {
+        expect(page.searchTitle, `[${id}] field "searchTitle"`).not.toContain("Anyfile");
+        expect(page.searchTitle, `[${id}] field "searchTitle"`).toContain(locale === "en" ? "Free, No Upload" : "免费，无需上传");
+        assertNoBannedTerms(id, "description", page.description, SEARCH_JARGON_PATTERN);
         const metadata = localizedPageMetadata({ locale, title: page.searchTitle, description: page.description });
         expect(metadata).toMatchObject({
           title: page.searchTitle,
@@ -40,14 +52,14 @@ describe("user-facing search copy", () => {
   it("keeps every format and category preview concise and free of implementation jargon", () => {
     for (const locale of PUBLISHED_LOCALES) {
       const pages = [
-        ...publishedFormats.map(({ extension }) => getFormat(extension, locale)!),
-        ...publishedCategories.map(({ slug }) => getCategory(slug, locale)!),
+        ...publishedFormats.map(({ extension }) => ({ id: `${locale} format:${extension}`, page: getFormat(extension, locale)! })),
+        ...publishedCategories.map(({ slug }) => ({ id: `${locale} category:${slug}`, page: getCategory(slug, locale)! })),
       ];
-      expect(new Set(pages.map(({ description }) => description)).size).toBe(pages.length);
-      for (const page of pages) {
-        expect(page.searchTitle.length, page.title).toBeLessThanOrEqual(65);
-        expect(page.description.length, page.title).toBeLessThanOrEqual(170);
-        expect(page.description, page.title).not.toMatch(/tessellat|virtualized|deserializ|docx-preview|PDF\.js|WebAssembly|WebCodecs|schema|离散化|虚拟化|反序列化|渲染器/iu);
+      expect(new Set(pages.map(({ page }) => page.description)).size).toBe(pages.length);
+      for (const { id, page } of pages) {
+        expect(page.searchTitle.length, `[${id}] field "searchTitle" (${page.searchTitle.length} > 65)`).toBeLessThanOrEqual(65);
+        expect(page.description.length, `[${id}] field "description" (${page.description.length} > 170)`).toBeLessThanOrEqual(170);
+        assertNoBannedTerms(id, "description", page.description, PREVIEW_JARGON_PATTERN);
       }
     }
     expect(getCategory("3d-models", "zh-CN")!.title).toContain("3D");

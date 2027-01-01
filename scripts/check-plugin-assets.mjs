@@ -1,4 +1,5 @@
 import { readdir, readFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
 import { gzipSync } from "node:zlib";
 import { dirname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -113,8 +114,35 @@ for (const id of discoveredIds) {
     const implementation = (await Promise.all((runtime.implementationFiles ?? []).map((path) => (
       readFile(join(projectRoot, path), "utf8")
     )))).join("\n");
+    if (runtime.version.includes("-anyfile.") && implementation.includes("cdn.jsdelivr.net")) {
+      throw new Error(`${id}/${runtime.id} is self-built and must not reference cdn.jsdelivr.net`);
+    }
     for (const marker of runtime.requiredMarkers ?? []) {
       if (!implementation.includes(marker)) throw new Error(`${id}/${runtime.id} is missing implementation marker: ${marker}`);
+    }
+    if (runtime.buildInfo) {
+      const buildInfo = JSON.parse(await readFile(join(projectRoot, runtime.buildInfo.file), "utf8"));
+      for (const [asset, expected] of Object.entries(buildInfo.artifacts ?? {})) {
+        const content = await readFile(join(projectRoot, runtime.buildInfo.vendorDir, asset)).catch(() => undefined);
+        const sha256 = content && createHash("sha256").update(content).digest("hex");
+        if (!content?.byteLength || content.byteLength !== expected.bytes || sha256 !== expected.sha256) {
+          throw new Error(`${id}/${runtime.id} runtime asset is missing or failed integrity check: ${asset}`);
+        }
+      }
+    }
+    for (const file of runtime.requiredFiles ?? []) {
+      const content = await readFile(join(projectRoot, file)).catch(() => undefined);
+      if (!content?.byteLength) {
+        throw new Error(`${id}/${runtime.id} required runtime asset is missing: ${file}`);
+      }
+    }
+    for (const { file, markers } of runtime.requiredFileMarkers ?? []) {
+      const content = await readFile(join(projectRoot, file), "utf8").catch(() => "");
+      for (const marker of markers) {
+        if (!content.includes(marker)) {
+          throw new Error(`${id}/${runtime.id} file ${file} is missing required marker: ${marker}`);
+        }
+      }
     }
 
     const sizes = await Promise.all(matches.map(async (path) => ({ path, bytes: await gzipBytes(path) })));

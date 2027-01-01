@@ -28,6 +28,16 @@
       ],
       "sources": [
         "same-origin"
+      ],
+      "requiredFiles": [
+        "public/vendor/pdfjs/6.2.108/cmaps/Adobe-CNS1-UCS2.bcmap",
+        "public/vendor/pdfjs/6.2.108/standard_fonts/LiberationSans-Regular.ttf",
+        "public/vendor/pdfjs/6.2.108/iccs/CGATS001Compat-v2-micro.icc",
+        "public/vendor/pdfjs/6.2.108/wasm/jbig2.wasm",
+        "public/vendor/pdfjs/6.2.108/wasm/jbig2_nowasm_fallback.js",
+        "public/vendor/pdfjs/6.2.108/wasm/openjpeg.wasm",
+        "public/vendor/pdfjs/6.2.108/wasm/openjpeg_nowasm_fallback.js",
+        "public/vendor/pdfjs/6.2.108/wasm/qcms_bg.wasm"
       ]
     }
   ]

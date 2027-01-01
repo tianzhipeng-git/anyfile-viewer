@@ -1,3 +1,4 @@
+import { ViewerError } from "@anyfile/viewer-protocol";
 import type { SceneData } from "./scene-types";
 export function readScene(input: Blob | ArrayBuffer, format: "fbx" | "dae", signal: AbortSignal) {
   signal.throwIfAborted();
@@ -7,8 +8,14 @@ export function readScene(input: Blob | ArrayBuffer, format: "fbx" | "dae", sign
     const abort = () => { cleanup(); reject(new DOMException("Aborted", "AbortError")); };
     const timeout = setTimeout(() => { cleanup(); reject(new RangeError("Scene parser time budget")); }, 120_000);
     signal.addEventListener("abort", abort, { once: true });
-    worker.onmessage = ({ data }) => { cleanup(); if (data.error) reject(data.error === "resource-limit" ? new RangeError("Scene parser budget") : new Error("Invalid scene")); else resolve(data.result); };
-    worker.onerror = () => { cleanup(); reject(new Error("Scene parser failed")); };
+    worker.onmessage = ({ data }) => {
+      cleanup();
+      if (data.error === "resource-limit") reject(new RangeError("Scene parser budget"));
+      else if (data.error === "runtime-unavailable") reject(new ViewerError("runtime-unavailable", data.message || "Scene parser runtime error"));
+      else if (data.error) reject(new Error(data.message || "Invalid scene"));
+      else resolve(data.result);
+    };
+    worker.onerror = (event) => { cleanup(); reject(new ViewerError("runtime-unavailable", event?.message || "Scene parser failed")); };
     try {
       if (input instanceof ArrayBuffer) worker.postMessage({ bytes: input, format }, [input]);
       else worker.postMessage({ source: input, format });

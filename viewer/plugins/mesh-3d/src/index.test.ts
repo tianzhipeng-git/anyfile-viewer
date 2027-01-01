@@ -56,6 +56,16 @@ it("does not label geometry exhaustion as an input size failure", async () => {
   await expect(mesh3dViewer.open(ctx)).rejects.toMatchObject({ code: "resource-limit", message: "The model exceeds a geometry, material, texture or parser memory limit." });
 });
 
+it("does not downgrade ReferenceError to invalid-file", async () => {
+  const ctx = context("model.obj", 100);
+  vi.mocked(ctx.file.arrayBuffer).mockRejectedValueOnce(new ReferenceError("window is not defined"));
+  await expect(mesh3dViewer.open(ctx)).rejects.toMatchObject({
+    name: "ViewerError",
+    code: "runtime-unavailable",
+    message: "window is not defined",
+  });
+});
+
 it("rejects cancellation before reading", async () => {
   const ctx = context("model.obj", 100);
   const controller = new AbortController();

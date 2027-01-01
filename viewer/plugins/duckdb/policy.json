@@ -61,7 +61,11 @@
       "requiredMarkers": [
         "@duckdb/duckdb-wasm/dist/duckdb-browser.mjs",
         "getJsDelivrBundles",
-        "https://assets.anyfile.top/vendor/duckdb/1.32.0",
+        "const R2_ASSET_ROOT = \"https://assets.anyfile.top/vendor/duckdb/1.32.0\"",
+        "${R2_ASSET_ROOT}/duckdb-mvp.wasm",
+        "${R2_ASSET_ROOT}/duckdb-eh.wasm",
+        "${R2_ASSET_ROOT}/duckdb-browser-mvp.worker.js",
+        "${R2_ASSET_ROOT}/duckdb-browser-eh.worker.js",
         "LOCAL_BUNDLES"
       ]
     }

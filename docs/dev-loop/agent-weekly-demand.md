@@ -37,7 +37,7 @@ git worktree add --detach /tmp/anyfile-worktree-weekly-demand origin/dev
    - 备注写明对应指标数据作为证据。
    - **对照 `origin/dev` 校验是否已修复**：所有来自 Feedback 与 GA4 的故障、失败或回退信号，入池前必须核查 `origin/dev` 源码及近 7 天内提交（含 `origin/main..origin/dev` 未发布提交与近期 `dev -> main` 合并）；若 `origin/dev` 已修复（仅因未上线或刚上线导致 7 天窗口仍有修复前日志），不写入 `ROADMAP.md`，待下周数据复观；若仅部分修复，须将条目严格收窄至未修复范围。
 4. **文档与仓库记录的能力缺口**
-   - 检查 `docs/domains/*.md` 中的支持矩阵与未实施项、插件 `README.md` 已知限制，以及 `scripts/check-repo.mjs` 中待收敛的 allowlist（如缺样例、未发布站点页）。
+   - 检查 `docs/domains/*.md` 中的支持矩阵与未实施项，以及插件 `README.md` 已知限制。
 5. **Agent 宿主（`@anyfile/agent`）能力补齐**
    - 排查高频办公、文档、数据、工程与归档格式中缺少 `./extract` 结构化读取或按 `target` 渲染的插件，以及 CLI/MCP 易用性缺口。
    - **排除项**：纯文本/代码、常见静态图片等 Agent 原生已可直接读取的格式，不要为了补齐而补齐。

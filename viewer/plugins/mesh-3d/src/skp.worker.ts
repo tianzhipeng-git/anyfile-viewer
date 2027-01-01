@@ -1,5 +1,6 @@
 import { collectSkpTransferables, isSkpLimitErrorMessage, parseSkpForViewer } from "./skp";
 import { SkpLimitError } from "./skp-limits";
+import { classifyWorkerError } from "./worker-error";
 
 const PROGRESS_THROTTLE_MS = 150;
 
@@ -18,9 +19,11 @@ self.onmessage = async ({ data }: MessageEvent<Blob | ArrayBuffer>) => {
   } catch (error) {
     const isLimit = error instanceof RangeError
       || (error instanceof Error && isSkpLimitErrorMessage(error.message));
+    const classified = classifyWorkerError(error, isLimit);
     self.postMessage({
       type: "error",
-      error: isLimit ? "resource-limit" : "invalid-file",
+      error: classified.code,
+      message: classified.message,
       detail: error instanceof SkpLimitError ? error.detail : undefined,
     });
   }

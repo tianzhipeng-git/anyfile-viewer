@@ -1,4 +1,4 @@
-import { cp, mkdir, readFile } from "node:fs/promises";
+import { cp, mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -29,7 +29,12 @@ const librawPackage = JSON.parse(await readFile(join(librawRoot, "package.json")
 const librawTarget = join(projectRoot, "public/vendor/libraw", librawPackage.version);
 const librawLicenseRoot = join(projectRoot, "licenses/libraw-wasm", librawPackage.version);
 await mkdir(librawTarget, { recursive: true });
-for (const fileName of ["index.js", "worker.js", "libraw.js", "libraw.wasm"]) {
+for (const fileName of ["index.js", "libraw.js"]) {
+  const source = await readFile(join(librawRoot, "dist", fileName), "utf8");
+  const stripped = source.replace(/^\/\/# sourceMappingURL=.*$/gm, "");
+  await writeFile(join(librawTarget, fileName), stripped, "utf8");
+}
+for (const fileName of ["worker.js", "libraw.wasm"]) {
   await cp(join(librawRoot, "dist", fileName), join(librawTarget, fileName));
 }
 for (const fileName of [

@@ -62,6 +62,39 @@
       ],
       "sources": [
         "same-origin"
+      ],
+      "implementationFiles": [
+        "viewer/raw-decoder/src/index.ts"
+      ],
+      "requiredMarkers": [
+        "/vendor/libraw/1.6.0/index.js"
+      ],
+      "requiredFiles": [
+        "public/vendor/libraw/1.6.0/index.js",
+        "public/vendor/libraw/1.6.0/worker.js",
+        "public/vendor/libraw/1.6.0/libraw.js",
+        "public/vendor/libraw/1.6.0/libraw.wasm",
+        "public/vendor/libraw/1.6.0/COPYRIGHT.LibRaw",
+        "public/vendor/libraw/1.6.0/LICENSE.Emscripten",
+        "public/vendor/libraw/1.6.0/LICENSE.LibRaw-CDDL-1.0",
+        "public/vendor/libraw/1.6.0/LICENSE.Little-CMS-MIT",
+        "public/vendor/libraw/1.6.0/LICENSE.libpng",
+        "public/vendor/libraw/1.6.0/LICENSE.libraw-wasm-ISC",
+        "public/vendor/libraw/1.6.0/LICENSE.zlib",
+        "public/vendor/libraw/1.6.0/NOTICE.IJG-libjpeg",
+        "public/vendor/libraw/1.6.0/SOURCE.md",
+        "public/vendor/libraw/1.6.0/THIRD_PARTY_NOTICES.md"
+      ],
+      "requiredFileMarkers": [
+        {
+          "file": "public/vendor/libraw/1.6.0/SOURCE.md",
+          "markers": [
+            "32fd36a9883a10c1632bc20073f1ea88cc60487a",
+            "b860248a89d9082b8e0a1e202e516f46af9adb29",
+            "21c582a594fe5279f90c0b93437c398f93bf62b0",
+            "263db4cffa6f9fc2ec514a70abac81362ea41849"
+          ]
+        }
       ]
     }
   ]

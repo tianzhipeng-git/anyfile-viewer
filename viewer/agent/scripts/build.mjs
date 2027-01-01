@@ -58,7 +58,14 @@ execFileSync(process.execPath, [join(scriptsDir, "generate-format-capabilities.m
 execFileSync(process.execPath, [join(scriptsDir, "generate-renderer-loaders.mjs")], { stdio: "inherit" });
 execFileSync(process.execPath, [join(scriptsDir, "generate-vendor-plugins.mjs")], { stdio: "inherit" });
 
-// 2. Verify full /vendor/ SHA-256 manifest exists before packaging.
+// 2. Ensure full /vendor/ SHA-256 manifest exists before packaging.
+if (!existsSync(vendorManifestSrc)) {
+  console.log(`Missing ${vendorManifestSrc}; running scripts/prepare-assets.mjs...`);
+  execFileSync(process.execPath, [join(repoRoot, "scripts/prepare-assets.mjs")], {
+    cwd: repoRoot,
+    stdio: "inherit",
+  });
+}
 if (!existsSync(vendorManifestSrc)) {
   throw new Error(
     `Missing ${vendorManifestSrc}. Run "pnpm prepare:assets" (or "pnpm prepare:vendor-manifest") first.`,

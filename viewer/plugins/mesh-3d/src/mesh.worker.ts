@@ -1,3 +1,5 @@
+import { classifyWorkerError } from "./worker-error";
+
 type MeshFormat = "obj" | "off" | "ply" | "gltf";
 
 interface ParseRequest {
@@ -66,9 +68,11 @@ self.onmessage = async ({ data }: MessageEvent<WorkerInMessage>) => {
     }
     self.postMessage({ type: "done", result: out.result }, { transfer: out.transferables });
   } catch (error) {
+    const classified = classifyWorkerError(error);
     self.postMessage({
       type: "error",
-      code: error instanceof RangeError ? "resource-limit" : "invalid-file",
+      code: classified.code,
+      message: classified.message,
     });
   }
 };

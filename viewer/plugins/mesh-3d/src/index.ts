@@ -18,7 +18,10 @@ export const mesh3dViewer: FileViewerPlugin = {
     const { signal, locale, file } = context;
     const ext = file.name.split(".").pop()?.toLowerCase();
     const inputLimitMiB = inputLimitMiBFor(ext);
-    const copy = selectMessages(locale, { en: { loading: "Reading 3D geometry…", invalid: "The model is invalid or uses unsupported features.", inputLimit: `The model file exceeds the ${inputLimitMiB} MiB input limit.`, limit: "The model exceeds a geometry, material, texture or parser memory limit." }, "zh-CN": { loading: "正在读取三维几何…", invalid: "模型无效或使用了暂不支持的特性。", inputLimit: `模型文件超过 ${inputLimitMiB} MiB 输入上限。`, limit: "模型超过几何、材质、纹理或解析器内存资源上限。" } });
+    const copy = selectMessages(locale, {
+      en: { loading: "Reading 3D geometry…", invalid: "The model is invalid or uses unsupported features.", inputLimit: `The model file exceeds the ${inputLimitMiB} MiB input limit.`, limit: "The model exceeds a geometry, material, texture or parser memory limit.", runtime: "The 3D parser runtime encountered an unexpected error." },
+      "zh-CN": { loading: "正在读取三维几何…", invalid: "模型无效或使用了暂不支持的特性。", inputLimit: `模型文件超过 ${inputLimitMiB} MiB 输入上限。`, limit: "模型超过几何、材质、纹理或解析器内存资源上限。", runtime: "三维解析运行时发生意外错误。" },
+    });
     let document: Rendering3dDocument | undefined; let viewer: ReturnType<typeof create3dViewer> | undefined; let disposed = false;
     const dispose = () => { if (disposed) return; disposed = true; signal.removeEventListener("abort", dispose); if (viewer) viewer.dispose(); else if (document) disposeObject(document.root); };
     try {
@@ -61,6 +64,9 @@ export const mesh3dViewer: FileViewerPlugin = {
     } catch (error) {
       dispose();
       if (error instanceof ViewerError || (error instanceof DOMException && error.name === "AbortError")) throw error;
+      if (error instanceof ReferenceError) {
+        throw new ViewerError("runtime-unavailable", error.message || copy.runtime, { cause: error });
+      }
       throw new ViewerError(error instanceof RangeError ? "resource-limit" : "invalid-file", error instanceof RangeError ? copy.limit : copy.invalid, { cause: error });
     }
   },

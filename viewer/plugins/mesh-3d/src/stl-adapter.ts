@@ -1,5 +1,6 @@
 import { BufferAttribute, BufferGeometry, DoubleSide, Group, Mesh, MeshStandardMaterial } from "three";
 import type { Rendering3dDocument } from "@anyfile/rendering-3d";
+import { ViewerError } from "@anyfile/viewer-protocol";
 import type { parseStl } from "./stl";
 export async function loadStl(bytes: ArrayBuffer, signal: AbortSignal): Promise<Rendering3dDocument> {
   const result = await new Promise<ReturnType<typeof parseStl>>((resolve, reject) => {
@@ -7,8 +8,14 @@ export async function loadStl(bytes: ArrayBuffer, signal: AbortSignal): Promise<
     const cleanup = () => { signal.removeEventListener("abort", abort); worker.terminate(); };
     const abort = () => { cleanup(); reject(new DOMException("Aborted", "AbortError")); };
     signal.addEventListener("abort", abort, { once: true });
-    worker.onmessage = ({ data }) => { cleanup(); if (data.error) reject(data.error === "resource-limit" ? new RangeError() : new Error()); else resolve(data.result); };
-    worker.onerror = () => { cleanup(); reject(new Error("STL worker failed")); };
+    worker.onmessage = ({ data }) => {
+      cleanup();
+      if (data.error === "resource-limit") reject(new RangeError());
+      else if (data.error === "runtime-unavailable") reject(new ViewerError("runtime-unavailable", data.message || "STL parser runtime error"));
+      else if (data.error) reject(new Error(data.message || "Invalid STL"));
+      else resolve(data.result);
+    };
+    worker.onerror = (event) => { cleanup(); reject(new ViewerError("runtime-unavailable", event?.message || "STL worker failed")); };
     if (signal.aborted) return abort();
     worker.postMessage(bytes, [bytes]);
   });

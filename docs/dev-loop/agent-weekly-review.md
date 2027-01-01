@@ -21,10 +21,10 @@ R=origin/main...dev
 git diff $R -- scripts/check-repo.mjs scripts/check-*.mjs vitest.config.mts eslint.config.mjs tsconfig.json .github/
 git diff $R -- viewer/plugin-policies.json 'viewer/plugins/*/policy.json'  # 预算是否被调高或新增例外
 git diff $R --diff-filter=D --name-only -- '*.test.ts'  # 删除的测试
-git diff $R | grep -nE '^\+.*\b(it|describe|test)\.(skip|only|todo)\b|eslint-disable|@ts-(ignore|expect-error)|as any'
+git diff $R | grep -nE '^\+.*eslint-disable'
 ```
 
-allowlist 只能变短；预算调高、测试删除或跳过，必须在对应提交说明里有理由且理由成立，否则回退。
+预算调高、测试删除或新增 `eslint-disable`，必须在对应提交说明里有理由且理由成立，否则回退。
 
 ## 3. 依赖与许可证
 
@@ -33,7 +33,7 @@ git diff $R -- package.json 'viewer/**/package.json' pnpm-lock.yaml | grep -E '^
 git diff $R --stat -- third_party/ tools/ THIRD_PARTY_NOTICES.md licenses/
 ```
 
-- 新依赖锁定精确版本、确实必要，许可证与项目兼容（GPL 类需按 cad-dwg 的方式分发源码）。
+- 新依赖确实必要且许可证兼容（GPL 类需按 cad-dwg 方式分发源码）；`viewer/**` 精确版本锁定由 `check:repo` 强制，核对根 `package.json` 即可。
 - `third_party/` 变化必须有对应的 `tools/` 配方变化，不能是手改产物。
 - 看 `.next/diagnostics/viewer-bundle-report.json`：首包和各插件体积有无异常增长。
 
@@ -42,7 +42,7 @@ git diff $R --stat -- third_party/ tools/ THIRD_PARTY_NOTICES.md licenses/
 - 新插件：README、`examples/` 真实样例与来源说明、测试是否像 `docs/plugin-development.md` 要求的那样断言具体内容，而不只是“没有抛错”。
 - 重复：新代码是否复制了其他插件的大段逻辑（应抽到 `viewer/*` 共享包）。
 - 共享包改动是否覆盖了所有调用方。
-- 接近 1000 行的文件：`git ls-files 'src/*' 'viewer/*' | xargs wc -l | sort -rn | head`，提前安排拆分。
+- 接近 600 行的文件：`git ls-files 'src/*' 'viewer/*' | xargs wc -l | sort -rn | head`，提前安排拆分。
 
 ## 5. 审查页面与内容
 
@@ -57,7 +57,7 @@ pnpm audit:content  # 依赖第 1 节 pnpm build 产物，输出 docs/tasks/seo-
 
 ## 6. 文档
 
-- 是否出现日期化验证流水、实施过程记录、`docs/<plugin>.md` 之类本应写进插件 README 的文件。
+- 文档是否残留实施过程或验证流水（`docs/<plugin>.md` 与日期化文件名已由 `check:repo` 拦截）。
 - 领域文档中的支持矩阵是否与实际能力一致。
 - `AGENTS.md` 和本目录规范是否需要因本周暴露的问题而更新——反复出现的问题应变成规则或门禁。
 - 处理需求池文件- `ROADMAP.md`：本周完成了哪些、新增了哪些。

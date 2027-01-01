@@ -35,9 +35,15 @@
         "viewer/plugins/postscript/src/runtime.ts"
       ],
       "requiredMarkers": [
-        "https://assets.anyfile.top/vendor/stet/",
+        "STET_ARTIFACT_VERSION = \"0.8.1-anyfile.1\"",
+        "https://assets.anyfile.top/vendor/stet/${STET_ARTIFACT_VERSION}",
+        "/vendor/stet/${STET_ARTIFACT_VERSION}",
         "LOCAL_ASSET_ROOT"
-      ]
+      ],
+      "buildInfo": {
+        "file": "third_party/stet-wasm/0.8.1-anyfile.1/build-info.json",
+        "vendorDir": "public/vendor/stet/0.8.1-anyfile.1"
+      }
     }
   ]
 }

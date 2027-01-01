@@ -28,14 +28,14 @@ viewer/plugins/<dir>/
 
 ## 3. 接线清单
 
-单插件接线只需改动以下 3 处代码文件（再执行 `pnpm generate:plugins && pnpm generate:format-matrix` 生成所有派生注册表与映射）：
+单插件接线只需改动以下 3 处代码文件（再执行 `pnpm generate:plugins` 生成所有派生注册表、映射与 `docs/format-matrix.md`）：
 
 | 位置 | 内容 | 门禁 |
 |---|---|---|
 | 根 `package.json` | `"@anyfile/<x>": "workspace:*"`，新增插件包后须执行 `pnpm install` 生成 workspace 软链 | check:repo |
 | `viewer/registry/package.json` | `"@anyfile/<x>": "workspace:*"` | check:repo |
 | `viewer/registry/src/groups/<domain>.ts` | 登记 Manifest、显式路由顺序、`./probe`（与可选 `./browser-probe`）；需与 `policy.json` 的 `domain` 一致 | check:repo |
-| `pnpm generate:plugins`（自动生成） | 根据各插件 `policy.json` 与 `manifest.ts` 自动生成 `src/lib/viewer-registrations.ts`、`src/content/manifests.ts`、`src/lib/plugin-taxonomy.ts` 与 `src/lib/pwa/file-handlers.ts` | check:repo |
+| `pnpm generate:plugins`（自动生成） | 根据各插件 `policy.json` 与 `manifest.ts` 自动生成 `src/lib/viewer-registrations.ts`、`src/content/manifests.ts`、`src/lib/plugin-taxonomy.ts`、`src/lib/pwa/file-handlers.ts` 与 `docs/format-matrix.md` | check:repo |
 | `src/lib/viewer-routing/<domain>.test.ts` | 补充该领域路由用例（`registry.test.ts` 自动校验 `./probe` 接线） | test |
 | `src/content/plugins.ts`、`src/content/formats/` | 站点插件页与格式页编辑文案（中英文；`viewer-copy.test.ts` 限制 `searchTitle <= 65`、`description <= 170` 且禁用技术术语） | test |
 | `scripts/prepare-*-assets.mjs`、`THIRD_PARTY_NOTICES.md` | 仅有运行时资产时 | build |
@@ -90,11 +90,11 @@ CPU 密集或大体数据的解析/解码（几何、图像像素、体数据等
 
 ## 7. 浏览器验收
 
-Agent 环境的无头浏览器无法可靠使用文件选择器和 WebGL，不作为合规依据。涉及 Canvas/WebGL/媒体播放/滚动布局的改动，在提交说明中列出“需人工浏览器验收”的样例和检查点（打开、缩放/翻页、窄窗口、切换文件、错误状态），由每周 dev→main review 统一执行。
+Agent 环境的无头浏览器无法可靠使用文件选择器和 WebGL，不作为合规依据。改动 WebGL/3D Shader 或站点壳层布局时，可按需运行 `pnpm smoke:webgl` 做真实浏览器非空像素与控制台错误冒烟检查；涉及 Canvas/WebGL/媒体播放/滚动布局的改动，仍在提交说明中列出“需人工浏览器验收”的样例和检查点（打开、缩放/翻页、窄窗口、切换文件、错误状态），由每周 dev→main review 统一执行。
 
 ## 8. 完成定义
 
 - `pnpm check` 通过；改动涉及注册、依赖、Worker/WASM、资产或 `next.config.ts` 时 `pnpm build` 也通过。
 - 新增或更新 `r2` 运行时资产时，按[加载部署约定](viewer-loading-and-deployment.md#上传运行时资产到-r2)参考 `cloudflare` skill 使用 `wrangler` 上传至 `anyfile-bucket` 并验证线上返回 HTTP 200。
 - 插件 README 与支持矩阵反映当前能力；没有新增日期化的验证记录或证据文件。
-- 没有为了通过门禁而放宽预算、扩大 allowlist、跳过或删除测试；确需调整时在提交说明中给出理由。
+- 没有为了通过门禁而放宽预算、跳过或删除测试；确需调整时在提交说明中给出理由。

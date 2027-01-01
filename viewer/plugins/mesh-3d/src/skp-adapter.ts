@@ -18,6 +18,7 @@ import { ViewerError, selectMessages, type Locale, type OpenViewerContext } from
 import { checkTexturePixelBudget, imagePixels } from "./image-budget";
 import type { ParsedSkpScene, TransferableSkpMeshResource, TransferableSkpPrimitive } from "./skp";
 import { skpLimitMessage, type SkpLimitDetail } from "./skp-limits";
+import type { MeshWorkerErrorCode } from "./worker-error";
 
 const SKP_TIMEOUT_MS = 120_000;
 
@@ -27,7 +28,8 @@ interface SkpWorkerMessage {
   current?: number;
   total?: number;
   scene?: ParsedSkpScene;
-  error?: "resource-limit" | "invalid-file";
+  error?: MeshWorkerErrorCode;
+  message?: string;
   detail?: SkpLimitDetail;
 }
 
@@ -245,13 +247,15 @@ export async function loadSkp(source: Blob | ArrayBuffer, context: OpenViewerCon
             en: "The SketchUp parser exhausted its memory or recursion capacity.",
             "zh-CN": "SketchUp 解析器耗尽了内存或递归容量。",
           })));
+      } else if (data.error === "runtime-unavailable") {
+        reject(new ViewerError("runtime-unavailable", data.message || "SKP parser runtime error"));
       } else if (data.error || !data.scene) {
-        reject(new Error("Invalid SKP"));
+        reject(new Error(data.message || "Invalid SKP"));
       } else {
         resolve(data.scene);
       }
     };
-    worker.onerror = () => { cleanup(); reject(new Error("SKP worker failed")); };
+    worker.onerror = (event) => { cleanup(); reject(new ViewerError("runtime-unavailable", event?.message || "SKP worker failed")); };
     try {
       if (source instanceof ArrayBuffer) worker.postMessage(source, [source]);
       else worker.postMessage(source);

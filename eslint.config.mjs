@@ -22,6 +22,30 @@ const PLUGIN_INVARIANTS = [
   },
 ];
 
+const TEST_INVARIANTS = [
+  {
+    selector: "MemberExpression[object.name=/^(it|describe|test)$/][property.name=/^(skip|only|todo)$/]",
+    message: "Do not commit focused or skipped tests (.skip, .only, .todo).",
+  },
+];
+
+const PROBE_FORBIDDEN_GLOBALS = [
+  "window",
+  "document",
+  "DOMParser",
+  "navigator",
+  "Worker",
+  "OffscreenCanvas",
+  "localStorage",
+  "sessionStorage",
+  "XMLHttpRequest",
+  "HTMLElement",
+  "HTMLCanvasElement",
+].map((name) => ({
+  name,
+  message: `probe.ts runs in both browser and Node/Agent hosts and must not access browser-only global "${name}".`,
+}));
+
 const eslintConfig = defineConfig([
   ...nextVitals,
   ...nextTs,
@@ -35,8 +59,21 @@ const eslintConfig = defineConfig([
     },
   },
   {
+    files: ["**/*.test.{ts,tsx}"],
+    rules: { "no-restricted-syntax": ["error", ...TEST_INVARIANTS] },
+  },
+  {
     files: ["viewer/plugins/**/*.{ts,tsx}"],
+    ignores: ["**/*.test.{ts,tsx}"],
     rules: { "no-restricted-syntax": ["error", ...PLUGIN_INVARIANTS] },
+  },
+  {
+    files: ["viewer/plugins/**/*.test.{ts,tsx}"],
+    rules: { "no-restricted-syntax": ["error", ...PLUGIN_INVARIANTS, ...TEST_INVARIANTS] },
+  },
+  {
+    files: ["viewer/plugins/*/src/probe.ts"],
+    rules: { "no-restricted-globals": ["error", ...PROBE_FORBIDDEN_GLOBALS] },
   },
   // Override default ignores of eslint-config-next.
   globalIgnores([
@@ -44,42 +81,8 @@ const eslintConfig = defineConfig([
     ".next/**",
     "out/**",
     "build/**",
-    "public/vendor/pdfjs/**",
-    "public/vendor/libraw/**",
-    "public/vendor/libheif/**",
-    "public/vendor/ogv/**",
-    "public/vendor/stet/**",
-    "public/vendor/occt-import-js/**",
-    "public/vendor/web-ifc/**",
-    "public/vendor/laz-perf/**",
-    "third_party/heif-wasm/**",
-    "third_party/ffmpeg-playback/**",
-    "public/vendor/ffmpeg-playback/**",
-    "third_party/stet-wasm/**",
-    "third_party/occt-import-js/**",
-    "third_party/laz-perf/**",
-    "third_party/libmobi/**",
-    "third_party/comic-archive/**",
-    "public/vendor/libmobi/**",
-    "public/vendor/comic-archive/**",
-    "third_party/libredwg/**",
-    "third_party/mppgo/**",
-    "third_party/libvisio/**",
-    "third_party/libmspub/**",
-    "third_party/libcdr/**",
-    "third_party/djvulibre/**",
-    "third_party/readstat/**",
-    "public/vendor/readstat/**",
-    "public/vendor/h5wasm/**",
-    "public/vendor/libvisio/**",
-    "public/vendor/libmspub/**",
-    "public/vendor/libcdr/**",
-    "public/vendor/mppgo/**",
-    "public/vendor/libredwg/**",
-    "public/vendor/djvulibre/**",
-    "public/vendor/duckdb/**",
-    "public/vendor/sqljs/**",
-    "public/vendor/three/**",
+    "public/vendor/**",
+    "third_party/**",
     "next-env.d.ts",
     "services/feedback/dist/**",
     "services/feedback/worker-configuration.d.ts",

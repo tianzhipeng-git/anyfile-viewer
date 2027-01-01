@@ -38,6 +38,57 @@
       ],
       "sources": [
         "same-origin"
+      ],
+      "implementationFiles": [
+        "viewer/plugins/non-native-video/ogv-runtime.json"
+      ],
+      "requiredMarkers": [
+        "\"version\": \"1.9.0\""
+      ],
+      "requiredFiles": [
+        "public/vendor/ogv/1.9.0/ogv.js",
+        "public/vendor/ogv/1.9.0/ogv-worker-audio.js",
+        "public/vendor/ogv/1.9.0/ogv-worker-video.js",
+        "public/vendor/ogv/1.9.0/ogv-demuxer-ogg-wasm.js",
+        "public/vendor/ogv/1.9.0/ogv-demuxer-ogg-wasm.wasm",
+        "public/vendor/ogv/1.9.0/ogv-decoder-audio-vorbis-wasm.js",
+        "public/vendor/ogv/1.9.0/ogv-decoder-audio-vorbis-wasm.wasm",
+        "public/vendor/ogv/1.9.0/ogv-decoder-audio-opus-wasm.js",
+        "public/vendor/ogv/1.9.0/ogv-decoder-audio-opus-wasm.wasm",
+        "public/vendor/ogv/1.9.0/ogv-decoder-video-theora-wasm.js",
+        "public/vendor/ogv/1.9.0/ogv-decoder-video-theora-wasm.wasm"
+      ],
+      "requiredFileMarkers": [
+        {
+          "file": "public/vendor/ogv/1.9.0/COPYING",
+          "markers": [
+            "Permission is hereby granted, free of charge"
+          ]
+        },
+        {
+          "file": "public/vendor/ogv/1.9.0/COPYING-ogg.txt",
+          "markers": [
+            "Copyright (c) 2002, Xiph.org Foundation"
+          ]
+        },
+        {
+          "file": "public/vendor/ogv/1.9.0/COPYING-vorbis.txt",
+          "markers": [
+            "Copyright (c) 2002-2018 Xiph.org Foundation"
+          ]
+        },
+        {
+          "file": "public/vendor/ogv/1.9.0/COPYING-theora.txt",
+          "markers": [
+            "Copyright (C) 2002-2009 Xiph.org Foundation"
+          ]
+        },
+        {
+          "file": "public/vendor/ogv/1.9.0/COPYING-opus.txt",
+          "markers": [
+            "Copyright 2001-2011 Xiph.Org, Skype Limited, Octasic"
+          ]
+        }
       ]
     }
   ]

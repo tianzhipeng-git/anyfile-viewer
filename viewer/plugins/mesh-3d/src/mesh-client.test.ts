@@ -1,5 +1,7 @@
 import { afterEach, expect, it, vi } from "vitest";
+import { ViewerError } from "@anyfile/viewer-protocol";
 import { parseInMeshWorker } from "./mesh-client";
+import { classifyWorkerError } from "./worker-error";
 
 class FakeMeshWorker {
   static current: FakeMeshWorker;
@@ -77,4 +79,36 @@ it.each(["invalid-file", "resource-limit"])("maps worker %s errors and terminate
   FakeMeshWorker.current.onmessage!({ data: { type: "error", code } });
   await expect(pending).rejects.toBeInstanceOf(code === "resource-limit" ? RangeError : Error);
   expect(FakeMeshWorker.current.terminate).toHaveBeenCalledOnce();
+});
+
+it("does not downgrade ReferenceError to invalid-file", async () => {
+  expect(classifyWorkerError(new ReferenceError("window is not defined"))).toEqual({
+    code: "runtime-unavailable",
+    message: "window is not defined",
+  });
+  expect(classifyWorkerError(new RangeError("too large"))).toEqual({
+    code: "resource-limit",
+    message: "too large",
+  });
+  expect(classifyWorkerError(new TypeError("malformed field"))).toEqual({
+    code: "invalid-file",
+    message: "malformed field",
+  });
+
+  vi.stubGlobal("Worker", FakeMeshWorker);
+  const pending = parseInMeshWorker("obj", new Blob([]), new AbortController().signal);
+  FakeMeshWorker.current.onmessage!({
+    data: { type: "error", code: "runtime-unavailable", message: "window is not defined" },
+  });
+  await expect(pending).rejects.toMatchObject({
+    name: "ViewerError",
+    code: "runtime-unavailable",
+    message: "window is not defined",
+  });
+  expect(FakeMeshWorker.current.terminate).toHaveBeenCalledOnce();
+
+  const crashed = parseInMeshWorker("obj", new Blob([]), new AbortController().signal);
+  FakeMeshWorker.current.onerror!();
+  await expect(crashed).rejects.toBeInstanceOf(ViewerError);
+  await expect(crashed).rejects.toMatchObject({ code: "runtime-unavailable" });
 });

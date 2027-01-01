@@ -1,3 +1,5 @@
+import { ViewerError } from "@anyfile/viewer-protocol";
+
 export type MeshWorkerFormat = "obj" | "off" | "ply" | "gltf";
 
 export interface MeshWorkerOptions {
@@ -92,7 +94,13 @@ export function parseInMeshWorker<T>(
         return;
       }
       if (data.type === "error") {
-        fail(data.code === "resource-limit" ? new RangeError("Mesh parser budget") : new Error("Invalid mesh"));
+        if (data.code === "resource-limit") {
+          fail(new RangeError("Mesh parser budget"));
+        } else if (data.code === "runtime-unavailable") {
+          fail(new ViewerError("runtime-unavailable", data.message || "Mesh parser runtime error"));
+        } else {
+          fail(new Error(data.message || "Invalid mesh"));
+        }
         return;
       }
       if (data.type === "done") {
@@ -100,7 +108,7 @@ export function parseInMeshWorker<T>(
       }
     };
 
-    worker.onerror = () => fail(new Error("Mesh parser failed"));
+    worker.onerror = (event) => fail(new ViewerError("runtime-unavailable", event?.message || "Mesh parser failed"));
 
     try {
       if (input instanceof ArrayBuffer) {

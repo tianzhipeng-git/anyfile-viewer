@@ -6,11 +6,9 @@
 
 1. **创建隔离 worktree（不改动主工作区）**：
    ```bash
-   git fetch origin
-   git worktree add -b agent/<YYYY-MM-DD>-<topic> /tmp/anyfile-worktree-<topic> origin/dev
-   cd /tmp/anyfile-worktree-<topic> && pnpm install --frozen-lockfile
+   pnpm worktree:new <topic>
    ```
-   每个任务独立分支与临时 worktree，`pnpm install --frozen-lockfile` 会直接复用本机 pnpm store，不干扰用户主工作区的分支与未提交改动。
+   基于最新 `origin/dev` 创建分支 `agent/<YYYY-MM-DD>-<topic>` 与隔离 worktree（`/tmp/anyfile-worktree-<topic>`），自动执行 `pnpm install --frozen-lockfile`、复用主工作区 `public/vendor/` 并运行 `pnpm generate:agent`，不干扰用户主工作区的分支与未提交改动。
 2. **领取任务**：用户直接指定的任务优先；否则从根目录 `ROADMAP.md` 的 `## 需求` 领取最靠上的 `[ ]` 条目。动手前按 `AGENTS.md` 文档路由阅读相关规范（如新增格式/插件必读 `docs/plugin-development.md`）。
 3. **需求有效性核查（先核实再动手）**：对照当前 `origin/dev` 源码与提交记录，核实该需求是否属实且仍需处理。若判定为**已修复/已实现**、**误报**或**不合理/无需处理**，不再写代码：直接在 `ROADMAP.md` 中标记状态并写明判定依据（已修复/已实现改为 `[x]`，误报或不合理改为 `[!]` 交由每周 review 清理），仅提交 `ROADMAP.md`、按第 3.4 节合并推送到 `dev` 并清理 worktree 后直接退出（无需跑构建与测试门禁）。
 
@@ -19,7 +17,7 @@
 - **聚焦范围**：执行中发现与当前任务无关的项目问题，不要顺手修改，按格式追加到 `ROADMAP.md` 的 `## 待处理建议` 下，交由每周需求评估处理。
 - **同步站内文案与领域文档**：为**已有插件**补齐新能力（如新压缩格式、属性面板、只读 SQL、内嵌图片渲染等）时，同步更新对应的 `src/content/formats/*.ts`、`src/content/plugins.ts`（`en` 与 `zh-CN`）及 `docs/domains/*.md`，避免线上页面残留过时的“暂不支持”描述。
 - **并行编排**：复杂任务中可拆分为独立子任务（如跨插件批量改造、多路调研或修复）时，优先使用多 Agent 并行编排（workflow / subagent / swarm）。
-- **门禁纪律**：门禁失败时修代码，不改门禁。确需放宽预算、扩大 allowlist、跳过或删除测试时，必须在提交说明中单独写明理由，交由每周 review 裁定。
+- **门禁纪律**：门禁失败时修代码，不改门禁。确需放宽预算、跳过或删除测试时，必须在提交说明中单独写明理由，交由每周 review 裁定。
 
 ## 3. 更新 ROADMAP、验证与合并
 
@@ -32,17 +30,14 @@
    - 改动 `viewer/agent` 或插件 `./extract` 打包边界时加跑：`pnpm --filter @anyfile/agent build`
    - 新增或更新 `r2` 运行时资产时，按 `docs/plugin-development.md`「完成定义」上传并验证。
 3. **提交说明**：写清三项——做了什么、验证了什么、哪些需要人工浏览器验收（标准见 `docs/plugin-development.md`「浏览器验收」）。
-4. **合并回 `dev`、推送并清理 worktree**（不提 PR，不触碰主工作区）：
+4. **合并回 `dev`、推送并清理 worktree**（不提 PR，不触碰主工作区脏改动）：
+   在 worktree 目录内执行：
    ```bash
-   git fetch origin
-   git checkout --detach origin/dev
-   git merge --no-ff agent/<YYYY-MM-DD>-<topic>
-   git push origin HEAD:dev
+   pnpm worktree:land
    ```
-   无论成功、受阻还是中途失败，退出前都从主仓库目录清理临时 worktree 与分支：
+   自动拉取最新 `origin/dev`、合入并推送到 `origin/dev`、清理临时 worktree 与分支（主工作区干净时同步快进本地 `dev`）。仅当任务受阻或中途放弃（无需合并）时，手动从主仓库目录清理：
    ```bash
-   git worktree remove --force /tmp/anyfile-worktree-<topic>
-   git branch -D agent/<YYYY-MM-DD>-<topic>
+   git worktree remove --force /tmp/anyfile-worktree-<topic> && git branch -D agent/<YYYY-MM-DD>-<topic>
    ```
 
 ## 4. 自主决策与用户确认

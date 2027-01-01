@@ -29,15 +29,15 @@
 # 门禁与命令
 | 命令 | 内容 | 何时 |
 |---|---|---|
-| `pnpm check` | check:repo + lint + typecheck + 全部测试（约 1 分钟） | 每次合并前 |
-| `pnpm generate:plugins` | 根据各插件 `policy.json` 与 `manifest.ts` 生成 Web 注册表、站点 Manifest、文件树分类与 PWA 映射 | 新增/修改插件 `policy.json` 或 `manifest.ts` 时 |
+| `pnpm check` | check:repo + lint + typecheck + 全部测试 + bundle/SEO 门禁（约 1 分钟） | 每次合并前 |
+| `pnpm generate:plugins` | 根据各插件 `policy.json` 与 `manifest.ts` 生成 Web 注册表、站点 Manifest、文件树分类、PWA 映射与 `docs/format-matrix.md` | 新增/修改插件 `policy.json` 或 `manifest.ts` 时 |
 | `pnpm build` | generate:agent + 资产准备 + Next 构建 + bundle/资产预算（约 1.5 分钟） | 改动注册、依赖、Worker/WASM、资产、`next.config.ts` 时；CI 每次都跑 |
 | `pnpm --filter @anyfile/agent build` | 构建 npm 包 `anyfile-cli`（`viewer/agent/dist`：CLI/MCP、`./extract` chunks、`renderer-host`、SKILL.md） | 改动 `viewer/agent` 或 `./extract` 打包边界时 |
 | `pnpm test viewer/plugins/<dir>` | 单个插件测试 | 开发循环 |
 | `pnpm test viewer/agent` | Agent 宿主与 CLI/MCP 测试 | 改动 `viewer/agent` 时 |
 | `pnpm exec vitest related <files>` | 只跑受改动文件影响的测试 | 开发循环 |
 
-`scripts/check-repo.mjs` 强制：文件不超过 600 行、入库文件不超过 2 MiB、插件接线完整（policies / 根依赖 / 注册 / 站点 Manifest）、插件有 README、测试和真实样例、Manifest 与 `./probe` 纯净、禁止插件内联 WASM URL 或手写 bundler ignore 注释、Web 与 Agent 双宿主边界隔离、导出 `./extract` 的插件含 Node 合规测试、不导入其他插件根入口、上游署名与许可资产版本与依赖一致。其中的 allowlist 只减不增。
+`scripts/check-repo.mjs` 强制：文件 ≤ 600 行、入库文件 ≤ 2 MiB、插件接线完整（policies / 根依赖 / 注册 / 站点 Manifest / 格式矩阵）、插件有 README/测试/真实样例、Manifest 与 `./probe` 纯净、禁止插件内联 WASM URL 或手写 bundler ignore 注释、Web 与 Agent 双宿主边界隔离、导出 `./extract` 的插件含 Node 合规测试、不导入其他插件根入口、`viewer/**` 依赖锁定精确版本、禁止 `docs/<plugin>.md` 与日期化文档名、上游署名与许可资产版本与依赖一致。
 
 # 硬性规则
 - 测试不联网、不依赖本机私有文件（私有/大样例只能用环境变量开启的可选测试）。

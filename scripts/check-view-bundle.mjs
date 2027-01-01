@@ -1,5 +1,4 @@
 import { readdir, readFile } from "node:fs/promises";
-import { createHash } from "node:crypto";
 import { gzipSync } from "node:zlib";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -105,43 +104,8 @@ const archiveChunkContents = await Promise.all(staticChunks.map(async (fileName)
   fileName,
   content: await readFile(join(staticChunkDirectory, fileName)),
 })));
-const heifRuntimeSource = await readFile(join(projectRoot, "viewer/plugins/modern-raster/src/heif-runtime.ts"), "utf8");
-const heifRuntimeVersion = heifRuntimeSource.match(/HEIF_ARTIFACT_VERSION = "([^"]+)"/)?.[1];
-if (!heifRuntimeVersion) throw new Error("HEIF runtime artifact version is missing");
-const heifSourceRoot = join(projectRoot, "third_party/heif-wasm", heifRuntimeVersion);
-const heifBuildInfo = JSON.parse(await readFile(join(heifSourceRoot, "build-info.json"), "utf8"));
-const heifSupportRoot = join(projectRoot, "public/vendor/libheif", heifRuntimeVersion);
-for (const [asset, expected] of Object.entries(heifBuildInfo.artifacts)) {
-  const content = await readFile(join(heifSupportRoot, asset)).catch(() => undefined);
-  const sha256 = content && createHash("sha256").update(content).digest("hex");
-  if (!content?.byteLength || content.byteLength !== expected.bytes || sha256 !== expected.sha256) {
-    throw new Error(`HEIF runtime asset is missing or failed its integrity check: ${asset}`);
-  }
-}
-const stetRuntimeSource = await readFile(join(projectRoot, "viewer/plugins/postscript/src/runtime.ts"), "utf8");
-const stetRuntimeVersion = stetRuntimeSource.match(/STET_ARTIFACT_VERSION = "([^"]+)"/)?.[1];
-if (!stetRuntimeVersion) throw new Error("stet runtime artifact version is missing");
-for (const sourceRoot of [
-  "https://assets.anyfile.top/vendor/stet/${STET_ARTIFACT_VERSION}",
-  "/vendor/stet/${STET_ARTIFACT_VERSION}",
-]) {
-  if (!stetRuntimeSource.includes(sourceRoot)) {
-    throw new Error(`PostScript runtime source is not version-aligned: ${sourceRoot}`);
-  }
-}
-if (stetRuntimeSource.includes("cdn.jsdelivr.net")) {
-  throw new Error("Self-built PostScript assets must not use jsDelivr");
-}
-const stetSourceRoot = join(projectRoot, "third_party/stet-wasm", stetRuntimeVersion);
-const stetBuildInfo = JSON.parse(await readFile(join(stetSourceRoot, "build-info.json"), "utf8"));
-const stetSupportRoot = join(projectRoot, "public/vendor/stet", stetRuntimeVersion);
-for (const [asset, expected] of Object.entries(stetBuildInfo.artifacts)) {
-  const content = await readFile(join(stetSupportRoot, asset)).catch(() => undefined);
-  const sha256 = content && createHash("sha256").update(content).digest("hex");
-  if (!content?.byteLength || content.byteLength !== expected.bytes || sha256 !== expected.sha256) {
-    throw new Error(`stet runtime asset is missing or failed its integrity check: ${asset}`);
-  }
-}
+const postscriptPolicy = JSON.parse(await readFile(join(projectRoot, "viewer/plugins/postscript/policy.json"), "utf8"));
+const stetRuntimeVersion = postscriptPolicy.runtimeSets[0].version;
 const postscriptViewerChunks = archiveChunkContents.filter(({ content }) => content.includes("anyfile-postscript-viewer__canvas"));
 if (postscriptViewerChunks.length === 0) throw new Error("PostScript viewer dynamic chunk was not found");
 const postscriptViewerCode = Buffer.concat(postscriptViewerChunks.map(({ content }) => content)).toString("utf8");
@@ -174,31 +138,8 @@ const photoshopViewerChunks = archiveChunkContents.filter(({ content }) => conte
 if (photoshopViewerChunks.length === 0) throw new Error("Photoshop viewer dynamic chunk was not found");
 const photoshopDecoderChunks = archiveChunkContents.filter(({ content }) => content.includes("Unexpected Photoshop composite pixel layout"));
 if (photoshopDecoderChunks.length === 0) throw new Error("Deferred Photoshop decoder Worker chunk was not found");
-const duckdbPackage = JSON.parse(await readFile(join(
-  projectRoot,
-  "viewer/plugins/duckdb/node_modules/@duckdb/duckdb-wasm/package.json",
-), "utf8"));
-const duckdbRuntimeSource = await readFile(
-  join(projectRoot, "viewer/plugins/duckdb/src/duckdb-runtime.ts"),
-  "utf8",
-);
-const duckdbR2Root = duckdbRuntimeSource.match(/const R2_ASSET_ROOT = "([^"]+)"/)?.[1];
-const expectedDuckdbR2Root = `https://assets.anyfile.top/vendor/duckdb/${duckdbPackage.version}`;
-if (duckdbR2Root !== expectedDuckdbR2Root) {
-  throw new Error(
-    `DuckDB R2 root ${duckdbR2Root ?? "is missing"}; installed version requires ${expectedDuckdbR2Root}`,
-  );
-}
-for (const asset of [
-  "duckdb-mvp.wasm",
-  "duckdb-eh.wasm",
-  "duckdb-browser-mvp.worker.js",
-  "duckdb-browser-eh.worker.js",
-]) {
-  if (!duckdbRuntimeSource.includes(`\${R2_ASSET_ROOT}/${asset}`)) {
-    throw new Error(`DuckDB R2 bundle is missing ${asset}`);
-  }
-}
+const duckdbPolicy = JSON.parse(await readFile(join(projectRoot, "viewer/plugins/duckdb/policy.json"), "utf8"));
+const expectedDuckdbR2Root = `https://assets.anyfile.top/vendor/duckdb/${duckdbPolicy.runtimeSets[0].version}`;
 const duckdbViewerChunks = archiveChunkContents.filter(({ content }) => (
   content.includes("Unable to initialize DuckDB from jsDelivr, R2, or local assets")
 ));
@@ -295,28 +236,8 @@ if (!mediabunnySourceNotice.includes(mediabunnyPackage.version)
   || !mediabunnySourceNotice.includes("16f8889e144f2bbeaa6a6788009abb4ecef19847")) {
   throw new Error("Mediabunny exact source-availability notice is missing");
 }
-const ogvPackage = JSON.parse(await readFile(join(
-  projectRoot,
-  "viewer/plugins/non-native-video/node_modules/ogv/package.json",
-), "utf8"));
-const ogvRuntime = JSON.parse(await readFile(join(
-  projectRoot,
-  "viewer/plugins/non-native-video/ogv-runtime.json",
-), "utf8"));
-if (ogvRuntime.version !== ogvPackage.version) {
-  throw new Error(`OGV.js runtime version ${ogvRuntime.version} does not match installed version ${ogvPackage.version}`);
-}
-const ogvSupportRoot = join(projectRoot, "public/vendor/ogv", ogvRuntime.version);
-for (const asset of ogvRuntime.runtimeAssets) {
-  const content = await readFile(join(ogvSupportRoot, asset)).catch(() => undefined);
-  if (!content?.byteLength) throw new Error(`OGV.js runtime asset is missing: ${asset}`);
-}
-for (const { file, marker } of ogvRuntime.licenses) {
-  const license = await readFile(join(ogvSupportRoot, file), "utf8").catch(() => "");
-  if (!license.includes(marker)) throw new Error(`OGV.js license is missing or invalid: ${file}`);
-}
 console.log(
-  `Non-native video: lightweight probe isolated; Mediabunny ${mediabunnyPackage.version} and OGV.js ${ogvPackage.version} split across deferred paths; licenses retained`,
+  `Non-native video: lightweight probe isolated; Mediabunny ${mediabunnyPackage.version} and OGV.js split across deferred paths; licenses retained`,
 );
 const archiveGzipBytes = archiveChunks.reduce(
   (total, { content }) => total + gzipSync(content, { level: 9 }).byteLength,
@@ -327,71 +248,6 @@ if (archiveChunks.length === 0) {
 }
 
 const staticMedia = await readdir(join(projectRoot, ".next/static/media"), { withFileTypes: true }).catch(() => []);
-const pdfWorkerAsset = staticMedia
-  .filter((entry) => entry.isFile())
-  .map((entry) => entry.name)
-  .find((fileName) => /^pdf\.worker\.min\..+\.mjs$/i.test(fileName));
-if (!pdfWorkerAsset) {
-  throw new Error("PDF.js Worker asset was not emitted");
-}
-const pdfjsPackage = JSON.parse(
-  await readFile(join(projectRoot, "node_modules/pdfjs-dist/package.json"), "utf8"),
-);
-const pdfSupportRoot = join(projectRoot, "public/vendor/pdfjs", pdfjsPackage.version);
-const pdfSupportAssets = [
-  "cmaps/Adobe-CNS1-UCS2.bcmap",
-  "standard_fonts/LiberationSans-Regular.ttf",
-  "iccs/CGATS001Compat-v2-micro.icc",
-  "wasm/jbig2.wasm",
-  "wasm/jbig2_nowasm_fallback.js",
-  "wasm/openjpeg.wasm",
-  "wasm/openjpeg_nowasm_fallback.js",
-  "wasm/qcms_bg.wasm",
-];
-for (const asset of pdfSupportAssets) {
-  const content = await readFile(join(pdfSupportRoot, asset)).catch(() => undefined);
-  if (!content?.byteLength) throw new Error(`PDF.js support asset is missing: ${asset}`);
-}
-const librawPackage = JSON.parse(
-  await readFile(join(projectRoot, "node_modules/libraw-wasm/package.json"), "utf8"),
-);
-const librawDecoderSource = await readFile(
-  join(projectRoot, "viewer/raw-decoder/src/index.ts"),
-  "utf8",
-);
-const librawRuntimeVersion = librawDecoderSource.match(/\/vendor\/libraw\/([^/"']+)\/index\.js/)?.[1];
-if (librawRuntimeVersion !== librawPackage.version) {
-  throw new Error(`LibRaw runtime URL version ${librawRuntimeVersion ?? "is missing"}; installed version is ${librawPackage.version}`);
-}
-const librawSupportRoot = join(projectRoot, "public/vendor/libraw", librawPackage.version);
-for (const asset of [
-  "index.js",
-  "worker.js",
-  "libraw.js",
-  "libraw.wasm",
-  "COPYRIGHT.LibRaw",
-  "LICENSE.Emscripten",
-  "LICENSE.LibRaw-CDDL-1.0",
-  "LICENSE.Little-CMS-MIT",
-  "LICENSE.libpng",
-  "LICENSE.libraw-wasm-ISC",
-  "LICENSE.zlib",
-  "NOTICE.IJG-libjpeg",
-  "SOURCE.md",
-  "THIRD_PARTY_NOTICES.md",
-]) {
-  const content = await readFile(join(librawSupportRoot, asset)).catch(() => undefined);
-  if (!content?.byteLength) throw new Error(`LibRaw runtime asset is missing: ${asset}`);
-}
-const librawSourceNotice = await readFile(join(librawSupportRoot, "SOURCE.md"), "utf8");
-for (const marker of [
-  "32fd36a9883a10c1632bc20073f1ea88cc60487a",
-  "b860248a89d9082b8e0a1e202e516f46af9adb29",
-  "21c582a594fe5279f90c0b93437c398f93bf62b0",
-  "263db4cffa6f9fc2ec514a70abac81362ea41849",
-]) {
-  if (!librawSourceNotice.includes(marker)) throw new Error(`LibRaw source notice is missing commit ${marker}`);
-}
 const forbiddenZipAsset = staticMedia
   .filter((entry) => entry.isFile())
   .map((entry) => entry.name)
@@ -403,12 +259,6 @@ if (forbiddenZipAsset) {
 console.log(
   `Archive viewer implementation: ${(archiveGzipBytes / 1024).toFixed(1)} KiB gzip across ${archiveChunks.length} deferred chunks; no zip.js Worker/WASM assets`,
 );
-console.log(
-  `PDF.js Worker: ${pdfWorkerAsset}; support assets prepared for ${pdfjsPackage.version}; viewer implementation remains deferred`,
-);
-console.log(`DuckDB ${duckdbPackage.version}: jsDelivr, R2 and same-origin bundles remain version-aligned and deferred`);
-console.log(`LibRaw ${librawPackage.version}: same-origin Worker, pthread and WASM assets prepared; runtime remains deferred`);
-console.log(`libheif ${heifRuntimeVersion}: verified same-origin JS/WASM and license assets; runtime remains deferred`);
 
 const dualHostCheck = await assertDualHostBundleIsolation(projectRoot, archiveChunkContents);
 console.log(
