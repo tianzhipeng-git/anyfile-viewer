@@ -70,10 +70,20 @@ describe("@anyfile/agent CLI end-to-end", { timeout: 60_000 }, () => {
     const savInfo = JSON.parse(inspectSav.stdout);
     expect(savInfo.pluginId).toBe("statistical-data");
     expect(savInfo.capabilities).toContain("read");
+    expect(savInfo.capabilities).toContain("query");
 
     const readSav = await runCli(["read", SAV_SAMPLE, "--max-bytes", "2048"]);
     expect(readSav.exitCode).toBe(0);
     expect(readSav.stdout.length).toBeGreaterThan(0);
+
+    const querySav = await runCli([
+      "query",
+      SAV_SAMPLE,
+      "--sql",
+      'SELECT "Species", COUNT(*) AS n FROM data GROUP BY "Species" ORDER BY "Species"',
+    ]);
+    expect(querySav.exitCode).toBe(0);
+    expect(querySav.stdout).toContain("| 1 | 50 |");
 
     // geotiff's `web-worker` dependency reads `workerData` at import time inside the worker thread.
     const inspectTiff = await runCli(["inspect", GEOTIFF_SAMPLE]);

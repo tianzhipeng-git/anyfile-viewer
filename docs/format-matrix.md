@@ -10,7 +10,7 @@ Browse the searchable online directory at [`/en/formats`](https://www.anyfile.to
 | Registered viewer plugins | 81 |
 | Unique declared extensions | 491 |
 | Agent structured extraction (`inspect` / `read`) | 76 |
-| Agent read-only SQL (`query`) | 3 |
+| Agent read-only SQL (`query`) | 4 |
 | Agent fast Node PNG render (`renderImage`) | 14 |
 | Agent headless Chromium render (`render`) | 66 |
 
@@ -93,7 +93,7 @@ Browse the searchable online directory at [`/en/formats`](https://www.anyfile.to
 | `scientific-data` | [`scientific-data`](../viewer/plugins/scientific-data/README.md) | `.h5`, `.hdf5`, `.mat`, `.nc`, `.nc4` | Yes | Yes | — | Node PNG | — | none |
 | `self-describing-binary` | [`self-describing-binary`](../viewer/plugins/self-describing-binary/README.md) | `.bson`, `.cbor`, `.mpk`, `.msgpack` | Yes | Yes | — | Chromium PNG | — | none |
 | `sqlite-database` | [`sqlite`](../viewer/plugins/sqlite/README.md) | `.db`, `.sqlite`, `.sqlite3` | Yes | Yes | Yes | Chromium PNG | — | none |
-| `statistical-data` | [`stat-data`](../viewer/plugins/stat-data/README.md) | `.dta`, `.por`, `.sas7bdat`, `.sav`, `.xpt`, `.zsav` | Yes | Yes | — | Chromium PNG | — | none |
+| `statistical-data` | [`stat-data`](../viewer/plugins/stat-data/README.md) | `.dta`, `.por`, `.sas7bdat`, `.sav`, `.xpt`, `.zsav` | Yes | Yes | Yes | Chromium PNG | — | none |
 | `subtitle-viewer` | [`subtitles`](../viewer/plugins/subtitles/README.md) | `.ass`, `.dfxp`, `.lrc`, `.sbv`, `.srt`, `.ssa`, `.sub`, `.ttml`, `.vtt` | Yes | Yes | — | Chromium PNG | — | none |
 | `visio` | [`visio`](../viewer/plugins/visio/README.md) | `.vsd`, `.vsdx` | Yes | Yes | — | Chromium PNG | — | none |
 | `word-document` | [`word`](../viewer/plugins/word/README.md) | `.docx` | Yes | Yes | — | Chromium PNG | Yes | none |
