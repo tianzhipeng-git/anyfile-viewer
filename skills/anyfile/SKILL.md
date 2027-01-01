@@ -79,15 +79,16 @@ anyfile search ./mail.pst --query "urgent" --max-per-target 5 --max-matches 30
 
 To list which plugins and extensions are supported before opening a file, run `anyfile formats --json`; run `anyfile doctor` when a command fails to see Node, browser, and vendor-cache status.
 
-### 4. Query (databases and spreadsheets)
+### 4. Query (databases, spreadsheets, and statistical datasets)
 
 ```bash
 anyfile query ./data.sqlite --sql "SELECT role, count(*) FROM users GROUP BY role"
 anyfile query ./sales.xlsx --sql 'SELECT "Region", SUM("Amount") AS total FROM "Sales" WHERE "Amount" > 100 GROUP BY "Region"'
 anyfile query ./orders.csv --sql 'SELECT "name", "amount" FROM "Sheet1" ORDER BY "amount" DESC LIMIT 20'
+anyfile query ./survey.sav --sql 'SELECT "Species", COUNT(*) AS n, ROUND(AVG("Sepal.Length"), 2) FROM data GROUP BY "Species"'
 ```
 
-Only read-only SQL is allowed (`SELECT`, `WITH`, `EXPLAIN`, read-only `PRAGMA`). Take table/sheet and column names from `metadata` (`tables` or `sheets`) or the `schema` target, pass `--target sheet:<name>` to scope a multi-sheet workbook to one sheet, and add `LIMIT` to wide scans.
+Only read-only SQL is allowed (`SELECT`, `WITH`, `EXPLAIN`, read-only `PRAGMA`). Take table/sheet and column names from `metadata` (`tables` or `sheets`) or the `schema` target, pass `--target sheet:<name>` (or `--target data|variables|value-labels` for statistical files) to scope a query, and add `LIMIT` to wide scans.
 
 ### 5. Render
 
