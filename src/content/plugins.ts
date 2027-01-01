@@ -21,6 +21,13 @@ const plugin = (
 });
 
 export const pluginContents: readonly PluginContent[] = [
+  plugin("bi-report",
+    { en: "How the BI Report Viewer Works", "zh-CN": "商业智能报表查看器如何工作" },
+    { en: "Inspect Power BI (.pbix, .pbit) and Tableau (.twb, .twbx) data models, formulas and report pages locally.", "zh-CN": "本地检视 Power BI（.pbix、.pbit）与 Tableau（.twb、.twbx）的数据模型、计算公式与页面结构。" },
+    { en: "Bounded archive and document readers extract tables, relationships, calculated fields, Power Query scripts and page visuals without uploading confidential reports.", "zh-CN": "有界归档与文档解析器在本地提取数据表、关系、计算字段、Power Query 脚本与页面视觉结构，涉密商业报表全程不上传。" },
+    { en: ["Reads Power BI templates and reports as well as Tableau workbooks directly on your device.", "Supports live filtering across measures, calculated columns, parameters and Power Query scripts."], "zh-CN": ["直接在当前设备读取 Power BI 模板与报表以及 Tableau 工作簿。", "支持按名称或公式实时筛选度量值、计算列、参数与 Power Query 脚本。"] },
+    { en: ["Read-only structure and metadata inspection; live interactive charts and formula execution are not rendered.", "Binary Power BI data models and embedded Tableau data extracts are summarized without querying row data."], "zh-CN": ["仅提供只读结构与元数据检视，不渲染交互图表或执行公式计算。", "Power BI 二进制数据模型与 Tableau 内嵌数据提取仅展示摘要，不查询明细行数据。"] },
+    [upstream("zip.js", "2.8.60", "https://github.com/gildas-lormeau/zip.js", "BSD-3-Clause", "Bounded local archive entry reading.", "有界本地归档条目读取。")]),
   plugin("mind-map", { en: "How the Mind Map Viewer Works", "zh-CN": "思维导图查看器如何工作" },
     { en: "Read XMind, MindManager and FreeMind / Freeplane maps locally.", "zh-CN": "本地读取 XMind、MindManager 与 FreeMind / Freeplane 脑图。" },
     { en: "Bounded ZIP and XML/JSON readers recover topic trees for a focused branch view.", "zh-CN": "有界 ZIP 与 XML/JSON 解析器提取主题树，以聚焦分支的方式展示。" },
