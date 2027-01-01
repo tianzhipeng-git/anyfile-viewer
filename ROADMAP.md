@@ -12,6 +12,17 @@
 - 每周 review：`docs/dev-loop/agent-weekly-review.md`
 
 ## 需求
+- [ ] 低 | 为 `browser-video` 补齐 DJI 低分辨率代理视频支持（`.lrf`） | GA4 近 7 天真实用户 `unsupported-format` 首位（11 次 / 1 用户，10 次 100MB–1GB、1 次 10–100MB），与站内高频 DJI Osmo 流量高度重合，当前降级 hex-viewer
+- [ ] 中 | 补齐 `insta360` 在 `unsupported-environment` 下的降级与非 3840² `.lrv` 回退及超大文件超时问题 | GA4 近 7 天 `insta360` 打开 10–100MB `.lrv` 出现 3 次 `unsupported-environment` 失败（1 用户），且 `over_1gb` `.lrv` 出现 1 次 147s 加载后 `pagehide` 放弃；当前仅 3840² HEVC 可回退且无内置封面时直接报错
+- [ ] 中 | 排查并缓解 `mesh-3d` 打开 100MB–1GB SketchUp（`.skp`）大模型的 `resource-limit` 与长耗时 | GA4 近 7 天 `mesh-3d` 打开 100MB–1GB `.skp` 失败 2 次（2 用户，3 次尝试中占 67%，平均耗时 11.4s 触达解析预算上限），1–100MB 成功样本平均耗时亦达 6.9–8.3s
+- [ ] 中 | 扩展 `gopro-max` 对 GoPro MAX `.360` 变体视频的探测与布局兼容 | GA4 近 7 天 10–100MB `.360` 出现 2 次 `probe-rejected:isobmff` 降级 hex-viewer（1 用户）；当前 `probe` 仅接受 4096×1344 / 5952×1920 双 HEVC 轨 + 48kHz 双声道 AAC 组合
+- [ ] 中 | 优化 `excel-workbook` 打开 10–100MB dBase（`.dbf`）数据表触达 `resource-limit` 的问题 | GA4 近 7 天 10–100MB `.dbf` 触发 1 次 `resource-limit` 失败（1 用户），当前受 100 万单元格上限约束导致大表无法分页预览
+- [ ] 低 | 为 `cad-dwg` 补齐按 `layer:<name>` 目标的渲染截图支持（`viewer/plugins/cad-dwg/src/index.ts`） | `cad-dwg/src/extract.ts` 已暴露 `layer:<name>` 目标且 `cad-2d` 已支持按图层 `captureImage`，当前 `cad-dwg` 传入图层目标报 `target-not-found`
+- [ ] 低 | 为 `photoshop` `./extract` 补齐按单图层 `layer:<index>` 渲染支持（`viewer/plugins/photoshop/src/extract.ts`） | 现有 `renderImage` 仅支持 `composite`/`summary`，补齐单图层渲染可让 AI Agent 免启动 Chromium 直接检查 PSD/PSB 个别设计图层
+- [ ] 低 | 为 `epub` / `chm` / `iwork` 补齐嵌套资源 `openEntry` 读取能力（`viewer/plugins/{epub,chm,iwork}/src/extract.ts`） | 与已支持 `--entry` 的 Office/PDF/归档插件对齐，使 AI Agent 可直接检视与渲染 `.epub`/`.chm`/`.pages`/`.key` 内嵌插图与附件
+- [ ] 低 | 为 `@anyfile/agent` 的 `search`（CLI 与 MCP `search_file`）补齐正则匹配与多文件批量检索（`viewer/agent/src/{search,agent-core,cli-main,mcp}.ts`） | `inspect`/`render` 已支持批量 `paths`/`targets`，补齐 `--regex` 与批量 `paths` 可减少 Agent 跨多份 PDF/Office/PST 检索编号与错误码的往返调用
+- [ ] 低 | 为 `font-viewer` 补齐 TrueType 字体集合支持（`.ttc` / `.otc`）与 WOFF2 家族名元数据 | `viewer/plugins/font/README.md` 已知限制；macOS/Windows 中日韩系统字体广泛使用 `.ttc`，当前降级为十六进制查看器
+- [ ] 低 | 为 `archive-metadata-viewer` 补齐 `.tar.lz4` 复合归档目录扫描与 `./extract` 成员读取 | `viewer/plugins/archive/README.md` 已知限制；其余压缩 TAR（gz/bz2/xz/zst）均已支持目录与成员提取，仅 `.tar.lz4` 停留在外层包装元数据
 - [ ] 低 | 主动拆分逼近 600 行门禁的核心文件（`word/src/extract.ts`、`viewer/protocol/src/index.ts`、`opendocument/src/odf-model.ts`） | 现有 598 / 577 / 586 行已逼近硬上限，按职责拆分为内部模块避免后续功能改动撞门禁
 - [ ] 中 | 抽取剩余跨插件子路径枢纽至共享包并禁止 `@anyfile/*-viewer/*` 跨插件导入 | 抽取 `@anyfile/viewer-ooxml`、`@anyfile/viewer-media-probe` 并将 SVG 清理与 TIFF 解码迁入 `@anyfile/viewer-rendering/*`，收口剩余 15 处跨插件子路径导入并在 `check-repo.mjs` 强制禁绝
 - [ ] 中 | 用 `policy.json` 声明式能力与合规校验替代 `generate-format-capabilities.mjs` 正则扫描 | 将 `extract`/`query`/`renderImage`/`openEntry` 能力声明收口至各插件 `policy.json` 并在 `assertExtractorCompliance`/`check-repo` 与真实导出交叉校验，消除正则误判并统一 `anyfile formats`、路由与 `docs/format-matrix.md`
@@ -24,7 +35,7 @@
 - [ ] 中 | 新增临床生理信号波形查看器与 `./extract`（`.edf` / `.bdf`） | 睡眠监测与临床 EEG/ECG 通用二进制格式，患者健康数据高度隐私敏感严禁上传，常规依赖 EDFbrowser/MATLAB
 - [ ] 中 | 新增邮件查看器（`.eml` / `.msg`） | 解析 RFC 5322 MIME 与 Outlook CFBF `.msg`，展示安全清理正文与附件清单；无 Outlook 打开 `.msg` 搜索痛点极强，邮件高度隐私敏感不愿上传
 - [ ] 中 | 新增 Microsoft Access 数据库查看器（`.mdb` / `.accdb`） | `open mdb/accdb online` 与 macOS 查看 Access 搜索痛点极强（Mac/Linux 无原生软件，数据库高度机密）；支持表结构与分页数据查看
-- [ ] 中 | 新增 JPEG 2000 图像支持（`.jp2` / `.j2k` / `.jpx`） | 标准 JP2 图像当前降级为 hex viewer；GIS、医学影像与档案数字化高频使用，非 Safari 浏览器原生不支持
+- [ ] 中 | 新增 JPEG 2000 图像支持（`.jp2` / `.j2k` / `.jpx`） | 标准 JP2 图像当前降级为 hex viewer；GIS、医学影像与档案数字化高频使用，非 Safari 浏览器原生不支持；GA4 近 7 天 1 次 `unsupported-format`（`under_1mb`）
 - [ ] 中 | 新增网络抓包查看器（`.pcap` / `.pcapng`） | 解析包头与常见 TCP/UDP/DNS/HTTP 摘要、筛选与载荷检查；排查问题常需安装 Wireshark，流量数据极度敏感不愿上传
 - [ ] 中 | 新增地理轨迹与矢量数据查看器（`.geojson` / `.gpx` / `.kml` / `.shp`） | 纯本地 2D 坐标投影与属性表展示（不请求在线地图瓦片）；替代 QGIS / Google Earth，符合地理数据免上传场景
 - [ ] 中 | 新增 R 数据集查看器（`.rds` / `.rdata` / `.rda`） | 补齐统计数据格式缺口（已有 SPSS/Stata/SAS）；`open rds/rdata without R` 搜索需求高、科研/临床数据涉密，Agent 无法直接解析 R XDR/SEXP 二进制树
@@ -46,6 +57,18 @@
 - [ ] 中 | 新增 Java 序列化只读安全检视器及 `./extract`（`.ser`） | `docs/domains/developer.md` 候选；与 `pickle-inspector` 对齐，只读检查反序列化流结构与风险类引用（零实例化），服务 Web 与 Agent 安全审计
 - [ ] 中 | 新增 JVM 性能剖析与堆转储查看器及 `./extract`（`.jfr` / `.hprof`） | `docs/domains/developer.md` 已记录候选；常规依赖 JDK Mission Control / Eclipse MAT 等重型工具，生产环境线程与内存数据高度敏感不愿上传且 AI Agent 无法直接解析
 - [ ] 中 | 新增移动端与训练数据集 ML 格式查看器及 `./extract`（`.tflite` / `.tfrecord`） | AI Agent 高频需检查边缘模型结构/量化信息与训练样本，无 TensorFlow 环境时难以直接解析且私有模型与数据不便上传
+- [ ] 低 | 为 `mesh-3d` 新增 Autodesk 3DS 模型查看支持（`.3ds`） | `docs/domains/3d.md` 未实现格式候选；经典建筑/游戏/工业 3D 交换格式，复用已有 Three.js 运行时，投入产出比高
+- [ ] 低 | 新增 Apple 图标集与 ZSoft 位图支持（`.icns` / `.pcx` / `.dcx`） | `docs/domains/images.md` 未实现候选；macOS 应用包 `.icns` 与遗留工业/传真 `.pcx`/`.dcx` 浏览器均无法原生打开，无新运行时
+- [ ] 低 | 新增 CPython 字节码只读检视器与 `./extract`（`.pyc`） | `docs/domains/developer.md` 未实现候选；纯本地零执行检视 `__pycache__/*.pyc` 版本与代码对象结构，Web 与 Agent 排障及安全审计高频实用
+- [ ] 低 | 新增 MIME 网页归档查看器与 `./extract`（`.mht` / `.mhtml`） | Web 与 Agent 双端痛点；IE/Edge/Chrome 单文件归档与 Word 导出常见格式，macOS Safari/Firefox 原生无法打开（`open mht file on mac` / `mhtml viewer online` 搜索需求强），常含银行回单与内部报表等隐私内容不愿上传，工程成本低
+- [ ] 低 | 新增 Fiddler HTTP 抓包归档查看器与 `./extract`（`.saz`） | Web 与 Agent 双端痛点；企业 QA 与安全排查高频格式，macOS/Linux 无 Fiddler 时无法查看（`open saz file on mac`），流量内含 Cookie/Token 严禁上传云端，与 `har` 互补且工程成本低
+- [ ] 中 | 新增 JVM 与 Android 字节码只读检视器及 `./extract`（`.class` / `.dex`） | `docs/domains/developer.md` 未实现候选与 Agent 研发高频缺口；Agent 通过 `archive` `--entry` 检查 JAR/APK 内 `.class`/`.dex` 时仍回退 hex viewer，免装 `javap`/`dexdump` 即可本地只读解析类/方法/字段与常量池（私有构建产物不便上传）
+- [ ] 中 | 新增 `.NET` CLI 托管程序集元数据查看器与 `./extract`（`.dll` / `.exe`，与 `dev-native-binary` 共存探测） | `docs/domains/developer.md` 未实现候选与 `viewer/plugins/dev-native-binary/README.md` 已知限制；免 Windows/ILSpy 只读检视程序集、类型与方法元数据
+- [ ] 中 | 新增标准 MIDI 乐谱与音轨查看器及 `./extract`（`.mid` / `.midi`） | Web 高搜索痛点与 Agent 缺口；`midi file viewer online` / `open midi file` 搜索需求高，免装重型 DAW（Logic/FL Studio/MuseScore）即可本地检视多轨钢琴卷帘、速度与事件表，二进制音轨无法被 AI Agent 直接读取
+- [ ] 中 | 新增 NI LabVIEW 测控数据查看器与 `./extract`（`.tdms`） | 工程与科研双端高价值；航天、半导体与自动化测试高频二进制格式，常规依赖昂贵桌面套件 NI LabVIEW/DIAdem 且实验数据严格保密不愿上传，分块交错通道结构无法被 AI Agent 用短脚本解析，与 `scientific-data` 互补
+- [ ] 中 | 新增 Protobuf 二进制载荷无 Schema 解码查看器与 `./extract`（`.pb` / `.binpb` / `.desc`） | Web 与 Agent 双端痛点；`protobuf decoder online` 搜索需求强但接口/RPC 载荷涉密不愿粘贴至在线工具，AI Agent 排查 `.pb` 与 `FileDescriptorSet`（`.desc`）时缺少无 `protoc` 的只读解码能力
+- [ ] 高 | 新增 Bentley MicroStation CAD 查看器与 `./extract`（`.dgn`） | 土木、交通与市政工程高频痛点；与 `.dwg`/`.dxf` 并列的行业标准 CAD 格式，依赖昂贵重型桌面软件 Bentley MicroStation（`open dgn file without microstation`），基建图纸高度涉密严禁上传云端
+- [ ] 高 | 新增 Blender 工程文件检视器与 `./extract`（`.blend`） | 3D 创作与工业设计高频痛点；`open blend file without blender` / `blend viewer online` 搜索需求高，Blender 桌面端重且商业 3D 资产涉密不愿上传，支持本地解析场景层级与材质/贴图清单
 - [ ] 高 | 实现本地分屏文件对比（Side-by-Side Diff） | 法务/财务/研发/设计师高频需免上传对比两份敏感文件（PDF/DOCX 文档、表格、图片/PSD 卷帘与像素差值、代码/JSON）；跨插件复用现有渲染器，打造强差异化平台能力
 - [ ] 中 | 在 `@anyfile/runtime-assets` 新增 `createSerializedWorkerClient` 并渐进迁移插件 Worker | 与 `runWorkerTask` 配套覆盖一次性与常驻串行队列 Worker，优先迁移 `mesh-3d` 与 Librevenge 系插件，统一错误/中止/超时与生命周期管理
 - [ ] 中 | 抽取 Librevenge / Emscripten SVG-Paged 共享插件工厂并迁移 `publisher`/`coreldraw`/`visio` | 提供 `createSvgEngineWorker`、`createSvgEngineViewer`、`createSvgEngineExtractor` 共享工厂，收口三者重复的 Emscripten Worker、分页画布壳层与 `./extract` 样板
