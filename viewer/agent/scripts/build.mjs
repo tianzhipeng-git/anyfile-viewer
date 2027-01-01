@@ -52,8 +52,9 @@ function collectWorkspaceAliases() {
   return aliases;
 }
 
-// 1. Regenerate auto-scanned extractor, browser loader, and vendor plugin maps.
+// 1. Regenerate auto-scanned extractor, capability, browser loader, and vendor plugin maps.
 execFileSync(process.execPath, [join(scriptsDir, "generate-extractors.mjs")], { stdio: "inherit" });
+execFileSync(process.execPath, [join(scriptsDir, "generate-format-capabilities.mjs")], { stdio: "inherit" });
 execFileSync(process.execPath, [join(scriptsDir, "generate-renderer-loaders.mjs")], { stdio: "inherit" });
 execFileSync(process.execPath, [join(scriptsDir, "generate-vendor-plugins.mjs")], { stdio: "inherit" });
 

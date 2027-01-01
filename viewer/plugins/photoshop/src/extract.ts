@@ -1,10 +1,9 @@
 import {
   downscaleRgba,
   AgentError,
-  HARD_READ_MAX_BYTES,
   abortError,
-  isViewerAbortError,
-  paginateLines,
+  mapExtractorError,
+  readFilteredLines,
   type ExtractContext,
   type InspectPayload,
   type JsonValue,
@@ -14,44 +13,39 @@ import {
   type StructuredExtractor,
   type TargetEntry,
 } from "@anyfile/viewer-protocol";
-import { decodePhotoshop, type PhotoshopLayerSummary } from "./decode";
+import {
+  decodePhotoshopCompositeFromSource,
+  FULL_PREVIEW_MAX_EDGE,
+  FULL_PREVIEW_MAX_PIXELS,
+} from "./composite-decode";
+import { decodePhotoshop } from "./decode";
 import { inspectPhotoshopHeader, PHOTOSHOP_HEADER_BYTES, type PhotoshopHeader } from "./format";
 import { inspectPhotoshopFromSource } from "./range-inspect";
-import type { PhotoshopDocumentInfo } from "./types";
+import type { PhotoshopDocumentInfo, PhotoshopLayerSummary } from "./types";
 
 const PLUGIN_ID = "photoshop-document";
-const MAX_INPUT_BYTES = 256 * 1024 * 1024;
+const MAX_DIRECT_DECODE_BYTES = 64 * 1024 * 1024;
 
 function mapError(error: unknown): never {
-  if (error instanceof AgentError) throw error;
-  if (isViewerAbortError(error)) throw error;
-  if (error instanceof RangeError) {
-    throw new AgentError("resource-limit", error.message, { pluginId: PLUGIN_ID, cause: error });
-  }
-  throw new AgentError(
-    "invalid-file",
-    error instanceof Error ? error.message : "Failed to decode Photoshop document.",
-    { pluginId: PLUGIN_ID, cause: error },
-  );
+  return mapExtractorError(error, PLUGIN_ID, {
+    classify: (err) =>
+      err instanceof RangeError
+        ? new AgentError("resource-limit", err.message, { pluginId: PLUGIN_ID, cause: err })
+        : undefined,
+    preserveErrorMessage: true,
+    fallbackMessage: "Failed to decode Photoshop document.",
+  });
 }
 
-async function readPsdBytesForRender(context: ExtractContext): Promise<Uint8Array> {
+async function readPsdHeaderForRender(context: ExtractContext): Promise<PhotoshopHeader> {
   if (context.signal.aborted) throw abortError();
   const headerBytes = await context.source.read(0, PHOTOSHOP_HEADER_BYTES, context.signal);
   if (context.signal.aborted) throw abortError();
-  if (!inspectPhotoshopHeader(headerBytes)) {
+  const header = inspectPhotoshopHeader(headerBytes);
+  if (!header) {
     throw new AgentError("invalid-file", "Not a valid Photoshop PSD/PSB document.", { pluginId: PLUGIN_ID });
   }
-  if (context.source.size > MAX_INPUT_BYTES) {
-    throw new AgentError(
-      "resource-limit",
-      `Photoshop file size (${(context.source.size / (1024 * 1024)).toFixed(1)} MiB) exceeds the 256 MiB limit.`,
-      { pluginId: PLUGIN_ID },
-    );
-  }
-  const bytes = await context.source.read(0, context.source.size, context.signal);
-  if (context.signal.aborted) throw abortError();
-  return bytes;
+  return header;
 }
 
 function formatLayerLine(layer: PhotoshopLayerSummary): string {
@@ -151,26 +145,10 @@ const photoshopExtractor: StructuredExtractor = {
       mapError(error);
     }
 
-    let lines = target === "layers"
+    const lines = target === "layers"
       ? formatLayersLines(doc.layers)
       : formatSummaryLines(doc.header, doc.info, doc.channels, context.source.size, doc.layers);
-
-    let filterApplied: boolean | undefined;
-    if (params.filter && params.filter.trim().length > 0) {
-      const needle = params.filter.toLowerCase();
-      lines = lines.filter((line) => line.toLowerCase().includes(needle));
-      filterApplied = true;
-    }
-
-    const budget = Math.min(params.maxBytes, HARD_READ_MAX_BYTES);
-    const page = paginateLines(lines, params.cursor, budget, PLUGIN_ID);
-    return {
-      content: page.content,
-      contentType: "markdown",
-      ...(page.nextCursor ? { nextCursor: page.nextCursor } : {}),
-      truncated: page.truncated,
-      ...(filterApplied !== undefined ? { filterApplied } : {}),
-    };
+    return readFilteredLines(lines, params, PLUGIN_ID);
   },
 
   async renderImage(
@@ -191,15 +169,36 @@ const photoshopExtractor: StructuredExtractor = {
       });
     }
 
-    const bytes = await readPsdBytesForRender(context);
-    let decoded: ReturnType<typeof decodePhotoshop>;
+    const header = await readPsdHeaderForRender(context);
+    const pixels = header.width * header.height;
+    const useDirectDecode =
+      context.source.size <= MAX_DIRECT_DECODE_BYTES
+      && header.width <= FULL_PREVIEW_MAX_EDGE
+      && header.height <= FULL_PREVIEW_MAX_EDGE
+      && Number.isSafeInteger(pixels)
+      && pixels <= FULL_PREVIEW_MAX_PIXELS;
+
+    if (useDirectDecode) {
+      const bytes = await context.source.read(0, context.source.size, context.signal);
+      if (context.signal.aborted) throw abortError();
+      let decoded: ReturnType<typeof decodePhotoshop>;
+      try {
+        decoded = decodePhotoshop(bytes);
+      } catch (error) {
+        mapError(error);
+      }
+      return downscaleRgba({ width: decoded.info.width, height: decoded.info.height, data: decoded.rgba }, params.maxDimension, PLUGIN_ID);
+    }
+
     try {
-      decoded = decodePhotoshop(bytes);
+      const inspection = await inspectPhotoshopFromSource(context.source, context.signal);
+      const decoded = await decodePhotoshopCompositeFromSource(context.source, inspection, context.signal, {
+        maxDimension: params.maxDimension,
+      });
+      return { width: decoded.width, height: decoded.height, data: decoded.rgba };
     } catch (error) {
       mapError(error);
     }
-
-    return downscaleRgba({ width: decoded.info.width, height: decoded.info.height, data: decoded.rgba }, params.maxDimension, PLUGIN_ID);
   },
 };
 

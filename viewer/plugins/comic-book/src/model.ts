@@ -1,6 +1,6 @@
 import { parseXmlDocument } from "@anyfile/runtime-assets/xml";
 import { ViewerError } from "@anyfile/viewer-protocol";
-import type { BookSource } from "@anyfile/archive-metadata-viewer/book-source";
+import type { BookSource } from "@anyfile/viewer-zip/book-source";
 export interface ComicPage {
   path: string;
   type: string;

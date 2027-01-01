@@ -13,9 +13,6 @@ import { createPhotoshopElements } from "./ui";
 import { PhotoshopViewport } from "./viewport";
 import { PhotoshopDecoderWorker } from "./worker-client";
 
-const MAX_FILE_BYTES = 256 * 1024 * 1024;
-const MAX_PIXELS = 64 * 1024 * 1024;
-
 async function openPhotoshop(context: OpenViewerContext): Promise<ViewerController> {
   const { container, file, locale, reportProgress, signal } = context;
   const copy = selectMessages(locale, { "zh-CN": {
@@ -44,16 +41,16 @@ async function openPhotoshop(context: OpenViewerContext): Promise<ViewerControll
     reportProgress({ stage: "reading", message: copy.reading, loaded: 0, total: file.size });
     const header = inspectPhotoshopHeader(new Uint8Array(await file.slice(0, PHOTOSHOP_HEADER_BYTES).arrayBuffer()));
     if (!header) throw new ViewerError("invalid-file", copy.invalid);
-    const pixels = header.width * header.height;
-    if (file.size > MAX_FILE_BYTES || !Number.isSafeInteger(pixels) || pixels > MAX_PIXELS) throw new ViewerError("resource-limit", copy.limit);
     if (signal.aborted) throw abortError();
     reportProgress({ stage: "decoding", message: copy.decoding, loaded: PHOTOSHOP_HEADER_BYTES, total: file.size });
     worker = new PhotoshopDecoderWorker(signal);
     const decoded = await worker.decode(file);
     if (signal.aborted) throw abortError();
-    const bitmap = await createImageBitmap(new ImageData(decoded.rgba, decoded.info.width, decoded.info.height), { premultiplyAlpha: "none", colorSpaceConversion: "none" });
+    const previewWidth = decoded.info.previewWidth ?? decoded.info.width;
+    const previewHeight = decoded.info.previewHeight ?? decoded.info.height;
+    const bitmap = await createImageBitmap(new ImageData(decoded.rgba, previewWidth, previewHeight), { premultiplyAlpha: "none", colorSpaceConversion: "none" });
     if (signal.aborted) { bitmap.close(); throw abortError(); }
-    const elements = createPhotoshopElements(file.name, decoded.info, locale);
+    const elements = createPhotoshopElements(file.name, decoded.info, decoded.layers, locale);
     root = elements.root;
     container.append(root);
     viewport = new PhotoshopViewport(elements);

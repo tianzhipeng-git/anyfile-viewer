@@ -1,13 +1,18 @@
+import type { DatabaseSync } from "node:sqlite";
 import { importRuntime } from "@anyfile/runtime-assets";
 import {
   AgentError,
   abortError,
+  assertReadOnlySqliteSql,
+  createSessionExtractor,
   isViewerAbortError,
   paginateText,
   parsePositionCursor,
   renderMarkdownTablePage,
   type ExtractContext,
+  type ExtractorSession,
   type InspectPayload,
+  type QueryParams,
   type ReadParams,
   type ReadResult,
   type StructuredExtractor,
@@ -16,9 +21,16 @@ import {
 import { createStatEngine, EngineError, type ReadAt, type ReadStatModule } from "./engine";
 import { createValueFormatter } from "./format-value";
 import { detectStatFormat, readHeader } from "./probe";
+import {
+  STAT_PLUGIN_ID,
+  buildTableSummaries,
+  createStatSqliteDb,
+  executeStatSqlQuery,
+  resolveQueryScope,
+} from "./sql";
 import { RUNTIME_BASE, type StatFormat, type StatSchema } from "./types";
 
-const PLUGIN_ID = "statistical-data";
+const PLUGIN_ID = STAT_PLUGIN_ID;
 /** Vendor path of the same ReadStat build the Web viewer loads from `/vendor/`. */
 const VENDOR_DIR = RUNTIME_BASE.replace(/^\/vendor\//, "");
 const ROW_CHUNK = 200;
@@ -114,7 +126,7 @@ function readData(
       if (signal.aborted) throw abortError();
       const chunk = table.rows(offset, Math.min(ROW_CHUNK, start + MAX_SCAN_ROWS - offset));
       for (const values of chunk) {
-        const cells = values.map((value, index) => formatter.cell(schema.variables[index], value));
+        const cells = values.map((value, index) => formatter.cell(schema.variables[index]!, value));
         yield !needle || cells.some((cell) => cell.toLowerCase().includes(needle)) ? cells : null;
       }
       if (chunk.length < ROW_CHUNK) {
@@ -134,52 +146,92 @@ function readData(
   return needle ? { ...result, filterApplied: true } : result;
 }
 
-const statDataExtractor: StructuredExtractor = {
-  async inspect(context): Promise<InspectPayload> {
-    const { format, schema } = await openTable(context);
-    const { meta } = schema;
-    return {
-      metadata: {
-        format,
-        rows: meta.rows >= 0 ? meta.rows : null,
-        variables: meta.variables,
-        label: meta.label || null,
-        table: meta.table || null,
-        encoding: meta.encoding || null,
-        created: isoTime(meta.created),
-        modified: isoTime(meta.modified),
-        incomplete: schema.incomplete ?? false,
-      },
-      targets: targets(schema),
-    };
-  },
+async function openStatSession(context: ExtractContext): Promise<ExtractorSession> {
+  const table = await openTable(context);
+  const { format, schema } = table;
+  let cachedFullDb: DatabaseSync | undefined;
 
-  async read(context, params): Promise<ReadResult> {
-    const table = await openTable(context);
-    const { format, schema } = table;
-    const target = params.target ?? "data";
-    if (target === "data") return readData(table, format, params, context.signal);
-    if (target === "variables") {
-      return staticTable(
-        ["Name", "Label", "Format", "Type", "Value labels"],
-        schema.variables.map((v) => [v.name, v.label, v.format, v.string ? "string" : "numeric", v.labels]),
-        params,
-      );
-    }
-    if (target === "value-labels" && schema.labels.length) {
-      const formatter = createValueFormatter(format, schema);
-      return staticTable(
-        ["Label set", "Value", "Label"],
-        schema.labels.flatMap((set) => set.values.map(([value, label]) => [set.name, formatter.plain(value), label])),
-        params,
-      );
-    }
-    if (target === "notes" && schema.notes.length) {
-      const result = paginateText(schema.notes.join("\n\n"), params.cursor, params.maxBytes, "text", PLUGIN_ID);
-      return params.filter?.trim() ? { ...result, filterApplied: false } : result;
-    }
-    throw new AgentError("target-not-found", `Unknown statistical data target: "${target}".`, { pluginId: PLUGIN_ID });
-  },
-};
+  return {
+    async inspect(signal: AbortSignal): Promise<InspectPayload> {
+      if (signal.aborted) throw abortError();
+      const { meta } = schema;
+      return {
+        metadata: {
+          format,
+          rows: meta.rows >= 0 ? meta.rows : null,
+          variables: meta.variables,
+          label: meta.label || null,
+          table: meta.table || null,
+          encoding: meta.encoding || null,
+          created: isoTime(meta.created),
+          modified: isoTime(meta.modified),
+          incomplete: schema.incomplete ?? false,
+          tables: buildTableSummaries(format, schema),
+        },
+        targets: targets(schema),
+      };
+    },
+
+    async read(params: ReadParams, signal: AbortSignal): Promise<ReadResult> {
+      if (signal.aborted) throw abortError();
+      const target = params.target ?? "data";
+      if (target === "data") return readData(table, format, params, signal);
+      if (target === "variables") {
+        return staticTable(
+          ["Name", "Label", "Format", "Type", "Value labels"],
+          schema.variables.map((v) => [v.name, v.label, v.format, v.string ? "string" : "numeric", v.labels]),
+          params,
+        );
+      }
+      if (target === "value-labels" && schema.labels.length) {
+        const formatter = createValueFormatter(format, schema);
+        return staticTable(
+          ["Label set", "Value", "Label"],
+          schema.labels.flatMap((set) => set.values.map(([value, label]) => [set.name, formatter.plain(value), label])),
+          params,
+        );
+      }
+      if (target === "notes" && schema.notes.length) {
+        const result = paginateText(schema.notes.join("\n\n"), params.cursor, params.maxBytes, "text", PLUGIN_ID);
+        return params.filter?.trim() ? { ...result, filterApplied: false } : result;
+      }
+      throw new AgentError("target-not-found", `Unknown statistical data target: "${target}".`, { pluginId: PLUGIN_ID });
+    },
+
+    async query(params: QueryParams, signal: AbortSignal): Promise<ReadResult> {
+      if (signal.aborted) throw abortError();
+      const sql = assertReadOnlySqliteSql(params.sql, PLUGIN_ID);
+      const start = parsePositionCursor(params.cursor, "row:", PLUGIN_ID);
+      const scope = resolveQueryScope(params.target, schema);
+
+      if (scope === "all") {
+        cachedFullDb ??= createStatSqliteDb(table, "all", signal);
+        return executeStatSqlQuery(cachedFullDb, sql, start, params.maxBytes, signal);
+      }
+
+      const scopedDb = createStatSqliteDb(table, scope, signal);
+      try {
+        return executeStatSqlQuery(scopedDb, sql, start, params.maxBytes, signal);
+      } finally {
+        scopedDb.close();
+      }
+    },
+
+    dispose() {
+      if (cachedFullDb) {
+        try {
+          cachedFullDb.close();
+        } catch {
+          // Ignore close errors during disposal.
+        }
+        cachedFullDb = undefined;
+      }
+    },
+  };
+}
+
+const statDataExtractor: StructuredExtractor = createSessionExtractor(openStatSession, {
+  query: true,
+});
 
 export default statDataExtractor;

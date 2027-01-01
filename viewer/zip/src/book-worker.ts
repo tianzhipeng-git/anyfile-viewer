@@ -1,5 +1,6 @@
 import { ViewerError } from "@anyfile/viewer-protocol";
 import { ProtectedBookError } from "./book-source";
+
 /** A per-file worker; abort/dispose terminates synchronous decoders as well. */
 export function createBookWorker(worker: Worker, signal: AbortSignal) {
   let next = 0, disposed = false;

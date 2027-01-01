@@ -1,10 +1,9 @@
 import {
   AgentError,
-  HARD_READ_MAX_BYTES,
   abortError,
-  isViewerAbortError,
-  paginateLines,
+  mapExtractorError,
   paginateText,
+  readFilteredLines,
   type ExtractContext,
   type InspectPayload,
   type ReadParams,
@@ -28,14 +27,18 @@ interface TextSection {
 }
 
 function mapError(error: unknown): never {
-  if (error instanceof AgentError || isViewerAbortError(error)) throw error;
-  if (error instanceof PackageEncryptedError) {
-    throw new AgentError("encrypted-file", "Password-protected iWork documents are not supported.", { pluginId: PLUGIN_ID, cause: error });
-  }
-  if (error instanceof PackageLimitError || error instanceof IwaLimitError) {
-    throw new AgentError("resource-limit", "The iWork document exceeds safety limits.", { pluginId: PLUGIN_ID, cause: error });
-  }
-  throw new AgentError("invalid-file", "The file is not a readable Pages or Keynote document.", { pluginId: PLUGIN_ID, cause: error });
+  return mapExtractorError(error, PLUGIN_ID, {
+    messages: { "invalid-file": "The file is not a readable Pages or Keynote document." },
+    classify(err) {
+      if (err instanceof PackageEncryptedError) {
+        return new AgentError("encrypted-file", "Password-protected iWork documents are not supported.", { pluginId: PLUGIN_ID, cause: err });
+      }
+      if (err instanceof PackageLimitError || err instanceof IwaLimitError) {
+        return new AgentError("resource-limit", "The iWork document exceeds safety limits.", { pluginId: PLUGIN_ID, cause: err });
+      }
+      return undefined;
+    },
+  });
 }
 
 async function isZipHeader(context: ExtractContext): Promise<boolean> {
@@ -122,12 +125,8 @@ function textSections(model: IworkModel): TextSection[] {
 
 /** Byte-offset paging, or matching lines only when a keyword filter is given. */
 function pageText(text: string, params: ReadParams): ReadResult {
-  const maxBytes = Math.min(params.maxBytes, HARD_READ_MAX_BYTES);
-  const needle = params.filter?.trim().toLowerCase();
-  if (!needle) return paginateText(text, params.cursor, maxBytes, "markdown", PLUGIN_ID);
-  const lines = text.split("\n").filter((line) => line.toLowerCase().includes(needle));
-  const page = paginateLines(lines, params.cursor, maxBytes, PLUGIN_ID);
-  return { contentType: "markdown", ...page, filterApplied: true };
+  if (!params.filter?.trim()) return paginateText(text, params.cursor, params.maxBytes, "markdown", PLUGIN_ID);
+  return readFilteredLines(text.split("\n"), params, PLUGIN_ID);
 }
 
 const iworkExtractor: StructuredExtractor = {

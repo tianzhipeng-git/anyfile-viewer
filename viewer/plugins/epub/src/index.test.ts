@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createTestPng, createTestZip, createViewerTestContext, type ZipFixtureEntry } from "@anyfile/viewer-test";
-import { openBookZip } from "@anyfile/archive-metadata-viewer/zip-source";
+import { openBookZip } from "@anyfile/viewer-zip/zip-source";
 import { parsePublication, localReference, parseXml } from "./publication";
 import { prepareChapter } from "./safe-content";
 import { epubViewer } from "./index";
@@ -126,8 +126,10 @@ describe("EPUB local reader", () => {
   it("shows a stable protected state and disposes only owned DOM", async () => {
     const test = createViewerTestContext(file("drm.epub"));
     contexts.push(test);
-    const controller = await epubViewer.open(test.context);
+    const reportPreview = vi.fn();
+    const controller = await epubViewer.open({ ...test.context, reportPreview });
     expect(test.container.textContent).toContain("不会尝试解密");
+    expect(reportPreview).not.toHaveBeenCalled();
     await controller.dispose();
     await controller.dispose();
     expect(test.container.children).toHaveLength(0);
@@ -136,7 +138,9 @@ describe("EPUB local reader", () => {
   it("stops opening and active chapters on abort without late progress", async () => {
     const test = createViewerTestContext(file("epub3.epub"));
     contexts.push(test);
-    const controller = await epubViewer.open(test.context);
+    const reportPreview = vi.fn();
+    const controller = await epubViewer.open({ ...test.context, reportPreview });
+    await vi.waitFor(() => expect(reportPreview).toHaveBeenCalledExactlyOnceWith({ outcome: "success", kind: "static" }));
     const count = test.progress.length;
     test.abortController.abort();
     await controller.dispose();

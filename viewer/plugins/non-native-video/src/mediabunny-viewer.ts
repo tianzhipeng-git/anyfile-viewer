@@ -12,7 +12,7 @@ import { PlaybackSession } from "./playback-session";
 import { createPlayerElements, playerCopy } from "./ui";
 
 export async function openMediabunnyVideo(context: OpenViewerContext): Promise<ViewerController> {
-  const { container, file, reportProgress, signal } = context;
+  const { container, file, reportProgress, reportPreview, signal } = context;
   const copy = selectMessages(context.locale, { "zh-CN": {
     videoUnsupported: "当前浏览器缺少视频 WebCodecs 解码能力。", audioUnsupported: "当前浏览器缺少 Web Audio 能力。",
     reading: "正在读取视频轨道…", decoding: "正在解码首帧与主音轨…", ready: "视频已打开", invalid: "无法解码这个视频。",
@@ -24,7 +24,9 @@ export async function openMediabunnyVideo(context: OpenViewerContext): Promise<V
   let subtitles: MediaSubtitlesController | undefined;
   let root: HTMLElement | undefined;
   let inputToDispose: Awaited<ReturnType<typeof inspectMedia>>["input"] | undefined;
+  let disposed = false;
   const dispose = async () => {
+    disposed = true;
     signal.removeEventListener("abort", onAbort);
     subtitles?.dispose();
     subtitles = undefined;
@@ -58,6 +60,8 @@ export async function openMediabunnyVideo(context: OpenViewerContext): Promise<V
     session = new PlaybackSession(media, elements, playerMessages);
     await session.initialize();
     if (signal.aborted) throw abortError();
+    session.onPlayback = () => { if (!disposed && !signal.aborted) reportPreview?.({ outcome: "success", kind: "video_playback" }); };
+    session.onFailure = () => { if (!disposed && !signal.aborted) reportPreview?.({ outcome: "failure", reason: "open-failed" }); };
     inputToDispose = undefined;
     subtitles = attachMediaSubtitles({
       file,
@@ -72,6 +76,7 @@ export async function openMediabunnyVideo(context: OpenViewerContext): Promise<V
     });
     elements.onTimeUpdate = (seconds) => subtitles?.updateTime(seconds);
     reportProgress({ stage: "ready", message: copy.ready });
+    if (!disposed && !signal.aborted) reportPreview?.({ outcome: "success", kind: "video_frame" });
     return { dispose };
   } catch (error) {
     await dispose();

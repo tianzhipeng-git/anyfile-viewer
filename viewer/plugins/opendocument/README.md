@@ -8,13 +8,14 @@ Read-only browser viewer and Node `./extract` extractor for OpenDocument Text (`
 - **Web Viewer (`.`)**:
   - `.odt`: Structured document view with metadata bar, outline jump navigation, headings, inline text styles (bold, italic, underline, strikethrough, monospace, super/subscript), safe hyperlinks, nested ordered/unordered lists, tables (`colspan`/`rowspan`), embedded raster images (`Pictures/*`), footnotes, endnotes, comments, and master headers/footers.
   - `.odp`: Slide-by-slide cards with slide titles, hidden-slide indicators, lists, tables, embedded raster images, speaker notes, slide comments, and saved thumbnails.
+  - `captureImage()` renders a target to PNG: `.odp` slides by `slide:<n>` (also `page:<n>` or a bare number, default the first slide); `.odt` by `section:<n>` (heading-delimited, same numbering as `./extract`) or the whole `document` (default).
 - **Agent Extractor (`./extract`)**:
   - `inspect()` / `read()` for `.odt` (`document`, `outline`, `section:<n>`, `table:<n>`, `comments`, `footnotes`, `endnotes`, `headers-footers`) and `.odp` (`slide:<n>` paginated presentation output).
   - `openEntry()` for extracting non-XML package entries (`Pictures/*`, `Thumbnails/*`, embedded objects) for `--entry` chaining.
 
 ## Implementation & Dependencies
 
-- Zero external third-party runtime dependencies beyond existing workspace packages (`@anyfile/archive-metadata-viewer/zip-catalog`, `@anyfile/archive-metadata-viewer/zip-source`, `@anyfile/runtime-assets/xml`, `@anyfile/viewer-protocol`, `@anyfile/viewer-ui`).
+- Zero external third-party runtime dependencies beyond existing workspace packages (`@anyfile/viewer-zip/catalog`, `@anyfile/viewer-zip/zip-source`, `@anyfile/viewer-zip/entry-path`, `@anyfile/runtime-assets/xml`, `@anyfile/viewer-protocol`, `@anyfile/viewer-rendering/capture`, `@anyfile/viewer-ui`).
 - Safety bounds: 128 MiB max package size, 16 MiB max XML part size, 32 MiB total Web raster image budget, bounded table repeat expansion, and encryption detection via `META-INF/manifest.xml` `<manifest:encryption-data>`.
 
 ## Limitations

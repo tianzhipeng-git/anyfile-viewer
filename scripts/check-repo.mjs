@@ -4,6 +4,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, normalize } from "node:path";
 import { extractManifestId, loadGlobalPluginPolicy, readPluginPolicyFile } from "./plugin-policies.mjs";
 import { buildFormatMatrixMarkdown } from "./generate-format-matrix.mjs";
+import { buildGeneratedPluginWiringFiles } from "./generate-plugin-wiring.mjs";
 
 const MAX_LINES = 600;
 const MAX_FILE_BYTES = 2 * 1024 * 1024;
@@ -13,11 +14,13 @@ const UNCHECKED_PATHS = /^(third_party|licenses|\.agents|public)\/|\/(examples|f
 const PLUGINS_WITHOUT_SAMPLES = new Set([]);
 // Registered plugins without a site page in src/content/manifests.ts.
 const UNPUBLISHED_PLUGINS = new Set([]);
+// Fallback viewer plugins that intentionally record `fallback` instead of `reportPreview`.
+const PLUGINS_WITHOUT_PREVIEW_REPORT = new Set(["hex"]);
 const SAMPLE_DIRECTORIES = ["examples", "fixtures"];
 const NON_SAMPLE = /^(readme|license|notice|sources?)(\.|$)|\.(md|json|txt|py|mjs|ts)$/i;
 const PROBE_BROWSER_GLOBALS = /\b(VideoDecoder|AudioDecoder|AudioContext|Worker|window|document|navigator|DOMParser|createImageBitmap|OffscreenCanvas|HTMLElement)\b/;
 // Heavy runtimes must not be reachable from a probe entry; they belong in the deferred viewer chunk.
-const PROBE_HEAVY_RUNTIME = /^(?:@zip\.js\/zip\.js|three|mediabunny|xlsx|@e965\/xlsx|pdfjs-dist|apache-arrow|@duckdb\/duckdb-wasm|web-ifc|sql\.js|h5wasm|ace-builds|geotiff|ag-psd|docx-preview|openskp|jxl-oxide-wasm|webp-wasm|ogv)(?:\/|$)/;
+const PROBE_HEAVY_RUNTIME = /^(?:@zip\.js\/zip\.js|@anyfile\/viewer-zip(?:$|\/(?:bounded|zip-source))|three|mediabunny|xlsx|@e965\/xlsx|pdfjs-dist|apache-arrow|@duckdb\/duckdb-wasm|web-ifc|sql\.js|h5wasm|ace-builds|geotiff|ag-psd|docx-preview|openskp|jxl-oxide-wasm|webp-wasm|ogv)(?:\/|$)/;
 const INLINE_WASM_URL = /new\s+URL\s*\([^)]*\.wasm["'`][^)]*import\.meta\.url/;
 const BUNDLER_IGNORE_COMMENT = /webpackIgnore|turbopackIgnore|@vite-ignore/;
 const RAW_DOM_PARSER = /\bnew\s+DOMParser\s*\(/;
@@ -115,7 +118,8 @@ for (const name of pluginDirectories) {
   const root = join("viewer/plugins", name);
   const pkg = readJson(join(root, "package.json"));
   const where = `viewer/plugins/${name}`;
-  try { readPluginPolicyFile(root); } catch (error) { fail(`${where}: ${error.message}`); }
+  let pluginPolicy;
+  try { pluginPolicy = readPluginPolicyFile(root); } catch (error) { fail(`${where}: ${error.message}`); }
   const manifestSource = read(join(root, "src/manifest.ts"));
   const manifestId = extractManifestId(manifestSource);
   if (!manifestId) fail(`${where}/src/manifest.ts: missing literal id`);
@@ -126,6 +130,14 @@ for (const name of pluginDirectories) {
   if (registryDependencies[pkg.name] !== "workspace:*") fail(`${where}: viewer/registry/package.json must depend on ${pkg.name}`);
   if (!browserRegistrations.includes(`"${pkg.name}"`)) fail(`${where}: no browser loader in src/lib/viewer-registrations.ts`);
   if (!registrySource.includes(`"${pkg.name}/manifest"`)) fail(`${where}: not registered in @anyfile/viewer-registry (viewer/registry/src/)`);
+  if (pluginPolicy) {
+    const expectedRegistryFile = pluginPolicy.domain === "fallback"
+      ? "viewer/registry/src/index.ts"
+      : `viewer/registry/src/groups/${pluginPolicy.domain}.ts`;
+    if (!existsSync(expectedRegistryFile) || !read(expectedRegistryFile).includes(`"${pkg.name}/manifest"`)) {
+      fail(`${where}: policy.json domain "${pluginPolicy.domain}" does not match registration in ${expectedRegistryFile}`);
+    }
+  }
   if (pkg.exports?.["./probe"] && !registrySource.includes(`"${pkg.name}/probe"`)) fail(`${where}: probe not registered in @anyfile/viewer-registry`);
   if (pkg.exports?.["./browser-probe"] && !registrySource.includes(`"${pkg.name}/browser-probe"`)) fail(`${where}: browser-probe not registered in @anyfile/viewer-registry`);
   if (contentManifests.includes(`"${pkg.name}/manifest"`) === UNPUBLISHED_PLUGINS.has(name)) fail(`${where}: add it to src/content/manifests.ts (site pages) or UNPUBLISHED_PLUGINS`);
@@ -133,6 +145,14 @@ for (const name of pluginDirectories) {
 
   const sources = walk(join(root, "src"));
   if (!sources.some((path) => /\.test\.ts$/.test(path))) fail(`${where}: has no *.test.ts`);
+
+  if (!PLUGINS_WITHOUT_PREVIEW_REPORT.has(name)) {
+    const runtimeSources = sources.filter((path) => /\.[cm]?[jt]sx?$/.test(path) && !/\.test\.tsx?$/.test(path));
+    const reportsPreview = runtimeSources.some((path) => /\b(reportPreview|createInspectorViewer)\b/.test(stripCommentsAndStrings(read(path))));
+    if (!reportsPreview) {
+      fail(`${where}: must report preview readiness via context.reportPreview or createInspectorViewer()`);
+    }
+  }
 
   if (pkg.exports?.["./extract"]) {
     if (pkg.exports["./extract"] !== "./src/extract.ts") {
@@ -239,8 +259,11 @@ if (existsSync("viewer/agent/src")) {
 }
 
 // Upstream credits and license asset versions must match installed npm packages.
+const sharedPackageFiles = readdirSync("viewer", { withFileTypes: true })
+  .filter((entry) => entry.isDirectory() && entry.name !== "plugins" && existsSync(join("viewer", entry.name, "package.json")))
+  .map((entry) => join("viewer", entry.name, "package.json"));
 const npmVersions = new Map();
-for (const path of ["package.json", ...pluginDirectories.map((name) => join("viewer/plugins", name, "package.json"))]) {
+for (const path of ["package.json", ...sharedPackageFiles, ...pluginDirectories.map((name) => join("viewer/plugins", name, "package.json"))]) {
   const pkg = readJson(path);
   for (const [name, spec] of Object.entries({ ...pkg.dependencies, ...pkg.devDependencies })) {
     if (name.startsWith("@anyfile/") || name.startsWith("@types/")) continue;
@@ -278,6 +301,16 @@ for (const [pkg, version] of new Map(licenseAssetPaths.map((path) => [path.join(
 
 if (!existsSync("docs/format-matrix.md") || read("docs/format-matrix.md") !== buildFormatMatrixMarkdown(".")) {
   fail("docs/format-matrix.md is out of date; run pnpm generate:format-matrix");
+}
+
+try {
+  for (const { path, content } of buildGeneratedPluginWiringFiles(".")) {
+    if (!existsSync(path) || read(path) !== content) {
+      fail(`${path} is out of date; run pnpm generate:plugins`);
+    }
+  }
+} catch (error) {
+  fail(`plugin wiring generation failed: ${error.message}`);
 }
 
 if (errors.length > 0) {

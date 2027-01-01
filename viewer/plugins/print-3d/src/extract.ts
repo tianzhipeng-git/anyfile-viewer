@@ -1,10 +1,9 @@
 import {
   AgentError,
-  DEFAULT_READ_MAX_BYTES,
   abortError,
   escapeMarkdownCell,
-  isViewerAbortError,
-  paginateLines,
+  mapExtractorError,
+  readFilteredLines,
   type ExtractContext,
   type InspectPayload,
   type JsonValue,
@@ -28,18 +27,17 @@ function fmtVec3(v: [number, number, number]): string {
 }
 
 function mapError(error: unknown): never {
-  if (error instanceof AgentError || isViewerAbortError(error)) throw error;
-  if (error instanceof RangeError) {
-    throw new AgentError("resource-limit", error.message || "3D print model exceeds safety limits.", {
-      pluginId: PLUGIN_ID,
-      cause: error,
-    });
-  }
-  throw new AgentError(
-    "invalid-file",
-    error instanceof Error ? error.message : "Failed to extract 3D print model.",
-    { pluginId: PLUGIN_ID, cause: error },
-  );
+  mapExtractorError(error, PLUGIN_ID, {
+    fallbackMessage: "Failed to extract 3D print model.",
+    preserveErrorMessage: true,
+    classify: (err) =>
+      err instanceof RangeError
+        ? new AgentError("resource-limit", err.message || "3D print model exceeds safety limits.", {
+            pluginId: PLUGIN_ID,
+            cause: err,
+          })
+        : undefined,
+  });
 }
 
 async function analyzePrint3d(context: ExtractContext): Promise<Print3dAnalysis> {
@@ -216,24 +214,8 @@ const print3dExtractor: StructuredExtractor = {
     }
 
     const target = params.target?.trim() || "summary";
-    let lines = buildTargetLines(analysis, target);
-
-    let filterApplied: boolean | undefined;
-    if (params.filter && params.filter.trim().length > 0) {
-      const needle = params.filter.toLowerCase();
-      lines = lines.filter((line) => line.toLowerCase().includes(needle));
-      filterApplied = true;
-    }
-
-    const page = paginateLines(lines, params.cursor, params.maxBytes ?? DEFAULT_READ_MAX_BYTES, PLUGIN_ID);
-
-    return {
-      content: page.content,
-      contentType: "markdown",
-      ...(page.nextCursor ? { nextCursor: page.nextCursor } : {}),
-      truncated: page.truncated,
-      ...(filterApplied !== undefined ? { filterApplied } : {}),
-    };
+    const lines = buildTargetLines(analysis, target);
+    return readFilteredLines(lines, params, PLUGIN_ID, "markdown");
   },
 };
 

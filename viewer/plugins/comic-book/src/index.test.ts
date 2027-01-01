@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { createTestPng, createTestZip, createViewerTestContext } from "@anyfile/viewer-test";
-import { openBookZip } from "@anyfile/archive-metadata-viewer/zip-source";
+import { openBookZip } from "@anyfile/viewer-zip/zip-source";
 import { parseComic, comicSpreads, naturalPathCompare } from "./model";
 import { comicBookViewer } from "./index";
 import { probeComicBook } from "./probe";
@@ -72,9 +72,11 @@ describe("CBZ reader", () => {
   });
   it("returns a stable encrypted-content state", async () => {
     const test = createViewerTestContext(file("encrypted.cbz"));
+    const reportPreview = vi.fn();
     try {
-      const controller = await comicBookViewer.open(test.context);
+      const controller = await comicBookViewer.open({ ...test.context, reportPreview });
       expect(test.container.textContent).toContain("不支持加密");
+      expect(reportPreview).not.toHaveBeenCalled();
       await controller.dispose();
       await controller.dispose();
     } finally {

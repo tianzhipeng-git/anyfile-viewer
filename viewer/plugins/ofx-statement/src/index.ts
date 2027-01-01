@@ -1,59 +1,41 @@
-import {
-  ViewerError,
-  isViewerAbortError,
-  selectMessages,
-  type FileViewerPlugin,
-  type OpenViewerContext,
-} from "@anyfile/viewer-protocol";
+import { localizeText, type FileViewerPlugin } from "@anyfile/viewer-protocol";
+import { createInspectorViewer } from "@anyfile/viewer-ui";
 
 import { readOfxStatement } from "./load";
 import { ofxStatementManifest } from "./manifest";
 import { createOfxView } from "./ui";
 
-async function openOfxStatement(context: OpenViewerContext) {
-  const { container, file, locale, reportPreview, reportProgress, signal } = context;
-  const copy = selectMessages(locale, {
-    en: {
-      reading: "Reading statement…",
-      rendering: "Preparing transactions…",
-      ready: "Statement opened",
-      invalid: "The file is not a valid OFX statement.",
+export const ofxStatementViewer: FileViewerPlugin = createInspectorViewer({
+  manifest: ofxStatementManifest,
+  messages: {
+    ready: { en: "Statement opened", "zh-CN": "对账单已打开" },
+    invalid: {
+      en: "The file is not a valid OFX statement.",
+      "zh-CN": "文件不是有效的 OFX 对账单。",
     },
-    "zh-CN": {
-      reading: "正在读取对账单…",
-      rendering: "正在整理交易记录…",
-      ready: "对账单已打开",
-      invalid: "文件不是有效的 OFX 对账单。",
-    },
-  });
+  },
+  load({ file, locale, reportProgress, signal }) {
+    reportProgress({
+      stage: "reading",
+      message: localizeText(
+        { en: "Reading statement…", "zh-CN": "正在读取对账单…" },
+        locale,
+      ),
+      loaded: 0,
+      total: file.size,
+    });
+    return readOfxStatement(file, signal);
+  },
+  render(document, { file, locale, reportProgress }) {
+    reportProgress({
+      stage: "rendering",
+      message: localizeText(
+        { en: "Preparing transactions…", "zh-CN": "正在整理交易记录…" },
+        locale,
+      ),
+    });
+    return createOfxView(file.name, document, locale);
+  },
+});
 
-  let view: { root: HTMLElement; dispose(): void } | undefined;
-  let disposed = false;
-  const dispose = () => {
-    if (disposed) return;
-    disposed = true;
-    signal.removeEventListener("abort", dispose);
-    view?.dispose();
-  };
-
-  try {
-    reportProgress({ stage: "reading", message: copy.reading, loaded: 0, total: file.size });
-    const document = await readOfxStatement(file, signal);
-    if (signal.aborted) throw new DOMException("Viewer operation aborted.", "AbortError");
-    reportProgress({ stage: "rendering", message: copy.rendering });
-    view = createOfxView(file.name, document, locale);
-    if (signal.aborted) throw new DOMException("Viewer operation aborted.", "AbortError");
-    container.append(view.root);
-    signal.addEventListener("abort", dispose, { once: true });
-    reportProgress({ stage: "ready", message: copy.ready });
-    reportPreview?.({ outcome: "success", kind: "structure" });
-    return { dispose };
-  } catch (error) {
-    dispose();
-    if (error instanceof ViewerError || isViewerAbortError(error)) throw error;
-    throw new ViewerError("invalid-file", copy.invalid, { cause: error });
-  }
-}
-
-export const ofxStatementViewer: FileViewerPlugin = { manifest: ofxStatementManifest, open: openOfxStatement };
 export { ofxStatementManifest } from "./manifest";

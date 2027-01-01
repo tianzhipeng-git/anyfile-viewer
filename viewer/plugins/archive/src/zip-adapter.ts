@@ -11,7 +11,7 @@ import { dangerousPath, formatBytes, hex, text, view } from "./binary";
 import type { RangeReader } from "./range-reader";
 import type { ArchiveEntry, ArchiveMetadata, IdentifiedFormat, MetadataField } from "./types";
 
-import { readDirectoryLayout, type Region, type ZipDirectory } from "./zip-layout";
+import { readDirectoryLayout, type Region, type ZipDirectory } from "@anyfile/viewer-zip/layout";
 const MAX_PATH_BYTES = 16 * 1024;
 const MAX_TOTAL_PATH_BYTES = 32 * 1024 * 1024;
 const utf8Decoder = new TextDecoder("utf-8", { fatal: true });

@@ -2,7 +2,7 @@ import {
   AgentError,
   ViewerError,
   abortError,
-  isViewerAbortError,
+  mapExtractorError,
   markdownDocumentHeader,
   readBlob,
   readPagedTextDocument,
@@ -20,11 +20,12 @@ const PLUGIN_ID = "design-source";
 const FORMAT_NAMES = { figma: "Figma", sketch: "Sketch" } as const;
 
 function mapError(error: unknown): never {
-  if (error instanceof AgentError || isViewerAbortError(error)) throw error;
-  if (error instanceof ViewerError && error.code === "resource-limit") {
-    throw new AgentError("resource-limit", "The design file exceeds safety limits.", { pluginId: PLUGIN_ID, cause: error });
-  }
-  throw new AgentError("invalid-file", "The file is not a readable Figma or Sketch document.", { pluginId: PLUGIN_ID, cause: error });
+  return mapExtractorError(error, PLUGIN_ID, {
+    messages: {
+      "resource-limit": "The design file exceeds safety limits.",
+      "invalid-file": "The file is not a readable Figma or Sketch document.",
+    },
+  });
 }
 
 async function loadDocument(context: ExtractContext): Promise<DesignDocument> {

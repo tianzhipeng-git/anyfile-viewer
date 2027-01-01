@@ -1,7 +1,7 @@
 import {
   AgentError,
   abortError,
-  isViewerAbortError,
+  mapExtractorError,
   markdownDocumentHeader,
   readPagedTextDocument,
   type ExtractContext,
@@ -33,20 +33,22 @@ interface ParsedBook {
 }
 
 function mapError(error: unknown): never {
-  if (error instanceof AgentError || isViewerAbortError(error)) throw error;
-  if (error instanceof MobiDecodeError) {
-    switch (error.code) {
-      case "protected":
-        throw new AgentError("encrypted-file", "DRM-protected MOBI/Kindle books are not supported.", { pluginId: PLUGIN_ID, cause: error });
-      case "resource-limit":
-        throw new AgentError("resource-limit", "The MOBI book exceeds decoder limits.", { pluginId: PLUGIN_ID, cause: error });
-      case "unsupported-environment":
-        throw new AgentError("runtime-unavailable", "The libmobi runtime failed to load.", { pluginId: PLUGIN_ID, cause: error });
-      default:
-        throw new AgentError("invalid-file", "The file is not a readable MOBI book.", { pluginId: PLUGIN_ID, cause: error });
-    }
-  }
-  throw new AgentError("invalid-file", "The file is not a readable MOBI book.", { pluginId: PLUGIN_ID, cause: error });
+  return mapExtractorError(error, PLUGIN_ID, {
+    classify: (err) => {
+      if (!(err instanceof MobiDecodeError)) return undefined;
+      switch (err.code) {
+        case "protected":
+          return new AgentError("encrypted-file", "DRM-protected MOBI/Kindle books are not supported.", { pluginId: PLUGIN_ID, cause: err });
+        case "resource-limit":
+          return new AgentError("resource-limit", "The MOBI book exceeds decoder limits.", { pluginId: PLUGIN_ID, cause: err });
+        case "unsupported-environment":
+          return new AgentError("runtime-unavailable", "The libmobi runtime failed to load.", { pluginId: PLUGIN_ID, cause: err });
+        default:
+          return new AgentError("invalid-file", "The file is not a readable MOBI book.", { pluginId: PLUGIN_ID, cause: err });
+      }
+    },
+    messages: { "invalid-file": "The file is not a readable MOBI book." },
+  });
 }
 
 async function withBook<T>(context: ExtractContext, run: (book: ParsedBook) => Promise<T>): Promise<T> {

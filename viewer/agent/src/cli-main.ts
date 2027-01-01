@@ -195,7 +195,17 @@ export async function runCli(argv: readonly string[]): Promise<number> {
     if (flags.has("json")) {
       process.stdout.write(`${JSON.stringify(listing, null, 2)}\n`);
     } else {
-      process.stdout.write(`${listing.map((item) => `${item.id}\t${item.extensions.map((ext) => `.${ext}`).join(" ")}`).join("\n")}\n`);
+      const formatCaps = (item: (typeof listing)[number]) => {
+        const tags: string[] = [];
+        if (item.extract) tags.push("extract");
+        if (item.sql) tags.push("sql");
+        if (item.openEntry) tags.push("entries");
+        if (item.renderEngines.length > 0) tags.push(`render:${item.renderEngines.join("+")}`);
+        return tags.length > 0 ? tags.join(",") : "-";
+      };
+      const formatExts = (exts: readonly string[]) =>
+        exts.map((ext) => (ext.startsWith(".") || ext === "*" ? ext : `.${ext}`)).join(" ");
+      process.stdout.write(`${listing.map((item) => `${item.id}\t${formatCaps(item)}\t${formatExts(item.extensions)}`).join("\n")}\n`);
     }
     return 0;
   }

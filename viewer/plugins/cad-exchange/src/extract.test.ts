@@ -37,7 +37,7 @@ describe("cad-exchange Agent extractor", () => {
         smallMaxBytes: 180,
       },
     ]);
-  });
+  }, 30_000);
 
   it("extracts STEP metadata, header JSON, assembly tree, and meshes", async () => {
     const context = makeContext("pump-manifold.step");

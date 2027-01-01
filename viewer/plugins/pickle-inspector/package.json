@@ -13,7 +13,7 @@
     "@anyfile/dev-binary-core": "workspace:*",
     "@anyfile/viewer-protocol": "workspace:*",
     "@anyfile/viewer-ui": "workspace:*",
-    "@zip.js/zip.js": "2.8.60"
+    "@anyfile/viewer-zip": "workspace:*"
   },
   "devDependencies": {
     "@anyfile/viewer-test": "workspace:*"

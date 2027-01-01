@@ -1,5 +1,5 @@
 import type { ProbeViewerContext } from "@anyfile/viewer-protocol";
-import { readBookZipCatalog } from "@anyfile/archive-metadata-viewer/zip-catalog";
+import { readBookZipCatalog } from "@anyfile/viewer-zip/catalog";
 export async function probeEpub({ file, signal }: ProbeViewerContext) {
   try {
     const { names } = await readBookZipCatalog(file, signal);

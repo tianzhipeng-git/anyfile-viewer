@@ -1,6 +1,14 @@
 import { parseXmlDocument } from "@anyfile/runtime-assets/xml";
-import { abortError, readBlob } from "@anyfile/viewer-protocol";
-import { BlobReader, ZipReader, type Entry, type FileEntry } from "@zip.js/zip.js/lib/zip-core-custom.js";
+import { abortError } from "@anyfile/viewer-protocol";
+import {
+  SUPPORTED_ZIP_METHODS,
+  isZipFileEntry,
+  openZipReader,
+  readZipEntryChunks,
+  readZipEntryText,
+  type ZipFileEntry,
+  type ZipReader,
+} from "@anyfile/viewer-zip/bounded";
 
 import { XPS_LIMITS } from "./limits";
 import { descendantsNamed } from "./xml";
@@ -8,26 +16,8 @@ import { descendantsNamed } from "./xml";
 export class XpsLimitError extends Error {}
 export class XpsFormatError extends Error {}
 
-const SUPPORTED_METHODS = new Set([0, 8]);
 const PIECE = /^(.*)\/\[(\d+)\](\.last)?\.piece$/;
-const EOCD_SEARCH_BYTES = 22 + 0xffff + 20;
-
-async function hasZipEndRecord(file: Blob, signal: AbortSignal) {
-  const offset = Math.max(0, file.size - EOCD_SEARCH_BYTES);
-  const tail = new Uint8Array(await readBlob(file.slice(offset, file.size), signal));
-  const view = new DataView(tail.buffer, tail.byteOffset, tail.byteLength);
-  for (let index = tail.byteLength - 22; index >= 0; index -= 1) {
-    if (view.getUint32(index, true) === 0x06054b50) return true;
-  }
-  return false;
-}
-
-function concatTwo(a: Uint8Array, b: Uint8Array): Uint8Array {
-  const out = new Uint8Array(a.byteLength + b.byteLength);
-  out.set(a, 0);
-  out.set(b, a.byteLength);
-  return out;
-}
+const onLimitExceeded = () => new XpsLimitError("Package part exceeds the limit.");
 
 export interface Relationship {
   readonly type: string;
@@ -75,7 +65,7 @@ export function decodeXmlText(bytes: Uint8Array) {
 
 /** Read-only view over the OPC/ZIP container, reassembling interleaved `[n].piece` parts. */
 export class XpsPackage {
-  private readonly parts = new Map<string, FileEntry[]>();
+  private readonly parts = new Map<string, ZipFileEntry[]>();
   private readonly relCache = new Map<string, Promise<Relationship[]>>();
 
   private constructor(
@@ -84,16 +74,17 @@ export class XpsPackage {
   ) {}
 
   static async open(file: Blob, signal: AbortSignal) {
-    if (!(await hasZipEndRecord(file, signal))) throw new XpsFormatError("Missing ZIP end of central directory.");
-    const reader = new ZipReader(new BlobReader(file), { useWebWorkers: false, useCompressionStream: true });
+    const reader = await openZipReader(file, signal, {
+      onMissingEocd: () => new XpsFormatError("Missing ZIP end of central directory."),
+    });
     const pkg = new XpsPackage(reader, signal);
     try {
-      const pieces = new Map<string, { index: number; last: boolean; entry: FileEntry }[]>();
+      const pieces = new Map<string, { index: number; last: boolean; entry: ZipFileEntry }[]>();
       let count = 0;
       for await (const entry of reader.getEntriesGenerator()) {
-        if (signal.aborted) throw new DOMException("Viewer operation aborted.", "AbortError");
+        if (signal.aborted) throw abortError();
         if (++count > XPS_LIMITS.entries) throw new XpsLimitError("Too many package entries.");
-        if (!isFile(entry)) continue;
+        if (!isZipFileEntry(entry)) continue;
         const piece = PIECE.exec(entry.filename);
         if (piece) {
           const key = partKey(piece[1]!);
@@ -148,80 +139,19 @@ export class XpsPackage {
   /** Streams and decodes an XML part (single or interleaved `.piece` entries) directly without a full raw buffer copy. */
   async text(part: string, limit = XPS_LIMITS.xmlBytes): Promise<string> {
     const entries = this.entries(part, limit);
-    let total = 0;
-    let decoder: TextDecoder | undefined;
-    let pending: Uint8Array | undefined;
-    const parts: string[] = [];
-
-    const feed = (chunk: Uint8Array) => {
-      if (!decoder) {
-        const combined = pending ? concatTwo(pending, chunk) : chunk;
-        if (combined.byteLength < 2) {
-          pending = combined.slice();
-          return;
-        }
-        pending = undefined;
-        if (combined[0] === 0xff && combined[1] === 0xfe) {
-          decoder = new TextDecoder("utf-16le");
-          parts.push(decoder.decode(combined.subarray(2), { stream: true }));
-          return;
-        }
-        if (combined[0] === 0xfe && combined[1] === 0xff) {
-          decoder = new TextDecoder("utf-16be");
-          parts.push(decoder.decode(combined.subarray(2), { stream: true }));
-          return;
-        }
-        if (combined[0] === 0x3c && combined[1] === 0x00) {
-          decoder = new TextDecoder("utf-16le");
-          parts.push(decoder.decode(combined, { stream: true }));
-          return;
-        }
-        if (combined[0] === 0x00 && combined[1] === 0x3c) {
-          decoder = new TextDecoder("utf-16be");
-          parts.push(decoder.decode(combined, { stream: true }));
-          return;
-        }
-        decoder = new TextDecoder("utf-8");
-        parts.push(decoder.decode(combined, { stream: true }));
-        return;
-      }
-      parts.push(decoder.decode(chunk, { stream: true }));
-    };
-
-    for (const entry of entries) {
-      const output = new WritableStream<Uint8Array>({
-        write: (chunk) => {
-          if (this.signal.aborted) throw abortError();
-          total += chunk.byteLength;
-          if (total > limit) throw new XpsLimitError("Package part exceeds the limit.");
-          if (chunk.byteLength > 0) feed(chunk);
-        },
-      });
-      await entry.getData(output, { signal: this.signal });
-      if (this.signal.aborted) throw abortError();
-    }
-    if (pending) return new TextDecoder("utf-8").decode(pending);
-    if (decoder) parts.push(decoder.decode());
-    return parts.join("");
+    return readZipEntryText(entries, limit, this.signal, { detectUtf16: true, onLimitExceeded });
   }
 
   private async readChunks(part: string, limit: number): Promise<Uint8Array<ArrayBuffer>[]> {
     const entries = this.entries(part, limit);
     const chunks: Uint8Array<ArrayBuffer>[] = [];
-    let total = 0;
+    let remaining = limit;
     for (const entry of entries) {
-      const output = new WritableStream<Uint8Array>({
-        write: (chunk) => {
-          if (this.signal.aborted) throw abortError();
-          total += chunk.byteLength;
-          if (total > limit) throw new XpsLimitError("Package part exceeds the limit.");
-          const copy = new Uint8Array(chunk.byteLength);
-          copy.set(chunk);
-          chunks.push(copy);
-        },
-      });
-      await entry.getData(output, { signal: this.signal });
-      if (this.signal.aborted) throw abortError();
+      const pieceChunks = await readZipEntryChunks(entry, remaining, this.signal, { onLimitExceeded });
+      for (const chunk of pieceChunks) {
+        remaining -= chunk.byteLength;
+        chunks.push(chunk);
+      }
     }
     return chunks;
   }
@@ -259,14 +189,10 @@ export class XpsPackage {
     if (!entries) throw new XpsFormatError(`Missing package part ${part}.`);
     let size = 0;
     for (const entry of entries) {
-      if (entry.encrypted || !SUPPORTED_METHODS.has(entry.compressionMethod)) throw new XpsFormatError("Unsupported ZIP entry.");
+      if (entry.encrypted || !SUPPORTED_ZIP_METHODS.has(entry.compressionMethod)) throw new XpsFormatError("Unsupported ZIP entry.");
       size += entry.uncompressedSize;
     }
-    if (size > limit) throw new XpsLimitError("Package part exceeds the limit.");
+    if (size > limit) throw onLimitExceeded();
     return entries;
   }
-}
-
-function isFile(entry: Entry): entry is FileEntry {
-  return !entry.directory;
 }

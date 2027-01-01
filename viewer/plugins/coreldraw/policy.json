@@ -1,4 +1,16 @@
 {
+  "domain": "images",
+  "fileKind": "design",
+  "pwa": {
+    "group": "images-design-fonts",
+    "accept": {
+      "application/vnd.corel-draw": [
+        ".cdr",
+        ".cdt",
+        ".cmx"
+      ]
+    }
+  },
   "runtimeSets": [
     {
       "id": "libcdr",

@@ -1,16 +1,18 @@
 import "./dom-matrix-polyfill";
 import {
   AgentError,
-  HARD_READ_MAX_BYTES,
   abortError,
-  isViewerAbortError,
+  createSessionExtractor,
+  mapExtractorError,
   markdownDocumentHeader,
-  paginateLines,
   paginateText,
   readBlob,
+  readFilteredLines,
   readPagedTextDocument,
-  type ExtractedEntryFile,
+  type BinarySource,
   type ExtractContext,
+  type ExtractedEntryFile,
+  type ExtractorSession,
   type InspectPayload,
   type JsonValue,
   type ReadParams,
@@ -77,25 +79,42 @@ async function hasPdfTrailer(context: ExtractContext) {
 
 /** Feeds pdf.js range requests from `BinarySource` instead of loading the whole file. */
 class SourceRangeTransport extends PDFDataRangeTransport {
-  constructor(private readonly context: ExtractContext, private readonly onError: (error: unknown) => void) {
-    super(context.source.size, null);
+  constructor(
+    private readonly source: BinarySource,
+    private readonly sessionSignal: AbortSignal,
+    private readonly onError: (error: unknown) => void,
+  ) {
+    super(source.size, null);
   }
   override requestDataRange(begin: number, end: number) {
-    this.context.source.read(begin, end - begin, this.context.signal)
+    this.source.read(begin, end - begin, this.sessionSignal)
       .then((chunk) => this.onDataRange(begin, chunk))
       .catch(this.onError);
   }
 }
 
 function mapError(error: unknown): never {
-  if (error instanceof AgentError || isViewerAbortError(error)) throw error;
-  if (error instanceof Error && error.name === "PasswordException") {
-    throw new AgentError("encrypted-file", "The PDF is password protected.", { pluginId: PLUGIN_ID, cause: error });
-  }
-  throw new AgentError("invalid-file", "The file is not a readable PDF document.", { pluginId: PLUGIN_ID, cause: error });
+  return mapExtractorError(error, PLUGIN_ID, {
+    classify: (err) =>
+      err instanceof Error && err.name === "PasswordException"
+        ? new AgentError("encrypted-file", "The PDF is password protected.", { pluginId: PLUGIN_ID, cause: err })
+        : undefined,
+    messages: { "invalid-file": "The file is not a readable PDF document." },
+  });
 }
 
-async function withDocument<T>(context: ExtractContext, run: (doc: PDFDocumentProxy) => Promise<T>): Promise<T> {
+async function destroyTaskBounded(task: ReturnType<typeof getDocument>): Promise<void> {
+  // A worker parked on an unresolved range read never answers `Terminate`; cap the wait so we never hang.
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<void>((resolve) => { timer = setTimeout(resolve, DESTROY_TIMEOUT_MS); });
+  try {
+    await Promise.race([task.destroy(), timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function openPdfSession(context: ExtractContext): Promise<ExtractorSession> {
   if (context.signal.aborted) throw abortError();
   if (context.source.size > MAX_INPUT_BYTES) {
     throw new AgentError("resource-limit", "The PDF exceeds the 2 GiB safety limit.", { pluginId: PLUGIN_ID });
@@ -107,12 +126,16 @@ async function withDocument<T>(context: ExtractContext, run: (doc: PDFDocumentPr
     throw new AgentError("invalid-file", "The file is not a readable PDF document.", { pluginId: PLUGIN_ID });
   }
   await ensureMainThreadWorker();
-  let rejectRead!: (error: unknown) => void;
-  const readFailed = new Promise<never>((_, reject) => { rejectRead = reject; });
-  readFailed.catch(() => undefined);
+
+  const sessionAbort = new AbortController();
+  const activeRejects = new Set<(error: unknown) => void>();
+  const dispatchError = (error: unknown) => {
+    for (const reject of [...activeRejects]) reject(error);
+  };
+
   const vendorBase = `pdfjs/${version}/`;
   const task = getDocument({
-    range: new SourceRangeTransport(context, rejectRead),
+    range: new SourceRangeTransport(context.source, sessionAbort.signal, dispatchError),
     disableAutoFetch: true,
     disableStream: true,
     disableFontFace: true,
@@ -126,26 +149,142 @@ async function withDocument<T>(context: ExtractContext, run: (doc: PDFDocumentPr
     BinaryDataFactory: vendorDataFactory(context),
   } as Parameters<typeof getDocument>[0]);
   // A password prompt cannot be answered here: fail fast instead of waiting forever.
-  task.onPassword = () => rejectRead(Object.assign(new Error("Password required."), { name: "PasswordException" }));
-  const onAbort = () => rejectRead(abortError());
-  context.signal.addEventListener("abort", onAbort, { once: true });
-  try {
-    const doc = await Promise.race([task.promise, readFailed]);
-    return await Promise.race([run(doc), readFailed]);
-  } catch (error) {
-    if (context.signal.aborted) throw abortError();
-    return mapError(error);
-  } finally {
-    context.signal.removeEventListener("abort", onAbort);
-    // A worker parked on an unresolved range read never answers `Terminate`; cap the wait so we never hang.
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const timeout = new Promise<void>((resolve) => { timer = setTimeout(resolve, DESTROY_TIMEOUT_MS); });
+  task.onPassword = () => dispatchError(Object.assign(new Error("Password required."), { name: "PasswordException" }));
+
+  const runCall = async <T>(signal: AbortSignal, fn: () => Promise<T>): Promise<T> => {
+    if (signal.aborted) throw abortError();
+    let rejectCall!: (error: unknown) => void;
+    const failed = new Promise<never>((_, reject) => { rejectCall = reject; });
+    failed.catch(() => undefined);
+    activeRejects.add(rejectCall);
+    const onAbort = () => rejectCall(abortError());
+    signal.addEventListener("abort", onAbort, { once: true });
     try {
-      await Promise.race([task.destroy(), timeout]);
+      return await Promise.race([fn(), failed]);
+    } catch (error) {
+      if (signal.aborted) throw abortError();
+      return mapError(error);
     } finally {
-      clearTimeout(timer);
+      activeRejects.delete(rejectCall);
+      signal.removeEventListener("abort", onAbort);
     }
+  };
+
+  let doc: PDFDocumentProxy;
+  try {
+    doc = await runCall(context.signal, () => task.promise);
+  } catch (error) {
+    sessionAbort.abort();
+    await destroyTaskBounded(task);
+    throw error;
   }
+
+  let disposed = false;
+  const fileName = context.file.name;
+  const fileSize = context.source.size;
+
+  return {
+    inspect: (signal): Promise<InspectPayload> =>
+      runCall(signal, async () => {
+        const info = await documentInfo(doc);
+        const sizes: string[] = [];
+        const pagesWithText: number[] = [];
+        for (let index = 0; index < Math.min(doc.numPages, MAX_PAGE_SIZES); index += 1) {
+          if (signal.aborted) throw abortError();
+          const page = await doc.getPage(index + 1);
+          const { width, height } = page.getViewport({ scale: 1 });
+          sizes.push(`${Math.round(width)} x ${Math.round(height)} pt`);
+          const content = await page.getTextContent();
+          if (content.items.some((item) => "str" in item && item.str.trim())) pagesWithText.push(index + 1);
+          page.cleanup();
+        }
+        const outline = await outlineTitles(doc);
+        const formFields = await readFormFields(doc);
+        const annotationScan = await readAnnotations(doc, signal, { maxPages: MAX_PAGE_SIZES });
+        const { annotations } = annotationScan;
+        const attachments = await readAttachments(doc);
+        const metadata: Record<string, JsonValue> = {
+          pageCount: doc.numPages,
+          pdfVersion: typeof info.PDFFormatVersion === "string" ? info.PDFFormatVersion : null,
+          encrypted: typeof info.EncryptFilterName === "string",
+          documentInfo: infoFields(info),
+          pageSizes: [...new Set(sizes)],
+          // Page sizes, text presence, and inspect-time annotations are sampled from the first pages only.
+          sampledPages: sizes.length,
+          sampledPagesWithText: pagesWithText.length,
+          outline,
+          ...(formFields.length ? { formFieldCount: formFields.length, formFields } : {}),
+          ...(annotations.length ? { annotationCount: annotations.length, annotations } : {}),
+          ...(annotationScan.partial ? { annotationsScannedPages: annotationScan.scannedPages, annotationsPartial: true } : {}),
+          ...(attachments.length ? { attachmentCount: attachments.length, attachments } : {}),
+          sizeBytes: fileSize,
+        };
+        const targets: TargetEntry[] = Array.from({ length: doc.numPages }, (_, index) => ({
+          id: `page:${index + 1}`,
+          title: `Page ${index + 1}`,
+          kind: "page",
+        }));
+        if (formFields.length) targets.push({ id: FORM_TARGET, title: `Form fields (${formFields.length})`, kind: "form" });
+        if (annotations.length) {
+          const countLabel = annotationScan.partial ? `${annotations.length}+` : `${annotations.length}`;
+          targets.push({ id: ANNOTATIONS_TARGET, title: `Annotations (${countLabel})`, kind: "annotations" });
+        }
+        for (const attachment of attachments) {
+          targets.push({ id: `${ATTACHMENT_PREFIX}${attachment.id}`, title: attachment.name, kind: "attachment" });
+        }
+        return { metadata, targets };
+      }),
+
+    read: (params: ReadParams, signal): Promise<ReadResult> =>
+      runCall(signal, async () => {
+        if (params.target === FORM_TARGET) {
+          const fields = await readFormFields(doc);
+          if (!fields.length) throw new AgentError("target-not-found", `Target not found: "${params.target}".`, { pluginId: PLUGIN_ID });
+          return paginateExtras(formFieldsMarkdown(fields), params);
+        }
+        if (params.target === ANNOTATIONS_TARGET) {
+          const { annotations } = await readAnnotations(doc, signal);
+          if (!annotations.length) throw new AgentError("target-not-found", `Target not found: "${params.target}".`, { pluginId: PLUGIN_ID });
+          return paginateExtras(annotationsMarkdown(annotations), params);
+        }
+        const info = await documentInfo(doc);
+        const { Title, ...fields } = infoFields(info);
+        return readPagedTextDocument({
+          pageCount: doc.numPages,
+          header: () => markdownDocumentHeader(Title ?? fileName, fields),
+          page: (index) => pageMarkdown(doc, index, signal),
+        }, params, PLUGIN_ID);
+      }),
+
+    openEntry: (params: { readonly entry: string; readonly maxBytes: number }, signal): Promise<ExtractedEntryFile> =>
+      runCall(signal, async () => {
+        const id = params.entry.startsWith(ATTACHMENT_PREFIX) ? params.entry.slice(ATTACHMENT_PREFIX.length) : params.entry;
+        const attachments = await readAttachments(doc);
+        const attachment = attachments.find((item) => item.id === id || item.name === id);
+        if (!attachment) {
+          throw new AgentError("target-not-found", `PDF attachment not found: "${params.entry}".`, { pluginId: PLUGIN_ID });
+        }
+        const bytes = await doc.getAttachmentContent(attachment.id);
+        if (!bytes) {
+          throw new AgentError("invalid-file", `PDF attachment has no content: "${attachment.name}".`, { pluginId: PLUGIN_ID });
+        }
+        if (bytes.byteLength > params.maxBytes) {
+          throw new AgentError(
+            "resource-limit",
+            `PDF attachment "${attachment.name}" exceeds the ${params.maxBytes} byte extraction limit.`,
+            { pluginId: PLUGIN_ID },
+          );
+        }
+        return { name: attachment.name, bytes };
+      }),
+
+    async dispose(): Promise<void> {
+      if (disposed) return;
+      disposed = true;
+      sessionAbort.abort();
+      await destroyTaskBounded(task);
+    },
+  };
 }
 
 interface TextRun { readonly str: string; readonly transform: readonly number[]; readonly height: number; readonly hasEOL?: boolean }
@@ -207,110 +346,10 @@ async function outlineTitles(doc: PDFDocumentProxy) {
 
 /** Pages a markdown extras block (form fields / annotations) by byte offset, honouring `filter`. */
 function paginateExtras(text: string, params: ReadParams): ReadResult {
-  const maxBytes = Math.min(params.maxBytes, HARD_READ_MAX_BYTES);
-  const needle = params.filter?.trim().toLowerCase();
-  if (!needle) return paginateText(text, params.cursor, maxBytes, "markdown", PLUGIN_ID);
-  const lines = text.split("\n").filter((line) => line.toLowerCase().includes(needle));
-  return { contentType: "markdown", ...paginateLines(lines, params.cursor, maxBytes, PLUGIN_ID), filterApplied: true };
+  if (params.filter?.trim()) return readFilteredLines(text.split("\n"), params, PLUGIN_ID);
+  return paginateText(text, params.cursor, params.maxBytes, "markdown", PLUGIN_ID);
 }
 
-const pdfExtractor: StructuredExtractor = {
-  inspect(context: ExtractContext): Promise<InspectPayload> {
-    return withDocument(context, async (doc) => {
-      const info = await documentInfo(doc);
-      const sizes: string[] = [];
-      const pagesWithText: number[] = [];
-      for (let index = 0; index < Math.min(doc.numPages, MAX_PAGE_SIZES); index += 1) {
-        if (context.signal.aborted) throw abortError();
-        const page = await doc.getPage(index + 1);
-        const { width, height } = page.getViewport({ scale: 1 });
-        sizes.push(`${Math.round(width)} x ${Math.round(height)} pt`);
-        const content = await page.getTextContent();
-        if (content.items.some((item) => "str" in item && item.str.trim())) pagesWithText.push(index + 1);
-        page.cleanup();
-      }
-      const outline = await outlineTitles(doc);
-      const formFields = await readFormFields(doc);
-      const annotationScan = await readAnnotations(doc, context.signal, { maxPages: MAX_PAGE_SIZES });
-      const { annotations } = annotationScan;
-      const attachments = await readAttachments(doc);
-      const metadata: Record<string, JsonValue> = {
-        pageCount: doc.numPages,
-        pdfVersion: typeof info.PDFFormatVersion === "string" ? info.PDFFormatVersion : null,
-        encrypted: typeof info.EncryptFilterName === "string",
-        documentInfo: infoFields(info),
-        pageSizes: [...new Set(sizes)],
-        // Page sizes, text presence, and inspect-time annotations are sampled from the first pages only.
-        sampledPages: sizes.length,
-        sampledPagesWithText: pagesWithText.length,
-        outline,
-        ...(formFields.length ? { formFieldCount: formFields.length, formFields } : {}),
-        ...(annotations.length ? { annotationCount: annotations.length, annotations } : {}),
-        ...(annotationScan.partial ? { annotationsScannedPages: annotationScan.scannedPages, annotationsPartial: true } : {}),
-        ...(attachments.length ? { attachmentCount: attachments.length, attachments } : {}),
-        sizeBytes: context.source.size,
-      };
-      const targets: TargetEntry[] = Array.from({ length: doc.numPages }, (_, index) => ({
-        id: `page:${index + 1}`,
-        title: `Page ${index + 1}`,
-        kind: "page",
-      }));
-      if (formFields.length) targets.push({ id: FORM_TARGET, title: `Form fields (${formFields.length})`, kind: "form" });
-      if (annotations.length) {
-        const countLabel = annotationScan.partial ? `${annotations.length}+` : `${annotations.length}`;
-        targets.push({ id: ANNOTATIONS_TARGET, title: `Annotations (${countLabel})`, kind: "annotations" });
-      }
-      for (const attachment of attachments) {
-        targets.push({ id: `${ATTACHMENT_PREFIX}${attachment.id}`, title: attachment.name, kind: "attachment" });
-      }
-      return { metadata, targets };
-    });
-  },
-
-  read(context: ExtractContext, params: ReadParams): Promise<ReadResult> {
-    return withDocument(context, async (doc) => {
-      if (params.target === FORM_TARGET) {
-        const fields = await readFormFields(doc);
-        if (!fields.length) throw new AgentError("target-not-found", `Target not found: "${params.target}".`, { pluginId: PLUGIN_ID });
-        return paginateExtras(formFieldsMarkdown(fields), params);
-      }
-      if (params.target === ANNOTATIONS_TARGET) {
-        const { annotations } = await readAnnotations(doc, context.signal);
-        if (!annotations.length) throw new AgentError("target-not-found", `Target not found: "${params.target}".`, { pluginId: PLUGIN_ID });
-        return paginateExtras(annotationsMarkdown(annotations), params);
-      }
-      const info = await documentInfo(doc);
-      const { Title, ...fields } = infoFields(info);
-      return readPagedTextDocument({
-        pageCount: doc.numPages,
-        header: () => markdownDocumentHeader(Title ?? context.file.name, fields),
-        page: (index) => pageMarkdown(doc, index, context.signal),
-      }, params, PLUGIN_ID);
-    });
-  },
-
-  openEntry(context: ExtractContext, params: { readonly entry: string; readonly maxBytes: number }): Promise<ExtractedEntryFile> {
-    return withDocument(context, async (doc) => {
-      const id = params.entry.startsWith(ATTACHMENT_PREFIX) ? params.entry.slice(ATTACHMENT_PREFIX.length) : params.entry;
-      const attachments = await readAttachments(doc);
-      const attachment = attachments.find((item) => item.id === id || item.name === id);
-      if (!attachment) {
-        throw new AgentError("target-not-found", `PDF attachment not found: "${params.entry}".`, { pluginId: PLUGIN_ID });
-      }
-      const bytes = await doc.getAttachmentContent(attachment.id);
-      if (!bytes) {
-        throw new AgentError("invalid-file", `PDF attachment has no content: "${attachment.name}".`, { pluginId: PLUGIN_ID });
-      }
-      if (bytes.byteLength > params.maxBytes) {
-        throw new AgentError(
-          "resource-limit",
-          `PDF attachment "${attachment.name}" exceeds the ${params.maxBytes} byte extraction limit.`,
-          { pluginId: PLUGIN_ID },
-        );
-      }
-      return { name: attachment.name, bytes };
-    });
-  },
-};
+const pdfExtractor: StructuredExtractor = createSessionExtractor(openPdfSession, { openEntry: true });
 
 export default pdfExtractor;

@@ -1,11 +1,16 @@
 import { ViewerError, abortError } from "@anyfile/viewer-protocol";
+import {
+  CENTRAL_DIRECTORY_SIGNATURE,
+  LOCAL_FILE_HEADER_SIGNATURE,
+  MAX_ZIP_COMMENT_LENGTH,
+  findEocdOffset,
+} from "@anyfile/viewer-zip/eocd";
 
 import { FileByteSource, type ArrayByteSource } from "./source";
 
-const EOCD_SIGNATURE = 0x06054b50;
-const CENTRAL_SIGNATURE = 0x02014b50;
-const LOCAL_SIGNATURE = 0x04034b50;
-const MAX_COMMENT_BYTES = 0xffff;
+const CENTRAL_SIGNATURE = CENTRAL_DIRECTORY_SIGNATURE;
+const LOCAL_SIGNATURE = LOCAL_FILE_HEADER_SIGNATURE;
+const MAX_COMMENT_BYTES = MAX_ZIP_COMMENT_LENGTH;
 const MAX_DIRECTORY_BYTES = 32 * 1024 * 1024;
 const MAX_ENTRIES = 10_000;
 const MAX_PATH_BYTES = 16 * 1024;
@@ -38,14 +43,7 @@ export async function readNpzEntries(file: File, signal: AbortSignal): Promise<r
   const tailLength = Math.min(file.size, 22 + MAX_COMMENT_BYTES);
   const tailStart = file.size - tailLength;
   const tail = await source.read(tailStart, tailLength);
-  let eocd = -1;
-  for (let offset = tail.length - 22; offset >= 0; offset -= 1) {
-    if (view(tail).getUint32(offset, true) === EOCD_SIGNATURE &&
-        offset + 22 + view(tail).getUint16(offset + 20, true) === tail.length) {
-      eocd = offset;
-      break;
-    }
-  }
+  const eocd = findEocdOffset(tail);
   if (eocd < 0) invalid("找不到 ZIP 中央目录尾记录");
   const tailView = view(tail);
   const entryCount = tailView.getUint16(eocd + 10, true);

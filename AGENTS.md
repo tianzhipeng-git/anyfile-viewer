@@ -16,12 +16,12 @@
 # 代码地图
 | 路径 | 内容 |
 |---|---|
-| `viewer/plugins/<dir>/` | 每个查看器插件一个 pnpm 包；含 `policy.json`（运行时资产声明）、`README.md`、`examples/` 真实样例及可选 `./extract` |
+| `viewer/plugins/<dir>/` | 每个查看器插件一个 pnpm 包；含 `policy.json`（声明 `domain`/`fileKind`/`pwa`/`runtimeSets`）、`README.md`、`examples/` 真实样例及可选 `./extract` |
 | `viewer/registry/` | `@anyfile/viewer-registry`：双宿主共享的插件路由顺序、`manifest` 与 `./probe` 表 |
 | `viewer/agent/` | `@anyfile/agent`：AI Agent 本地宿主（CLI、MCP stdio、`worker_threads` 执行池、单一 Vite `renderer-host`）；构建产物 `dist/` 即 npm 包 `anyfile-cli`，发布流程见其 README |
 | `skills/anyfile/` | 对外 Agent Skill 唯一源文件；随构建复制进 `dist/`，用 `pnpm sync:skills` 同步到 `anyfile-skills` 仓库（`npx skills add` 与 Claude Code 插件市场的安装源，本仓库体积过大不适合作安装源） |
 | `viewer/*`（protocol、ui、rendering*、runtime-assets、testing…） | 共享包，不注册为插件 |
-| `src/lib/viewer-registrations.ts` | Web 宿主按领域绑定浏览器动态 `load()` |
+| `src/lib/viewer-registrations.ts` | Web 宿主按领域绑定浏览器动态 `load()`（由 `pnpm generate:plugins` 自动生成） |
 | `src/content/` | 站点格式页、插件页、SEO 文案 |
 | `viewer/plugin-policies.json` | 全局 bundle / 运行时资产预算（按插件策略在各插件 `policy.json`） |
 | `scripts/` | 资产准备、`/vendor/` 清单、门禁检查；`tools/` 自建 WASM 配方；`third_party/` 审核后的二进制产物 |
@@ -30,6 +30,7 @@
 | 命令 | 内容 | 何时 |
 |---|---|---|
 | `pnpm check` | check:repo + lint + typecheck + 全部测试（约 1 分钟） | 每次合并前 |
+| `pnpm generate:plugins` | 根据各插件 `policy.json` 与 `manifest.ts` 生成 Web 注册表、站点 Manifest、文件树分类与 PWA 映射 | 新增/修改插件 `policy.json` 或 `manifest.ts` 时 |
 | `pnpm build` | generate:agent + 资产准备 + Next 构建 + bundle/资产预算（约 1.5 分钟） | 改动注册、依赖、Worker/WASM、资产、`next.config.ts` 时；CI 每次都跑 |
 | `pnpm --filter @anyfile/agent build` | 构建 npm 包 `anyfile-cli`（`viewer/agent/dist`：CLI/MCP、`./extract` chunks、`renderer-host`、SKILL.md） | 改动 `viewer/agent` 或 `./extract` 打包边界时 |
 | `pnpm test viewer/plugins/<dir>` | 单个插件测试 | 开发循环 |

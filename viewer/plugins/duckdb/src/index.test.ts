@@ -80,7 +80,10 @@ describe("DuckDB data viewer", () => {
     ]);
     mockedCreateSession.mockResolvedValue(session);
     const context = testContext();
-    const controller = await duckdbViewer.open(context.context);
+    const reportPreview = vi.fn();
+    const controller = await duckdbViewer.open({ ...context.context, reportPreview });
+
+    expect(reportPreview).toHaveBeenCalledExactlyOnceWith({ outcome: "success", kind: "structure" });
 
     expect(context.container.textContent).toContain("Ada");
     expect(context.container.textContent).toContain("VARCHAR");
@@ -167,7 +170,10 @@ describe("DuckDB data viewer", () => {
     const session = mockSession();
     mockedCreateSession.mockResolvedValue(session);
     const context = testContext();
-    const controller = await duckdbViewer.open(context.context);
+    const reportPreview = vi.fn();
+    const controller = await duckdbViewer.open({ ...context.context, reportPreview });
+
+    expect(reportPreview).toHaveBeenCalledExactlyOnceWith({ outcome: "success", kind: "structure" });
 
     context.abortController.abort();
     await vi.waitFor(() => expect(session.dispose).toHaveBeenCalledOnce());

@@ -13,8 +13,7 @@
     "@anyfile/general-raster-viewer": "workspace:*",
     "@anyfile/viewer-protocol": "workspace:*",
     "@anyfile/viewer-rendering": "workspace:*",
-    "@zip.js/zip.js": "2.8.60",
-    "jpeg-js": "0.4.4",
+    "@anyfile/viewer-zip": "workspace:*",
     "webp-wasm": "1.0.6"
   },
   "devDependencies": {

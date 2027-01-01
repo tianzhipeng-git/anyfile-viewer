@@ -1,4 +1,42 @@
 {
+  "domain": "developer",
+  "fileKind": "archive",
+  "pwa": {
+    "group": "archives",
+    "accept": {
+      "application/zip": [
+        ".zip"
+      ],
+      "application/vnd.rar": [
+        ".rar"
+      ],
+      "application/x-tar": [
+        ".tar"
+      ],
+      "application/gzip": [
+        ".gz",
+        ".tgz"
+      ],
+      "application/x-xz": [
+        ".xz",
+        ".txz"
+      ],
+      "application/zstd": [
+        ".zst",
+        ".tzst"
+      ],
+      "application/x-bzip2": [
+        ".bz2",
+        ".tbz2"
+      ],
+      "application/x-lz4": [
+        ".lz4"
+      ],
+      "application/x-brotli": [
+        ".br"
+      ]
+    }
+  },
   "runtimeSets": [
     {
       "id": "comic-archive",

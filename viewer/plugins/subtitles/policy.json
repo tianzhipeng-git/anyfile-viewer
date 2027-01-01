@@ -1,3 +1,29 @@
 {
+  "domain": "media",
+  "fileKind": "document",
+  "pwa": {
+    "group": "video-audio",
+    "accept": {
+      "application/x-subrip": [
+        ".srt"
+      ],
+      "text/vtt": [
+        ".vtt"
+      ],
+      "text/x-ssa": [
+        ".ass",
+        ".ssa"
+      ],
+      "application/ttml+xml": [
+        ".ttml",
+        ".dfxp"
+      ],
+      "text/plain": [
+        ".lrc",
+        ".sbv",
+        ".sub"
+      ]
+    }
+  },
   "runtimeSets": []
 }

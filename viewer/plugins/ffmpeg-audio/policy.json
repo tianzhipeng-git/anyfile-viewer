@@ -1,4 +1,18 @@
 {
+  "domain": "media",
+  "fileKind": "audio",
+  "pwa": {
+    "group": "video-audio",
+    "accept": {
+      "audio/aiff": [
+        ".aif",
+        ".aiff"
+      ],
+      "audio/x-ms-wma": [
+        ".wma"
+      ]
+    }
+  },
   "runtimeSets": [
     {
       "id": "ffmpeg-playback",

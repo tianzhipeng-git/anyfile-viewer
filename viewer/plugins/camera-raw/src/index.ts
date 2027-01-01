@@ -25,7 +25,7 @@ function copyFor(locale: OpenViewerContext["locale"]) {
 }
 
 async function openCameraRaw(context: OpenViewerContext): Promise<ViewerController> {
-  const { file, signal, container, reportProgress } = context;
+  const { file, signal, container, reportProgress, reportPreview } = context;
   const copy = copyFor(context.locale);
   let root: HTMLElement | undefined; let elements: CameraRawElements | undefined; let viewport: RawBitmapViewport | undefined; let decoder: RawDecoder | undefined;
   let previewBitmap: ImageBitmap | undefined; let developedBitmap: ImageBitmap | undefined; let disposed = false; let previewClick: (() => void) | undefined; let developedClick: (() => void) | undefined;
@@ -67,7 +67,9 @@ async function openCameraRaw(context: OpenViewerContext): Promise<ViewerControll
     previewClick = () => show("preview"); developedClick = () => show("developed"); elements.preview.addEventListener("click", previewClick); elements.developed.addEventListener("click", developedClick);
     if (previewBitmap) { elements.preview.hidden = false; show("preview"); void develop(); } else { await develop(); if (!developedBitmap) throw new ViewerError("invalid-file", copy.invalid); }
     if (signal.aborted) throw abortError();
-    signal.addEventListener("abort", dispose, { once: true }); reportProgress({ stage: "ready", message: previewBitmap ? copy.readyPreview : copy.readyDeveloped }); return { dispose };
+    signal.addEventListener("abort", dispose, { once: true }); reportProgress({ stage: "ready", message: previewBitmap ? copy.readyPreview : copy.readyDeveloped });
+    if (!disposed && !signal.aborted) reportPreview?.({ outcome: "success", kind: "static" });
+    return { dispose };
   } catch (error) {
     dispose();
     if (error instanceof DOMException && error.name === "AbortError") throw error;

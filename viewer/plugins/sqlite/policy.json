@@ -1,4 +1,16 @@
 {
+  "domain": "developer",
+  "fileKind": "database",
+  "pwa": {
+    "group": "spreadsheets-data",
+    "accept": {
+      "application/vnd.sqlite3": [
+        ".sqlite",
+        ".sqlite3",
+        ".db"
+      ]
+    }
+  },
   "runtimeSets": [
     {
       "id": "sqljs",

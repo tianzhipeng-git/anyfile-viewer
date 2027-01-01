@@ -1,7 +1,7 @@
 import {
   AgentError,
   abortError,
-  isViewerAbortError,
+  mapExtractorError,
   markdownDocumentHeader,
   readPagedTextDocument,
   type ExtractContext,
@@ -21,11 +21,13 @@ import { extractPageText } from "./text";
 const PLUGIN_ID = "ofd-reader";
 
 function mapError(error: unknown): never {
-  if (error instanceof AgentError || isViewerAbortError(error)) throw error;
-  if (error instanceof OfdLimitError) {
-    throw new AgentError("resource-limit", "The OFD document exceeds safety limits.", { pluginId: PLUGIN_ID, cause: error });
-  }
-  throw new AgentError("invalid-file", "The file is not a readable OFD document.", { pluginId: PLUGIN_ID, cause: error });
+  return mapExtractorError(error, PLUGIN_ID, {
+    classify: (err) =>
+      err instanceof OfdLimitError
+        ? new AgentError("resource-limit", "The OFD document exceeds safety limits.", { pluginId: PLUGIN_ID, cause: err })
+        : undefined,
+    messages: { "invalid-file": "The file is not a readable OFD document." },
+  });
 }
 
 async function withDocument<T>(

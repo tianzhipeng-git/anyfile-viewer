@@ -1,8 +1,10 @@
 import {
   AgentError,
   abortError,
+  createSessionExtractor,
   markdownDocumentHeader,
   type ExtractContext,
+  type ExtractorSession,
   type InspectPayload,
   type ReadParams,
   type ReadResult,
@@ -514,82 +516,83 @@ function buildTargets(doc: WordDocumentModel): TargetEntry[] {
   return targets;
 }
 
-const wordExtractor: StructuredExtractor = {
-  async inspect(context: ExtractContext): Promise<InspectPayload> {
-    const doc = await loadWordDocument(context);
-    const entryList = embeddedEntryTargets(doc.embeddedFiles);
-    return {
-      metadata: {
-        title: doc.properties.title ?? null,
-        author: doc.properties.creator ?? null,
-        subject: doc.properties.subject ?? null,
-        description: doc.properties.description ?? null,
-        keywords: doc.properties.keywords ?? null,
-        lastModifiedBy: doc.properties.lastModifiedBy ?? null,
-        created: doc.properties.created ?? null,
-        modified: doc.properties.modified ?? null,
-        application: doc.properties.application ?? null,
-        headingCount: doc.sections.length,
-        paragraphCount: doc.paragraphCount,
-        tableCount: doc.tables.length,
-        commentCount: doc.comments.length,
-        footnoteCount: doc.footnotes.length,
-        endnoteCount: doc.endnotes.length,
-        embeddedFileCount: doc.embeddedFiles.length,
-        outline: doc.sections.slice(0, MAX_OUTLINE_METADATA).map((section) => ({
-          level: section.level,
-          title: section.title,
-          targetId: section.id,
-        })),
-        sizeBytes: context.source.size,
-      },
-      targets: [...buildTargets(doc), ...entryList.targets],
-      ...(entryList.truncated ? { targetsTruncated: true } : {}),
-    };
-  },
+async function openWordSession(context: ExtractContext): Promise<ExtractorSession> {
+  const doc = await loadWordDocument(context);
+  const fileName = context.file.name;
+  const fileSize = context.source.size;
 
-  async read(context: ExtractContext, params: ReadParams): Promise<ReadResult> {
-    const doc = await loadWordDocument(context);
-    const target = params.target ?? "document";
-    let text: string;
+  return {
+    async inspect(signal: AbortSignal): Promise<InspectPayload> {
+      if (signal.aborted) throw abortError();
+      const entryList = embeddedEntryTargets(doc.embeddedFiles);
+      return {
+        metadata: {
+          title: doc.properties.title ?? null,
+          author: doc.properties.creator ?? null,
+          subject: doc.properties.subject ?? null,
+          description: doc.properties.description ?? null,
+          keywords: doc.properties.keywords ?? null,
+          lastModifiedBy: doc.properties.lastModifiedBy ?? null,
+          created: doc.properties.created ?? null,
+          modified: doc.properties.modified ?? null,
+          application: doc.properties.application ?? null,
+          headingCount: doc.sections.length,
+          paragraphCount: doc.paragraphCount,
+          tableCount: doc.tables.length,
+          commentCount: doc.comments.length,
+          footnoteCount: doc.footnotes.length,
+          endnoteCount: doc.endnotes.length,
+          embeddedFileCount: doc.embeddedFiles.length,
+          outline: doc.sections.slice(0, MAX_OUTLINE_METADATA).map((section) => ({
+            level: section.level,
+            title: section.title,
+            targetId: section.id,
+          })),
+          sizeBytes: fileSize,
+        },
+        targets: [...buildTargets(doc), ...entryList.targets],
+        ...(entryList.truncated ? { targetsTruncated: true } : {}),
+      };
+    },
 
-    if (target === "document") {
-      text = formatFullDocument(doc, context.file.name);
-    } else if (target === "outline" && doc.sections.length > 0) {
-      text = [
-        "# Document Outline",
-        "",
-        ...doc.sections.map((s) => `${"  ".repeat(Math.max(0, s.level - 1))}- ${s.title} (\`${s.id}\`)`),
-      ].join("\n");
-    } else if (target === "comments" && doc.comments.length > 0) {
-      text = formatCommentsMarkdown(doc.comments);
-    } else if (target === "footnotes" && doc.footnotes.length > 0) {
-      text = formatNotesMarkdown("Footnotes", "fn", doc.footnotes);
-    } else if (target === "endnotes" && doc.endnotes.length > 0) {
-      text = formatNotesMarkdown("Endnotes", "en", doc.endnotes);
-    } else if (target === "headers-footers" && doc.headersFooters.length > 0) {
-      text = ["## Headers & Footers", "", ...doc.headersFooters.map((line) => `- ${line}`)].join("\n");
-    } else {
-      const section = doc.sections.find((s) => s.id === target);
-      if (section) {
-        text = section.blocks.join("\n\n");
+    async read(params: ReadParams, signal: AbortSignal): Promise<ReadResult> {
+      if (signal.aborted) throw abortError();
+      const target = params.target ?? "document";
+      let text: string;
+      if (target === "document") {
+        text = formatFullDocument(doc, fileName);
+      } else if (target === "outline" && doc.sections.length > 0) {
+        text = ["# Document Outline", "", ...doc.sections.map((s) => `${"  ".repeat(Math.max(0, s.level - 1))}- ${s.title} (\`${s.id}\`)`)].join("\n");
+      } else if (target === "comments" && doc.comments.length > 0) {
+        text = formatCommentsMarkdown(doc.comments);
+      } else if (target === "footnotes" && doc.footnotes.length > 0) {
+        text = formatNotesMarkdown("Footnotes", "fn", doc.footnotes);
+      } else if (target === "endnotes" && doc.endnotes.length > 0) {
+        text = formatNotesMarkdown("Endnotes", "en", doc.endnotes);
+      } else if (target === "headers-footers" && doc.headersFooters.length > 0) {
+        text = ["## Headers & Footers", "", ...doc.headersFooters.map((line) => `- ${line}`)].join("\n");
       } else {
-        const tableMatch = /^table:([1-9]\d*)$/.exec(target);
-        const table = tableMatch ? doc.tables[Number(tableMatch[1]) - 1] : undefined;
-        if (table) {
-          text = [`## Table ${table.index}`, "", table.markdown].join("\n");
+        const section = doc.sections.find((s) => s.id === target);
+        if (section) {
+          text = section.blocks.join("\n\n");
         } else {
-          throw new AgentError("target-not-found", `Word target not found: "${target}".`, { pluginId: PLUGIN_ID });
+          const tableMatch = /^table:([1-9]\d*)$/.exec(target);
+          const table = tableMatch ? doc.tables[Number(tableMatch[1]) - 1] : undefined;
+          if (table) {
+            text = [`## Table ${table.index}`, "", table.markdown].join("\n");
+          } else {
+            throw new AgentError("target-not-found", `Word target not found: "${target}".`, { pluginId: PLUGIN_ID });
+          }
         }
       }
-    }
+      return paginateMarkdown(text, params, PLUGIN_ID);
+    },
 
-    return paginateMarkdown(text, params, PLUGIN_ID);
-  },
+    openEntry: (params, signal) => readEmbeddedEntry({ ...context, signal }, params, PLUGIN_ID, "DOCX"),
+    dispose() {},
+  };
+}
 
-  openEntry(context: ExtractContext, params: { readonly entry: string; readonly maxBytes: number }) {
-    return readEmbeddedEntry(context, params, PLUGIN_ID, "DOCX");
-  },
-};
+const wordExtractor: StructuredExtractor = createSessionExtractor(openWordSession, { openEntry: true });
 
 export default wordExtractor;

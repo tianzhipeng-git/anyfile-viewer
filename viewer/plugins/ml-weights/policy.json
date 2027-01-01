@@ -1,3 +1,16 @@
 {
+  "domain": "developer",
+  "fileKind": "developer",
+  "pwa": {
+    "group": "medical-scientific-text",
+    "accept": {
+      "application/x-safetensors": [
+        ".safetensors"
+      ],
+      "application/x-gguf": [
+        ".gguf"
+      ]
+    }
+  },
   "runtimeSets": []
 }

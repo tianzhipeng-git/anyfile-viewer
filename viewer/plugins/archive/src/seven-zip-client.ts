@@ -1,6 +1,6 @@
 import { ViewerError } from "@anyfile/viewer-protocol";
 
-import { createBookWorker } from "./book-worker";
+import { createBookWorker } from "@anyfile/viewer-zip/book-worker";
 import { SEVEN_ZIP_SIZE_LIMIT, type SevenZipListResult } from "./parsers/seven-zip";
 
 export interface SevenZipSession {

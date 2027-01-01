@@ -10,11 +10,10 @@
     "./extract": "./src/extract.ts"
   },
   "dependencies": {
-    "@anyfile/archive-metadata-viewer": "workspace:*",
     "@anyfile/runtime-assets": "workspace:*",
     "@anyfile/viewer-protocol": "workspace:*",
     "@anyfile/viewer-rendering": "workspace:*",
-    "@zip.js/zip.js": "2.8.60"
+    "@anyfile/viewer-zip": "workspace:*"
   },
   "devDependencies": {
     "@anyfile/viewer-test": "workspace:*",

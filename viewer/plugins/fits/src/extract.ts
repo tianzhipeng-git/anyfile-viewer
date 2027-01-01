@@ -1,14 +1,13 @@
 import {
   AgentError,
   HARD_READ_MAX_BYTES,
-  ViewerError,
   abortError,
   downscaleRgba,
   escapeMarkdownCell,
-  isViewerAbortError,
+  mapExtractorError,
   markdownDocumentHeader,
-  paginateLines,
   parsePositionCursor,
+  readFilteredLines,
   type ExtractContext,
   type InspectPayload,
   type ReadParams,
@@ -26,25 +25,15 @@ import { readTableRows } from "./table";
 
 const PLUGIN_ID = "fits";
 
-function mapError(error: unknown): never {
-  if (error instanceof AgentError) throw error;
-  if (isViewerAbortError(error)) throw error;
-  if (error instanceof ViewerError) {
-    const code = error.code === "resource-limit" ? "resource-limit" : "invalid-file";
-    throw new AgentError(code, error.message, { pluginId: PLUGIN_ID, cause: error });
-  }
-  throw new AgentError("invalid-file", error instanceof Error ? error.message : "Failed to parse FITS file.", {
-    pluginId: PLUGIN_ID,
-    cause: error,
-  });
-}
-
 async function loadDocument(context: ExtractContext): Promise<FitsDocument> {
   if (context.signal.aborted) throw abortError();
   try {
     return await parseFitsStructure(context.file, context.signal);
   } catch (error) {
-    mapError(error);
+    mapExtractorError(error, PLUGIN_ID, {
+      preserveErrorMessage: true,
+      fallbackMessage: "Failed to parse FITS file.",
+    });
   }
 }
 
@@ -80,19 +69,6 @@ function overviewLines(document: FitsDocument): string[] {
   }
   if (document.notices.length > 0) lines.push("", "## Notices", "", ...document.notices.map((notice) => `- ${notice}`));
   return lines;
-}
-
-function readLines(lines: readonly string[], params: ReadParams, maxBytes: number): ReadResult {
-  const needle = params.filter?.trim().toLowerCase();
-  const filtered = needle ? lines.filter((line) => line.toLowerCase().includes(needle)) : lines;
-  const page = paginateLines(filtered, params.cursor, maxBytes, PLUGIN_ID);
-  return {
-    content: page.content,
-    contentType: "markdown",
-    ...(page.nextCursor ? { nextCursor: page.nextCursor } : {}),
-    truncated: page.truncated,
-    ...(needle ? { filterApplied: true } : {}),
-  };
 }
 
 function headerLines(hdu: FitsHdu): string[] {
@@ -212,12 +188,12 @@ function buildTargets(document: FitsDocument): TargetEntry[] {
 
 async function readTarget(document: FitsDocument, context: ExtractContext, params: ReadParams, maxBytes: number): Promise<ReadResult> {
   const target = params.target ?? "overview";
-  if (target === "overview") return readLines(overviewLines(document), params, maxBytes);
+  if (target === "overview") return readFilteredLines(overviewLines(document), params, PLUGIN_ID);
   const { prefix, hdu } = parseHduTarget(target, document);
-  if (prefix === "header") return readLines(headerLines(hdu), params, maxBytes);
+  if (prefix === "header") return readFilteredLines(headerLines(hdu), params, PLUGIN_ID);
   if (prefix === "image") {
     if (!hdu.image) throw new AgentError("target-not-found", `HDU ${hdu.summary.index} has no image data.`, { pluginId: PLUGIN_ID });
-    return readLines(await imageLines(context, hdu), params, maxBytes);
+    return readFilteredLines(await imageLines(context, hdu), params, PLUGIN_ID);
   }
   if (!hdu.table) throw new AgentError("target-not-found", `HDU ${hdu.summary.index} has no table data.`, { pluginId: PLUGIN_ID });
   return readTable(hdu, context, params, maxBytes);

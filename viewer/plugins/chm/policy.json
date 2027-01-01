@@ -1,3 +1,6 @@
 {
+  "domain": "publications",
+  "fileKind": "document",
+  "pwa": false,
   "runtimeSets": []
 }

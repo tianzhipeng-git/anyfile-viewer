@@ -1,5 +1,5 @@
 import type { ProbeViewerContext } from "@anyfile/viewer-protocol";
-import { readBookZipCatalog } from "@anyfile/archive-metadata-viewer/zip-catalog";
+import { readBookZipCatalog } from "@anyfile/viewer-zip/catalog";
 import { decodeFb2, FB2_NAMESPACE, singleFb2 } from "./encoding";
 export async function probeFictionBook({ file, signal }: ProbeViewerContext) {
   signal.throwIfAborted();

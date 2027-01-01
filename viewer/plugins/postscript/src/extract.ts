@@ -2,9 +2,9 @@ import {
   AgentError,
   HARD_READ_MAX_BYTES,
   abortError,
-  isViewerAbortError,
-  paginateLines,
+  mapExtractorError,
   parsePositionCursor,
+  readFilteredLines,
   truncateUtf8,
   type ExtractContext,
   type InspectPayload,
@@ -186,13 +186,10 @@ function dscMetadata(info: DscInfo, sizeBytes: number): Record<string, JsonValue
 }
 
 function mapError(error: unknown): never {
-  if (error instanceof AgentError) throw error;
-  if (isViewerAbortError(error)) throw error;
-  throw new AgentError(
-    "invalid-file",
-    error instanceof Error ? error.message : "Failed to read PostScript file.",
-    { pluginId: PLUGIN_ID, cause: error },
-  );
+  mapExtractorError(error, PLUGIN_ID, {
+    fallbackMessage: "Failed to read PostScript file.",
+    preserveErrorMessage: true,
+  });
 }
 
 const postscriptExtractor: StructuredExtractor = {
@@ -225,43 +222,16 @@ const postscriptExtractor: StructuredExtractor = {
     if (target === "metadata") {
       const info = await readDsc(context);
       const json = JSON.stringify(dscMetadata(info, context.source.size), null, 2);
-      let lines = json.split("\n");
-      let filterApplied: boolean | undefined;
-      if (params.filter && params.filter.trim().length > 0) {
-        const needle = params.filter.toLowerCase();
-        lines = lines.filter((line) => line.toLowerCase().includes(needle));
-        filterApplied = true;
-      }
-      const page = paginateLines(lines, params.cursor, params.maxBytes, PLUGIN_ID);
-      const whole = !page.truncated && !params.cursor && !filterApplied;
-      return {
-        content: page.content,
-        contentType: whole ? "json" : "text",
-        ...(page.nextCursor ? { nextCursor: page.nextCursor } : {}),
-        truncated: page.truncated,
-        ...(filterApplied !== undefined ? { filterApplied } : {}),
-      };
+      const page = readFilteredLines(json.split("\n"), params, PLUGIN_ID, "text");
+      const whole = !page.truncated && !params.cursor && !page.filterApplied;
+      return whole ? { ...page, contentType: "json" } : page;
     }
 
     if (target === "text") {
       const scanLength = Math.min(context.source.size, TEXT_SCAN_BYTES);
       const bytes = await readRange(context, 0, scanLength);
       const strings = extractShownStrings(new TextDecoder("latin1").decode(bytes));
-      let lines = strings;
-      let filterApplied: boolean | undefined;
-      if (params.filter && params.filter.trim().length > 0) {
-        const needle = params.filter.toLowerCase();
-        lines = lines.filter((line) => line.toLowerCase().includes(needle));
-        filterApplied = true;
-      }
-      const page = paginateLines(lines, params.cursor, params.maxBytes, PLUGIN_ID);
-      return {
-        content: page.content,
-        contentType: "text",
-        ...(page.nextCursor ? { nextCursor: page.nextCursor } : {}),
-        truncated: page.truncated,
-        ...(filterApplied !== undefined ? { filterApplied } : {}),
-      };
+      return readFilteredLines(strings, params, PLUGIN_ID, "text");
     }
 
     if (target === "source") {

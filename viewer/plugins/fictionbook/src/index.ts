@@ -4,7 +4,7 @@ import {
   openBookZip,
   ProtectedBookError,
   type BookZip,
-} from "@anyfile/archive-metadata-viewer/zip-source";
+} from "@anyfile/viewer-zip/zip-source";
 import { fictionBookManifest } from "./manifest";
 import { parseFictionBook, FB2_LIMITS, type Fb2Book } from "./publication";
 import { singleFb2 } from "./encoding";
@@ -57,8 +57,29 @@ export const fictionBookViewer: FileViewerPlugin = {
       checkBookAbort(lifetime.signal);
       book = parseFictionBook(bytes, lifetime.signal);
       checkBookAbort(lifetime.signal);
+      const loadedBook = book;
+      let previewReported = false;
+      const initialPath = loadedBook.spine[0]?.path;
+      const reportInitialPreview = () => {
+        if (previewReported || disposed || lifetime.signal.aborted) return;
+        previewReported = true;
+        context.reportPreview?.({ outcome: "success", kind: "static" });
+      };
       context.container.append(root);
-      viewport = createPublicationViewport(root, book, context.locale);
+      viewport = createPublicationViewport(
+        root,
+        {
+          ...loadedBook,
+          async loadSection(path, signal) {
+            const chapter = await loadedBook.loadSection(path, signal);
+            if (path === initialPath && !signal.aborted) {
+              queueMicrotask(() => queueMicrotask(reportInitialPreview));
+            }
+            return chapter;
+          },
+        },
+        context.locale,
+      );
       return { dispose, captureImage: viewport.captureImage };
     } catch (error) {
       if (error instanceof ProtectedBookError && !lifetime.signal.aborted) {

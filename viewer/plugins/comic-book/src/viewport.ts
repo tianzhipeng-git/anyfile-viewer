@@ -1,5 +1,5 @@
 import { ViewerError, type Locale } from "@anyfile/viewer-protocol";
-import { checkBookAbort, type BookSource } from "@anyfile/archive-metadata-viewer/book-source";
+import { checkBookAbort, type BookSource } from "@anyfile/viewer-zip/book-source";
 import { inspectImageFile, decodeImage } from "@anyfile/browser-image-viewer/decode";
 import { COMIC_LIMITS, comicSpreads, type ComicPage } from "./model";
 import { comicButton, comicCopy, comicSelect } from "./ui";
@@ -10,6 +10,7 @@ export function createComicViewport(
   pages: ComicPage[],
   initialRtl: boolean,
   locale: Locale,
+  onInitialPreview?: () => void,
 ) {
   const copy = comicCopy(locale),
     spreads = comicSpreads(pages);
@@ -201,6 +202,7 @@ export function createComicViewport(
         throw new ViewerError("resource-limit", copy.limit);
       sizeImage(index, image);
       slots[index].replaceChildren(image);
+      if (index === 0) onInitialPreview?.();
     } catch (error) {
       if (disposed || state.abort.signal.aborted) return;
       image.removeAttribute("src");

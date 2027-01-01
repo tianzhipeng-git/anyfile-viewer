@@ -1,3 +1,17 @@
 {
+  "domain": "images",
+  "fileKind": "image",
+  "pwa": {
+    "group": "images-design-fonts",
+    "accept": {
+      "image/vnd-ms.dds": [
+        ".dds"
+      ],
+      "image/ktx2": [
+        ".ktx",
+        ".ktx2"
+      ]
+    }
+  },
   "runtimeSets": []
 }

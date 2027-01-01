@@ -1,3 +1,4 @@
+import { pbixFormat, twbFormat } from "./bi-report";
 import { mindMapFormats } from "./mind-map";
 import { h5Format, matFormat, ncFormat } from "./scientific-data";
 import { nativeBinaryFormats } from "./native-binary";
@@ -377,6 +378,8 @@ export const formatContents: readonly FormatContent[] = [
   xmlFormat,
   xzFormat,
   xpiFormat,
+  pbixFormat,
+  twbFormat,
   zipFormat,
   zlibFormat,
   zstFormat,

@@ -1,4 +1,24 @@
 {
+  "domain": "developer",
+  "fileKind": "database",
+  "pwa": {
+    "group": "spreadsheets-data",
+    "accept": {
+      "application/vnd.apache.parquet": [
+        ".parquet",
+        ".parq"
+      ],
+      "application/vnd.apache.arrow.file": [
+        ".arrow",
+        ".feather",
+        ".ipc"
+      ],
+      "application/vnd.duckdb": [
+        ".duckdb",
+        ".ddb"
+      ]
+    }
+  },
   "runtimeSets": [
     {
       "id": "duckdb",

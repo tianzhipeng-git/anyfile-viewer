@@ -1,4 +1,14 @@
 {
+  "domain": "cad-3d",
+  "fileKind": "design",
+  "pwa": {
+    "group": "cad-bim-3d",
+    "accept": {
+      "image/vnd.dwg": [
+        ".dwg"
+      ]
+    }
+  },
   "runtimeSets": [
     {
       "id": "libredwg",

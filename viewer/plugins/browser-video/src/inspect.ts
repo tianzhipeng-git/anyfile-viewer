@@ -6,7 +6,7 @@ import { readVideoProbeSlices, VIDEO_PROBE_TAIL_BYTES, type VideoProbeSlices } f
 import type { VideoContainer, VideoFileInspection } from "./types";
 import { inspectWebm } from "./webm";
 
-const ISO_EXTENSIONS = new Set(["mp4", "m4v", "mov", "qt", "3gp", "3g2"]);
+const ISO_EXTENSIONS = new Set(["mp4", "m4v", "mov", "qt", "3gp", "3g2", "lrv"]);
 /** The probe reads a whole `moov` only when it fits the tail window; larger sample tables are read sparsely. */
 const MAX_FULL_MOOV_BYTES = VIDEO_PROBE_TAIL_BYTES;
 
@@ -15,11 +15,13 @@ function extensionOf(fileName: string) {
   return index < 0 ? "" : fileName.slice(index + 1).toLowerCase();
 }
 
-function expectedContainer(extension: string): VideoContainer | undefined {
-  if (extension === "webm") return "WebM";
-  if (extension === "mov" || extension === "qt") return "QuickTime";
-  if (extension === "3gp" || extension === "3g2") return "3GPP";
-  if (extension === "mp4" || extension === "m4v") return "MP4";
+/** `.lrv` (GoPro/DJI proxy videos) may be either an MP4 or a QuickTime container. */
+function expectedContainers(extension: string): readonly VideoContainer[] | undefined {
+  if (extension === "webm") return ["WebM"];
+  if (extension === "mov" || extension === "qt") return ["QuickTime"];
+  if (extension === "3gp" || extension === "3g2") return ["3GPP"];
+  if (extension === "mp4" || extension === "m4v") return ["MP4"];
+  if (extension === "lrv") return ["MP4", "QuickTime"];
   return undefined;
 }
 
@@ -44,7 +46,7 @@ export async function inspectVideoFile(
 ): Promise<VideoFileInspection | undefined> {
   if (file.size === 0) return undefined;
   const extension = extensionOf(file.name);
-  const expected = expectedContainer(extension);
+  const expected = expectedContainers(extension);
   if (!expected) return undefined;
   const slices = await readVideoProbeSlices(file, signal);
   const inspection = extension === "webm"
@@ -52,5 +54,5 @@ export async function inspectVideoFile(
     : ISO_EXTENSIONS.has(extension)
       ? inspectIsoBmff(slices) ?? await inspectLargeIsoBmff(file, slices, signal)
       : undefined;
-  return inspection?.container === expected ? inspection : undefined;
+  return inspection && expected.includes(inspection.container) ? inspection : undefined;
 }

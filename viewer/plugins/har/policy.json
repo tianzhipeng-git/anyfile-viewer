@@ -1,3 +1,13 @@
 {
+  "domain": "developer",
+  "fileKind": "code",
+  "pwa": {
+    "group": "medical-scientific-text",
+    "accept": {
+      "application/x-har+json": [
+        ".har"
+      ]
+    }
+  },
   "runtimeSets": []
 }

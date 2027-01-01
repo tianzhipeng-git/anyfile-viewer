@@ -1,6 +1,11 @@
 import { FileByteSource, type ByteSource } from "@anyfile/dev-binary-core";
 import { ViewerError, abortError } from "@anyfile/viewer-protocol";
-import { BlobReader, ZipReader, type FileEntry } from "@zip.js/zip.js/lib/zip-core-custom.js";
+import {
+  isZipFileEntry,
+  openZipReader,
+  readZipEntryBytes,
+  type ZipFileEntry,
+} from "@anyfile/viewer-zip/bounded";
 
 import {
   MAX_ARCHIVE_ENTRIES,
@@ -30,48 +35,26 @@ function bytesSource(bytes: Uint8Array): ByteSource {
   return { size: bytes.byteLength, async read(start, length) { return bytes.slice(start, start + length); } };
 }
 
-async function readEntryBytes(entry: FileEntry, signal: AbortSignal): Promise<Uint8Array> {
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-  const output = new WritableStream<Uint8Array>({
-    write(chunk) {
-      total += chunk.byteLength;
-      if (total > MAX_ARCHIVE_ENTRY_BYTES) throw new ViewerError("resource-limit", "The pickled archive entry exceeds the 64 MiB limit.");
-      const copy = new Uint8Array(chunk.byteLength);
-      copy.set(chunk);
-      chunks.push(copy);
-    },
-  });
-  await entry.getData(output, { signal });
-  const bytes = new Uint8Array(total);
-  let offset = 0;
-  for (const chunk of chunks) {
-    bytes.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  return bytes;
-}
-
 async function readZipCheckpoint(file: Blob, signal: AbortSignal): Promise<PickleDocument> {
-  const reader = new ZipReader(new BlobReader(file), { useWebWorkers: false, useCompressionStream: true });
+  const reader = await openZipReader(file, signal);
   try {
     const entries: PickleArchiveEntry[] = [];
     let entryCount = 0;
-    let pickleEntry: FileEntry | undefined;
+    let pickleEntry: ZipFileEntry | undefined;
     for await (const entry of reader.getEntriesGenerator()) {
       if (signal.aborted) throw abortError();
       entryCount += 1;
-      if (entry.directory) continue;
+      if (!isZipFileEntry(entry)) continue;
       if (entries.length < MAX_ARCHIVE_ENTRIES) {
         entries.push({ name: entry.filename, size: entry.uncompressedSize, compressedSize: entry.compressedSize });
       }
       if (!pickleEntry && /(^|\/)data\.pkl$/i.test(entry.filename)) pickleEntry = entry;
     }
     if (!pickleEntry) throw new ViewerError("invalid-file", "The ZIP archive does not contain a data.pkl entry.");
-    if (pickleEntry.uncompressedSize > MAX_ARCHIVE_ENTRY_BYTES) {
-      throw new ViewerError("resource-limit", "The pickled archive entry exceeds the 64 MiB limit.");
-    }
-    const document = await scanPickleBytes(bytesSource(await readEntryBytes(pickleEntry, signal)), signal);
+    const bytes = await readZipEntryBytes(pickleEntry, MAX_ARCHIVE_ENTRY_BYTES, signal, {
+      onLimitExceeded: () => new ViewerError("resource-limit", "The pickled archive entry exceeds the 64 MiB limit."),
+    });
+    const document = await scanPickleBytes(bytesSource(bytes), signal);
     return {
       ...document,
       container: "zip-checkpoint",

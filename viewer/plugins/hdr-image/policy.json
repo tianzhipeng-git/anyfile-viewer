@@ -1,3 +1,17 @@
 {
+  "domain": "images",
+  "fileKind": "image",
+  "pwa": {
+    "group": "images-design-fonts",
+    "accept": {
+      "image/x-exr": [
+        ".exr"
+      ],
+      "image/vnd.radiance": [
+        ".hdr",
+        ".rgbe"
+      ]
+    }
+  },
   "runtimeSets": []
 }

@@ -13,6 +13,7 @@
     "@anyfile/viewer-protocol": "workspace:*",
     "@anyfile/viewer-rendering": "workspace:*",
     "@anyfile/viewer-ui": "workspace:*",
+    "@anyfile/viewer-zip": "workspace:*",
     "fflate": "0.8.3",
     "fzstd": "0.1.1"
   },

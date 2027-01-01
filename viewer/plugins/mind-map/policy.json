@@ -1,3 +1,15 @@
 {
+  "domain": "documents",
+  "fileKind": "design",
+  "pwa": {
+    "group": "documents",
+    "accept": {
+      "application/x-xmind": [
+        ".xmind",
+        ".mmap",
+        ".mm"
+      ]
+    }
+  },
   "runtimeSets": []
 }

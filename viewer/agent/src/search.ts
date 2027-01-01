@@ -3,6 +3,7 @@ import {
   DEFAULT_READ_MAX_BYTES,
   abortError,
   type ExtractContext,
+  type ExtractorSession,
   type StructuredExtractor,
   type TargetEntry,
 } from "@anyfile/viewer-protocol";
@@ -142,13 +143,13 @@ function isSkippableTargetError(error: unknown): boolean {
   return false;
 }
 
-export async function searchExtractor(
+export async function searchSession(
   pluginId: string,
-  extractor: StructuredExtractor,
-  context: ExtractContext,
+  session: Pick<ExtractorSession, "inspect" | "read">,
+  signal: AbortSignal,
   rawParams: SearchParams,
 ): Promise<SearchResult> {
-  if (context.signal.aborted) throw abortError();
+  if (signal.aborted) throw abortError();
   const params = normalizeSearchParams(rawParams);
   const needle = params.caseSensitive ? params.query : params.query.toLowerCase();
 
@@ -162,8 +163,8 @@ export async function searchExtractor(
     targetsToScan = params.targets!.map((id) => ({ id }));
     targetsTotal = targetsToScan.length;
   } else {
-    const inspected = await extractor.inspect(context);
-    if (context.signal.aborted) throw abortError();
+    const inspected = await session.inspect(signal);
+    if (signal.aborted) throw abortError();
     if (inspected.targets.length === 0) {
       targetsToScan = [{}];
       targetsTotal = 1;
@@ -199,7 +200,7 @@ export async function searchExtractor(
   let matchLimitHit = false;
 
   for (let targetIndex = 0; targetIndex < targetsToScan.length; targetIndex += 1) {
-    if (context.signal.aborted) throw abortError();
+    if (signal.aborted) throw abortError();
     if (totalMatches >= params.maxMatches || byteLimitHit) {
       truncated = true;
       break;
@@ -217,15 +218,18 @@ export async function searchExtractor(
     let skipped = false;
 
     for (let pageIndex = 0; pageIndex < MAX_PAGES_PER_TARGET; pageIndex += 1) {
-      if (context.signal.aborted) throw abortError();
+      if (signal.aborted) throw abortError();
       let readResult;
       try {
-        readResult = await extractor.read(context, {
-          ...(target.id !== undefined ? { target: target.id } : {}),
-          ...(cursor ? { cursor } : {}),
-          filter: params.query,
-          maxBytes: DEFAULT_READ_MAX_BYTES,
-        });
+        readResult = await session.read(
+          {
+            ...(target.id !== undefined ? { target: target.id } : {}),
+            ...(cursor ? { cursor } : {}),
+            filter: params.query,
+            maxBytes: DEFAULT_READ_MAX_BYTES,
+          },
+          signal,
+        );
       } catch (error) {
         if (!explicitTargets && pageIndex === 0 && isSkippableTargetError(error)) {
           targetsSkipped += 1;
@@ -322,6 +326,32 @@ export async function searchExtractor(
     truncated,
     hits,
   };
+}
+
+export async function searchExtractor(
+  pluginId: string,
+  extractor: StructuredExtractor,
+  context: ExtractContext,
+  rawParams: SearchParams,
+): Promise<SearchResult> {
+  if (context.signal.aborted) throw abortError();
+  if (typeof extractor.openSession === "function") {
+    const session = await extractor.openSession(context);
+    try {
+      return await searchSession(pluginId, session, context.signal, rawParams);
+    } finally {
+      await session.dispose();
+    }
+  }
+  return await searchSession(
+    pluginId,
+    {
+      inspect: () => extractor.inspect(context),
+      read: (params) => extractor.read(context, params),
+    },
+    context.signal,
+    rawParams,
+  );
 }
 
 export function formatSearchMarkdown(result: SearchResult): string {

@@ -42,7 +42,7 @@ function installAceStyles() {
 }
 
 async function openAceCode(context: OpenViewerContext): Promise<ViewerController> {
-  const { container, file, locale, reportProgress, signal } = context;
+  const { container, file, locale, reportProgress, reportPreview, signal } = context;
   const copy = selectMessages(locale, {
     "zh-CN": {
       reading: "正在读取文本…",
@@ -128,6 +128,7 @@ async function openAceCode(context: OpenViewerContext): Promise<ViewerController
     editor.renderer.setScrollMargin(8, 8, 0, 0);
     signal.addEventListener("abort", dispose, { once: true });
     reportProgress({ stage: "ready", message: copy.ready });
+    if (!disposed && !signal.aborted) reportPreview?.({ outcome: "success", kind: "static" });
     return { dispose };
   } catch (error) {
     dispose();

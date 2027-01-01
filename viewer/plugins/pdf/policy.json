@@ -1,4 +1,14 @@
 {
+  "domain": "documents",
+  "fileKind": "document",
+  "pwa": {
+    "group": "documents",
+    "accept": {
+      "application/pdf": [
+        ".pdf"
+      ]
+    }
+  },
   "runtimeSets": [
     {
       "id": "pdfjs",

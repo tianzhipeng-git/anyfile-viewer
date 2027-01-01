@@ -1,4 +1,4 @@
-import type { BookSource } from "@anyfile/archive-metadata-viewer/book-source";
+import type { BookSource } from "@anyfile/viewer-zip/book-source";
 import { ViewerError, abortError, type CaptureImageOptions } from "@anyfile/viewer-protocol";
 import {
   canvasToPngBlob,

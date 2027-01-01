@@ -26,7 +26,7 @@
 | JPEG XL | `.jxl` | `modern-raster` | 4 | verified | 原生 ImageDecoder 优先，`jxl-oxide-wasm@0.12.6` Worker 回退；256 MiB / 64 Mi 像素 / 4096 关键帧 |
 | HEVC HEIF / HEIC | `.heic` `.heif` `.heifs` `.hif` | `modern-raster` | 3 | implemented | 原生优先，失败回退自建 `libheif 1.23.2-anyfile.1` Worker（见第 3 节）；仅主图，无辅助项/序列导航 |
 | 相机 RAW | `.dng` `.cr2` `.cr3` `.nef` `.arw` `.raf` `.orf` `.pef` `.rw2` 等 | `camera-raw` | 2 | verified | `libraw-wasm@1.6.0`（需 COOP/COEP），内嵌缩略图与基础显影；256 MiB / 64 Mi 像素；型号级自动回归待补 |
-| PSD / PSB | `.psd` `.psb` | `photoshop` | 3 | implemented | `ag-psd@31.0.2` Worker 解码已保存合成图与图层计数；256 MiB 输入 / 64 Mi 像素 / 256 MiB 解码预算；不支持图层切换或重合成 |
+| PSD / PSB | `.psd` `.psb` | `photoshop` | 3 | implemented | 64 MiB 内由 `ag-psd@31.0.2` Worker 解码合成图与图层摘要；大文件（含 >256 MiB / >1 GiB `.psb`）与超大画布按范围跳过 Section 4 图层载荷、解析图层记录并流式解码 Section 5 合成图（超过 64 Mi 像素或 16,384 px 边长时自动降采样至 ≤16 Mi 像素 / ≤8,192 px 预览）；画布旁只读图层树展示编组层级、显隐、不透明度、混合模式、边界与文字摘要（最多渲染 2,000 行）；不支持图层切换或重合成 |
 | Figma / Sketch | `.fig` `.sketch` | `design-source` | 2–3 | implemented | 纯 TS Kiwi（Deflate/Zstd）与 Sketch 43+ JSON 解析器；支持多页面/画板切换、交互式 2D 画布、可搜索图层树、尺寸/文字/色值/CSS 检查与内置缩略图切换；≤128 MiB / ≤60,000 节点 |
 | OpenRaster / Krita | `.ora` `.kra` | `ora-krita` | 3 / 2 | implemented | 只读 ZIP 容器：解析 `stack.xml`（OpenRaster）或 `maindoc.xml`（Krita）图层树，展示已保存合成图（`mergedimage.png`，回退缩略图）；不重新合成层内像素（Krita 分块 / ORA 图层）；≤512 MiB 归档 |
 | Pixelmator PXD | `.pxd` | `pixelmator-pxd` | 2 | implemented | 查看包内合成预览与元数据 |
@@ -43,6 +43,6 @@
 
 ## 4. 未实现候选
 
-- **分层设计图**：GIMP (`.xcf`)；PSD 图层树展示与层切换。
+- **分层设计图**：GIMP (`.xcf`)；PSD 图层切换与重合成。
 - **GPU 纹理扩展**：KTX2 BasisLZ/UASTC（Basis WASM 转码）、ASTC/PVRTC 像素解码。
 - **科学/体数据与专业格式**：专用 GeoTIFF/COG（等级 5 空间交互）、PFM、JPEG 2000 (`.jp2`/`.j2k`)、WMF/EMF、ICNS/ANI、PCX/DCX。

@@ -13,6 +13,7 @@
     "@anyfile/rendering-3d": "workspace:*",
     "@anyfile/runtime-assets": "workspace:*",
     "@anyfile/viewer-protocol": "workspace:*",
+    "@anyfile/viewer-rendering": "workspace:*",
     "three": "0.185.1"
   },
   "devDependencies": {

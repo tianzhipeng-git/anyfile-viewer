@@ -1,0 +1,18 @@
+{
+  "domain": "documents",
+  "fileKind": "spreadsheet",
+  "pwa": {
+    "group": "spreadsheets-data",
+    "accept": {
+      "application/x-powerbi-report": [
+        ".pbix",
+        ".pbit"
+      ],
+      "application/x-tableau-workbook": [
+        ".twb",
+        ".twbx"
+      ]
+    }
+  },
+  "runtimeSets": []
+}

@@ -97,7 +97,7 @@ describe("@anyfile/agent --entry routing and candidate fallback", { timeout: 60_
   it("re-probes intermediate containers by magic bytes when an extension-matched plugin cannot open entries", async () => {
     const pdfBytes = new Uint8Array(await readFile(PDF_ATTACHMENT_SAMPLE));
     const outerZip = createTestZip([
-      // Disguised as .xlsx: excel-workbook matches by extension without reading bytes and has no openEntry.
+      // Disguised as .xlsx: excel-workbook matches by extension and rejects the non-ZIP bytes with invalid-file.
       { name: "bundles/report.xlsx", data: pdfBytes },
       // Extensionless container: magicFallback probes bytes directly and finds pdf-document.
       { name: "bundles/unnamed-container", data: pdfBytes },
@@ -116,6 +116,26 @@ describe("@anyfile/agent --entry routing and candidate fallback", { timeout: 60_
     });
     expect(fromUnnamed.pluginId).toBe("ace-code-text");
     expect(fromUnnamed.content).toBe("<invoice><id>42</id></invoice>");
+  });
+
+  it("falls back to content-based magic routing when the top-level file has a misleading extension", async () => {
+    const sqliteBytes = new Uint8Array(await readFile(SQLITE_SAMPLE));
+    const disguisedPath = join(tempDir, "disguised-top.xlsx");
+    await writeFile(disguisedPath, sqliteBytes);
+
+    // excel-workbook claims .xlsx by extension and fails with invalid-file; the worker re-routes by magic bytes.
+    const inspected = await service.inspectFile(disguisedPath);
+    expect(inspected.pluginId).toBe("sqlite-database");
+    expect(inspected.matchedBy).toBe("magic");
+
+    const read = await service.readFile(disguisedPath);
+    expect(read.pluginId).toBe("sqlite-database");
+
+    const queried = await service.queryFile(disguisedPath, {
+      sql: "SELECT name FROM users WHERE role = 'admin' ORDER BY id",
+    });
+    expect(queried.pluginId).toBe("sqlite-database");
+    expect(queried.content).toContain("Alice");
   });
 
   it("preserves the primary plugin's invalid-file error when no fallback candidate recognizes corrupt bytes", async () => {

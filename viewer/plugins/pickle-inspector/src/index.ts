@@ -1,59 +1,41 @@
-import {
-  ViewerError,
-  isViewerAbortError,
-  selectMessages,
-  type FileViewerPlugin,
-  type OpenViewerContext,
-} from "@anyfile/viewer-protocol";
+import { localizeText, type FileViewerPlugin } from "@anyfile/viewer-protocol";
+import { createInspectorViewer } from "@anyfile/viewer-ui";
 
 import { pickleInspectorManifest } from "./manifest";
 import { loadPickleDocument } from "./parser";
 import { createPickleView } from "./ui";
 
-async function openPickleInspector(context: OpenViewerContext) {
-  const { container, file, locale, reportProgress, signal } = context;
-  const copy = selectMessages(locale, {
-    en: {
-      reading: "Reading pickle structure…",
-      rendering: "Preparing the inspection view…",
-      ready: "Pickle inspected",
-      invalid: "The file is not a valid Python pickle or PyTorch checkpoint.",
+export const pickleInspectorViewer: FileViewerPlugin = createInspectorViewer({
+  manifest: pickleInspectorManifest,
+  messages: {
+    ready: { en: "Pickle inspected", "zh-CN": "pickle 检查完成" },
+    invalid: {
+      en: "The file is not a valid Python pickle or PyTorch checkpoint.",
+      "zh-CN": "文件不是有效的 Python pickle 或 PyTorch 检查点。",
     },
-    "zh-CN": {
-      reading: "正在读取 pickle 结构…",
-      rendering: "正在准备检查视图…",
-      ready: "pickle 检查完成",
-      invalid: "文件不是有效的 Python pickle 或 PyTorch 检查点。",
-    },
-  });
+  },
+  load({ file, locale, reportProgress, signal }) {
+    reportProgress({
+      stage: "reading",
+      message: localizeText(
+        { en: "Reading pickle structure…", "zh-CN": "正在读取 pickle 结构…" },
+        locale,
+      ),
+      loaded: 0,
+      total: file.size,
+    });
+    return loadPickleDocument(file, signal);
+  },
+  render(document, { file, locale, reportProgress }) {
+    reportProgress({
+      stage: "rendering",
+      message: localizeText(
+        { en: "Preparing the inspection view…", "zh-CN": "正在准备检查视图…" },
+        locale,
+      ),
+    });
+    return createPickleView(file.name, document, locale);
+  },
+});
 
-  let view: { root: HTMLElement; dispose(): void } | undefined;
-  let disposed = false;
-  const dispose = () => {
-    if (disposed) return;
-    disposed = true;
-    signal.removeEventListener("abort", dispose);
-    view?.dispose();
-  };
-
-  try {
-    reportProgress({ stage: "reading", message: copy.reading, loaded: 0, total: file.size });
-    const document = await loadPickleDocument(file, signal);
-    if (signal.aborted) throw new DOMException("Viewer operation aborted.", "AbortError");
-    reportProgress({ stage: "rendering", message: copy.rendering });
-    view = createPickleView(file.name, document, locale);
-    if (signal.aborted) throw new DOMException("Viewer operation aborted.", "AbortError");
-    container.append(view.root);
-    signal.addEventListener("abort", dispose, { once: true });
-    reportProgress({ stage: "ready", message: copy.ready });
-    context.reportPreview?.({ outcome: "success", kind: "structure" });
-    return { dispose };
-  } catch (error) {
-    dispose();
-    if (error instanceof ViewerError || isViewerAbortError(error)) throw error;
-    throw new ViewerError("invalid-file", copy.invalid, { cause: error });
-  }
-}
-
-export const pickleInspectorViewer: FileViewerPlugin = { manifest: pickleInspectorManifest, open: openPickleInspector };
 export { pickleInspectorManifest } from "./manifest";

@@ -4,7 +4,7 @@ import {
   checkBookAbort,
   ProtectedBookError,
   type BookSource,
-} from "@anyfile/archive-metadata-viewer/book-source";
+} from "@anyfile/viewer-zip/book-source";
 import { captureComicPage } from "./capture";
 import { comicBookManifest } from "./manifest";
 import { parseComic } from "./model";
@@ -38,8 +38,14 @@ export const comicBookViewer: FileViewerPlugin = {
       zip = await openComicArchive(context.file, lifetime.signal);
       const book = await parseComic(zip, lifetime.signal);
       checkBookAbort(lifetime.signal);
+      let previewReported = false;
+      const reportInitialPreview = () => {
+        if (previewReported || disposed || lifetime.signal.aborted) return;
+        previewReported = true;
+        context.reportPreview?.({ outcome: "success", kind: "static" });
+      };
       context.container.append(root);
-      viewport = createComicViewport(root, zip, book.pages, book.rtl, context.locale);
+      viewport = createComicViewport(root, zip, book.pages, book.rtl, context.locale, reportInitialPreview);
       return {
         dispose,
         captureImage(options) {

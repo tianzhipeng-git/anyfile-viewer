@@ -1,8 +1,11 @@
 import {
   AgentError,
+  abortError,
+  createSessionExtractor,
   escapeMarkdownCell,
   paginateLines,
   type ExtractContext,
+  type ExtractorSession,
   type InspectPayload,
   type JsonValue,
   type ReadParams,
@@ -262,148 +265,167 @@ function collectTopPsetNames(bim: IfcBimData, limit: number): Array<[string, num
     .slice(0, limit);
 }
 
-const ifcExtractor: StructuredExtractor = {
-  async inspect(context: ExtractContext): Promise<InspectPayload> {
-    const parsed = await scanIfc(context, {
-      collectCounts: true,
-      collectNamedElements: true,
-      collectBim: true,
-    });
-    const bim = parsed.bim!;
-    const metadata: Record<string, JsonValue> = {
-      schema: parsed.header.schemas[0] ?? "UNKNOWN",
-      schemas: [...parsed.header.schemas],
-      totalEntities: parsed.totalEntities,
-      uniqueEntityTypes: parsed.entityCounts.size,
-      namedElementCount: parsed.namedElements.length,
-      spatialNodeCount: bim.spatialNodeCount,
-      propertySetCount: bim.propertySetCount,
-      sizeBytes: context.source.size,
-      ...(bim.storeyCount > 0 ? { storeyCount: bim.storeyCount } : {}),
-      ...(bim.truncated ? { bimTruncated: true } : {}),
-      ...(parsed.projectName ? { projectName: parsed.projectName } : {}),
-      ...(parsed.header.name ? { fileName: parsed.header.name } : {}),
-      ...(parsed.header.timeStamp ? { timeStamp: parsed.header.timeStamp } : {}),
-      ...(parsed.header.originatingSystem ? { originatingSystem: parsed.header.originatingSystem } : {}),
-      ...(parsed.header.preprocessorVersion ? { preprocessorVersion: parsed.header.preprocessorVersion } : {}),
-      ...(parsed.header.description.length > 0 ? { description: [...parsed.header.description] } : {}),
-      ...(parsed.header.author.length > 0 ? { author: [...parsed.header.author] } : {}),
-      ...(parsed.header.organization.length > 0 ? { organization: [...parsed.header.organization] } : {}),
-    };
+async function openIfcSession(context: ExtractContext): Promise<ExtractorSession> {
+  if (context.signal.aborted) throw abortError();
+  let fullScan: ParsedIfcMetadata | undefined;
+  const typeCache = new Map<string, readonly string[]>();
+  const fileSize = context.source.size;
 
-    const targets: TargetEntry[] = [
-      { id: "summary", title: "Model Summary", kind: "entry", size: parsed.totalEntities },
-      { id: "header", title: "STEP Header", kind: "entry" },
-    ];
-    if (bim.spatialNodeCount > 0) {
-      targets.push({ id: "hierarchy", title: "Spatial Hierarchy", kind: "tree", size: bim.spatialNodeCount });
+  async function getFullScan(signal: AbortSignal): Promise<ParsedIfcMetadata> {
+    if (signal.aborted) throw abortError();
+    if (!fullScan) {
+      fullScan = await scanIfc(
+        { ...context, signal },
+        { collectCounts: true, collectNamedElements: true, collectBim: true },
+      );
     }
-    if (bim.propertySetCount > 0) {
-      targets.push({ id: "properties", title: "BIM Property Sets", kind: "table", size: bim.propertySetCount });
-    }
-    targets.push({ id: "entities", title: "Entity Type Counts", kind: "table", size: parsed.entityCounts.size });
-    if (parsed.namedElements.length > 0) {
-      targets.push({ id: "elements", title: "Named Elements", kind: "table", size: parsed.namedElements.length });
-    }
-    for (const [name, count] of collectTopPsetNames(bim, 8)) {
-      targets.push({ id: `pset:${name}`, title: name, kind: "entry", size: count });
-    }
-    for (const [type, count] of sortedEntityCounts(parsed.entityCounts).slice(0, 12)) {
-      targets.push({ id: `type:${type}`, title: type, kind: "entity-type", size: count });
-    }
+    return fullScan;
+  }
 
-    return { metadata, targets };
-  },
+  return {
+    async inspect(signal: AbortSignal): Promise<InspectPayload> {
+      const parsed = await getFullScan(signal);
+      const bim = parsed.bim!;
+      const metadata: Record<string, JsonValue> = {
+        schema: parsed.header.schemas[0] ?? "UNKNOWN",
+        schemas: [...parsed.header.schemas],
+        totalEntities: parsed.totalEntities,
+        uniqueEntityTypes: parsed.entityCounts.size,
+        namedElementCount: parsed.namedElements.length,
+        spatialNodeCount: bim.spatialNodeCount,
+        propertySetCount: bim.propertySetCount,
+        sizeBytes: fileSize,
+        ...(bim.storeyCount > 0 ? { storeyCount: bim.storeyCount } : {}),
+        ...(bim.truncated ? { bimTruncated: true } : {}),
+        ...(parsed.projectName ? { projectName: parsed.projectName } : {}),
+        ...(parsed.header.name ? { fileName: parsed.header.name } : {}),
+        ...(parsed.header.timeStamp ? { timeStamp: parsed.header.timeStamp } : {}),
+        ...(parsed.header.originatingSystem ? { originatingSystem: parsed.header.originatingSystem } : {}),
+        ...(parsed.header.preprocessorVersion ? { preprocessorVersion: parsed.header.preprocessorVersion } : {}),
+        ...(parsed.header.description.length > 0 ? { description: [...parsed.header.description] } : {}),
+        ...(parsed.header.author.length > 0 ? { author: [...parsed.header.author] } : {}),
+        ...(parsed.header.organization.length > 0 ? { organization: [...parsed.header.organization] } : {}),
+      };
 
-  async read(context: ExtractContext, params: ReadParams): Promise<ReadResult> {
-    const target = params.target?.trim() || "summary";
-
-    let lines: string[];
-    let contentType: ReadResult["contentType"] = "markdown";
-
-    if (target === "summary") {
-      const parsed = await scanIfc(context, {
-        collectCounts: true,
-        collectNamedElements: true,
-        collectBim: true,
-      });
-      lines = buildSummaryLines(parsed);
-    } else if (target === "header") {
-      const parsed = await scanIfc(context, { headerOnly: true });
-      lines = JSON.stringify(buildHeaderJson(parsed.header), null, 2).split("\n");
-      contentType = "json";
-    } else if (target === "hierarchy") {
-      const parsed = await scanIfc(context, { collectBim: true });
-      lines = buildHierarchyLines(parsed.bim!);
-    } else if (target === "properties") {
-      const parsed = await scanIfc(context, { collectBim: true });
-      lines = buildPropertiesTableLines(parsed.bim!);
-    } else if (target === "entities") {
-      const parsed = await scanIfc(context, { collectCounts: true });
-      lines = ["| Entity Type | Count |", "| --- | ---: |"];
-      for (const [type, count] of sortedEntityCounts(parsed.entityCounts)) {
-        lines.push(`| ${escapeMarkdownCell(type)} | ${count} |`);
+      const targets: TargetEntry[] = [
+        { id: "summary", title: "Model Summary", kind: "entry", size: parsed.totalEntities },
+        { id: "header", title: "STEP Header", kind: "entry" },
+      ];
+      if (bim.spatialNodeCount > 0) {
+        targets.push({ id: "hierarchy", title: "Spatial Hierarchy", kind: "tree", size: bim.spatialNodeCount });
       }
-    } else if (target === "elements") {
-      const parsed = await scanIfc(context, { collectNamedElements: true });
-      lines = ["| ID | Type | GlobalId | Name |", "| ---: | --- | --- | --- |"];
-      for (const el of parsed.namedElements) {
-        lines.push(
-          `| #${el.id} | ${escapeMarkdownCell(el.type)} | ${escapeMarkdownCell(el.globalId)} | ${escapeMarkdownCell(el.name)} |`,
-        );
+      if (bim.propertySetCount > 0) {
+        targets.push({ id: "properties", title: "BIM Property Sets", kind: "table", size: bim.propertySetCount });
       }
-    } else if (target.startsWith("pset:")) {
-      const parsed = await scanIfc(context, { collectBim: true });
-      const matched = buildPsetTargetLines(parsed.bim!, target.slice(5));
-      if (!matched) {
-        throw new AgentError("target-not-found", `IFC property set "${target.slice(5)}" not found.`, {
-          pluginId: "ifc",
-        });
+      targets.push({ id: "entities", title: "Entity Type Counts", kind: "table", size: parsed.entityCounts.size });
+      if (parsed.namedElements.length > 0) {
+        targets.push({ id: "elements", title: "Named Elements", kind: "table", size: parsed.namedElements.length });
       }
-      lines = matched;
-    } else if (target.startsWith("element:")) {
-      const parsed = await scanIfc(context, { collectBim: true, collectNamedElements: true });
-      const matched = buildElementTargetLines(parsed, target.slice(8));
-      if (!matched) {
-        throw new AgentError("target-not-found", `IFC element "${target.slice(8)}" not found.`, { pluginId: "ifc" });
+      for (const [name, count] of collectTopPsetNames(bim, 8)) {
+        targets.push({ id: `pset:${name}`, title: name, kind: "entry", size: count });
       }
-      lines = matched;
-    } else if (target.startsWith("type:")) {
-      const entityType = target.slice(5).trim().toUpperCase();
-      if (!entityType) {
-        throw new AgentError("target-not-found", `IFC entity type "${entityType}" not found.`, { pluginId: "ifc" });
+      for (const [type, count] of sortedEntityCounts(parsed.entityCounts).slice(0, 12)) {
+        targets.push({ id: `type:${type}`, title: type, kind: "entity-type", size: count });
       }
-      const parsed = await scanIfc(context, { targetEntityType: entityType });
-      if (parsed.matchedInstances.length === 0) {
-        throw new AgentError("target-not-found", `IFC entity type "${entityType}" not found.`, { pluginId: "ifc" });
-      }
-      lines = [...parsed.matchedInstances];
-      contentType = "text";
-    } else {
-      throw new AgentError("target-not-found", `IFC target not found: "${target}".`, { pluginId: "ifc" });
-    }
 
-    let filterApplied: boolean | undefined;
-    if (params.filter && params.filter.trim().length > 0) {
-      const needle = params.filter.toLowerCase();
-      lines = lines.filter((line) => line.toLowerCase().includes(needle));
-      filterApplied = true;
-    }
+      return { metadata, targets };
+    },
 
-    const page = paginateLines(lines, params.cursor, params.maxBytes, "ifc");
-    const resolvedType =
-      contentType === "json" && (page.truncated || Boolean(params.cursor) || Boolean(filterApplied))
-        ? "text"
-        : contentType;
+    async read(params: ReadParams, signal: AbortSignal): Promise<ReadResult> {
+      if (signal.aborted) throw abortError();
+      const target = params.target?.trim() || "summary";
 
-    return {
-      content: page.content,
-      contentType: resolvedType,
-      ...(page.nextCursor ? { nextCursor: page.nextCursor } : {}),
-      truncated: page.truncated,
-      ...(filterApplied !== undefined ? { filterApplied } : {}),
-    };
-  },
-};
+      let lines: string[];
+      let contentType: ReadResult["contentType"] = "markdown";
+
+      if (target === "summary") {
+        lines = buildSummaryLines(await getFullScan(signal));
+      } else if (target === "header") {
+        const header = fullScan
+          ? fullScan.header
+          : (await scanIfc({ ...context, signal }, { headerOnly: true })).header;
+        lines = JSON.stringify(buildHeaderJson(header), null, 2).split("\n");
+        contentType = "json";
+      } else if (target === "hierarchy") {
+        lines = buildHierarchyLines((await getFullScan(signal)).bim!);
+      } else if (target === "properties") {
+        lines = buildPropertiesTableLines((await getFullScan(signal)).bim!);
+      } else if (target === "entities") {
+        const parsed = await getFullScan(signal);
+        lines = ["| Entity Type | Count |", "| --- | ---: |"];
+        for (const [type, count] of sortedEntityCounts(parsed.entityCounts)) {
+          lines.push(`| ${escapeMarkdownCell(type)} | ${count} |`);
+        }
+      } else if (target === "elements") {
+        const parsed = await getFullScan(signal);
+        lines = ["| ID | Type | GlobalId | Name |", "| ---: | --- | --- | --- |"];
+        for (const el of parsed.namedElements) {
+          lines.push(
+            `| #${el.id} | ${escapeMarkdownCell(el.type)} | ${escapeMarkdownCell(el.globalId)} | ${escapeMarkdownCell(el.name)} |`,
+          );
+        }
+      } else if (target.startsWith("pset:")) {
+        const parsed = await getFullScan(signal);
+        const matched = buildPsetTargetLines(parsed.bim!, target.slice(5));
+        if (!matched) {
+          throw new AgentError("target-not-found", `IFC property set "${target.slice(5)}" not found.`, {
+            pluginId: "ifc",
+          });
+        }
+        lines = matched;
+      } else if (target.startsWith("element:")) {
+        const parsed = await getFullScan(signal);
+        const matched = buildElementTargetLines(parsed, target.slice(8));
+        if (!matched) {
+          throw new AgentError("target-not-found", `IFC element "${target.slice(8)}" not found.`, { pluginId: "ifc" });
+        }
+        lines = matched;
+      } else if (target.startsWith("type:")) {
+        const entityType = target.slice(5).trim().toUpperCase();
+        if (!entityType) {
+          throw new AgentError("target-not-found", `IFC entity type "${entityType}" not found.`, { pluginId: "ifc" });
+        }
+        let instances = typeCache.get(entityType);
+        if (!instances) {
+          const parsed = await scanIfc({ ...context, signal }, { targetEntityType: entityType });
+          instances = [...parsed.matchedInstances];
+          typeCache.set(entityType, instances);
+        }
+        if (instances.length === 0) {
+          throw new AgentError("target-not-found", `IFC entity type "${entityType}" not found.`, { pluginId: "ifc" });
+        }
+        lines = [...instances];
+        contentType = "text";
+      } else {
+        throw new AgentError("target-not-found", `IFC target not found: "${target}".`, { pluginId: "ifc" });
+      }
+
+      let filterApplied: boolean | undefined;
+      if (params.filter && params.filter.trim().length > 0) {
+        const needle = params.filter.toLowerCase();
+        lines = lines.filter((line) => line.toLowerCase().includes(needle));
+        filterApplied = true;
+      }
+
+      const page = paginateLines(lines, params.cursor, params.maxBytes, "ifc");
+      const resolvedType =
+        contentType === "json" && (page.truncated || Boolean(params.cursor) || Boolean(filterApplied))
+          ? "text"
+          : contentType;
+
+      return {
+        content: page.content,
+        contentType: resolvedType,
+        ...(page.nextCursor ? { nextCursor: page.nextCursor } : {}),
+        truncated: page.truncated,
+        ...(filterApplied !== undefined ? { filterApplied } : {}),
+      };
+    },
+
+    dispose() {},
+  };
+}
+
+const ifcExtractor: StructuredExtractor = createSessionExtractor(openIfcSession);
 
 export default ifcExtractor;

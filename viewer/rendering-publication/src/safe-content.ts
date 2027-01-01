@@ -1,5 +1,5 @@
 import { ViewerError } from "@anyfile/viewer-protocol";
-import { checkBookAbort, type BookSource } from "@anyfile/archive-metadata-viewer/book-source";
+import { checkBookAbort, type BookSource } from "@anyfile/viewer-zip/book-source";
 import { inspectImageFile } from "@anyfile/browser-image-viewer/decode";
 import { MARKUP_LIMITS as EPUB_LIMITS, elements, localReference, parseXml, type Publication } from "./markup";
 

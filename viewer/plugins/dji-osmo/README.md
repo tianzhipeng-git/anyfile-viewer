@@ -13,7 +13,8 @@
 
 1. [src/probe.ts](src/probe.ts) 按内容有界探测：JPEG 严格校验 15520×7760、EXIF `Osmo`/`OQ001` 与 GPano 等距柱状元数据；OSV 顺序扫描顶层 ISO BMFF box 定位 `moov`（兼容任意 `free`/`mdat`/`camd` 顺序与 MP4/QuickTime 品牌），`moov ≤ 2 MiB` 直接读取，`moov > 2 MiB` 仅按需读取各轨 `hdlr`/`stsd` 跳过大样本表，校验 DJI 标记（`dvtm_*.proto`/`Osmo 360`/`OQ001`/`djmd`/`dbgi`/`camd`）及双等尺寸正方形鱼眼轨道，忽略私有数据轨与 MJPEG 缩略轨。
 2. JPEG 按 `min(8192, WebGL MAX_TEXTURE_SIZE)` 保持 2:1 比例解码；OSV 使用 Mediabunny `BlobSource`（8 MiB 缓存）分段读取、WebCodecs 解码（每路 2 个 `CanvasSink` 槽）、Web Audio 主时钟（~1 s 预排）及 WebGL 片元着色器双鱼眼直接混合采样，不复制整文件或生成中间等距视频。
-3. 进度条拖动松手后才提交解码，seek 严格串行并丢弃过期请求；双镜头焦距、光心、旋转（`thetaMax=100°`、`blend=8°`）基于三份真实 OQ001 样例跨镜头重叠带拟合标定。
+3. 浏览器缺 HEVC WebCodecs / Web Audio 能力时（`unsupported-environment`）降级展示：从头部 `free` box 的 `(name, offset, size)` 表定位 `covr` 封面 JPEG（`covr { data { … } }`），显示镜头分辨率、视频编码、容器与音频等文件信息及封面缩略图，不显示播放控件。
+4. 进度条拖动松手后才提交解码，seek 严格串行并丢弃过期请求；双镜头焦距、光心、旋转（`thetaMax=100°`、`blend=8°`）基于三份真实 OQ001 样例跨镜头重叠带拟合标定。
 
 ## 依赖
 
@@ -30,7 +31,7 @@
 
 - 当前范围以已验证机型和轨道布局为限，不代表任意 DJI 视频。
 - 未应用陀螺仪稳定、DJI 私有元数据或 HDR 精确输出。
-- DJI OP-041 DNG 是普通 Osmo Pocket RAW 照片，由 camera-raw 处理；HEVC 解码依赖浏览器和设备。
+- DJI OP-041 DNG 是普通 Osmo Pocket RAW 照片，由 camera-raw 处理；HEVC 解码依赖浏览器和设备，缺少 HEVC 解码时仅显示降级元数据与封面缩略图。
 
 ## 开发与验证
 

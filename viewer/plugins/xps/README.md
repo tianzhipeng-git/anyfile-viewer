@@ -12,7 +12,7 @@
 
 ## 实现原理
 
-1. [src/probe.ts](src/probe.ts) 复用 `archive-metadata-viewer/zip-catalog` 只读中央目录。
+1. [src/probe.ts](src/probe.ts) 复用 `@anyfile/viewer-zip/catalog` 只读中央目录。
 2. [src/package.ts](src/package.ts) 用 zip.js 惰性读取 OPC 部件：部件名不区分大小写并解码百分号转义，重组交错的 `<part>/[n].piece … [n].last.piece`，按 BOM 解码 UTF-8/UTF-16，读取 `_rels/*.rels` 关系。
 3. [src/document.ts](src/document.ts) 沿 `_rels/.rels` 的 fixedrepresentation → FixedDocumentSequence → FixedDocument → PageContent 收集页面，`LinkTargets` 与页面部件名用于解析 DocumentStructure 的 `OutlineEntry` 目录。XPS 与 OpenXPS 只是命名空间不同，所有匹配按 `localName` 进行。
 4. [src/model.ts](src/model.ts) 把 FixedPage 转为显示树（Canvas/Path/Glyphs）：解析属性与属性元素两种写法、`{StaticResource}` 作用域链与远程 `.dict`、画刷、`PathGeometry`、`Indices` 簇映射；节点数、字形数与嵌套深度受预算约束。[src/geometry.ts](src/geometry.ts) 负责矩阵与路径语法（缩写语法即 SVG 路径加 `F0/F1` 填充规则），[src/color.ts](src/color.ts) 负责 sRGB / scRGB / ContextColor（无 ICC 近似）。

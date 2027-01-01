@@ -1,0 +1,21 @@
+{
+  "name": "@anyfile/bi-report-viewer",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./manifest": "./src/manifest.ts",
+    "./probe": "./src/probe.ts",
+    "./extract": "./src/extract.ts"
+  },
+  "dependencies": {
+    "@anyfile/runtime-assets": "workspace:*",
+    "@anyfile/viewer-protocol": "workspace:*",
+    "@anyfile/viewer-ui": "workspace:*",
+    "@anyfile/viewer-zip": "workspace:*"
+  },
+  "devDependencies": {
+    "@anyfile/viewer-test": "workspace:*"
+  }
+}

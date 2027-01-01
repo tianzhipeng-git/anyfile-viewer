@@ -1,13 +1,10 @@
 import {
   AgentError,
-  HARD_READ_MAX_BYTES,
-  ViewerError,
   abortError,
-  isViewerAbortError,
+  mapExtractorError,
   markdownDocumentHeader,
-  paginateLines,
-  parsePositionCursor,
-  renderMarkdownTablePage,
+  readFilteredLines,
+  readFilteredTable,
   type ExtractContext,
   type InspectPayload,
   type ReadParams,
@@ -20,17 +17,10 @@ import { parseWasm, type WasmModule, type WasmType } from "./parser";
 const PLUGIN_ID = "dev-wasm-viewer";
 
 function mapError(error: unknown): never {
-  if (error instanceof AgentError) throw error;
-  if (isViewerAbortError(error)) throw error;
-  if (error instanceof ViewerError) {
-    const code = error.code === "resource-limit" ? "resource-limit" : "invalid-file";
-    throw new AgentError(code, error.message, { pluginId: PLUGIN_ID, cause: error });
-  }
-  throw new AgentError(
-    "invalid-file",
-    error instanceof Error ? error.message : "Failed to parse WebAssembly module.",
-    { pluginId: PLUGIN_ID, cause: error },
-  );
+  return mapExtractorError(error, PLUGIN_ID, {
+    fallbackMessage: "Failed to parse WebAssembly module.",
+    preserveErrorMessage: true,
+  });
 }
 
 async function loadModule(context: ExtractContext): Promise<WasmModule> {
@@ -84,46 +74,6 @@ function buildOverviewLines(fileName: string, sizeBytes: number, mod: WasmModule
   return lines;
 }
 
-function readFilteredLines(lines: readonly string[], params: ReadParams, maxBytes: number): ReadResult {
-  const needle = params.filter?.trim().toLowerCase();
-  const filtered = needle ? lines.filter((line) => line.toLowerCase().includes(needle)) : lines;
-  const page = paginateLines(filtered, params.cursor, maxBytes, PLUGIN_ID);
-  return {
-    content: page.content,
-    contentType: "markdown",
-    ...(page.nextCursor ? { nextCursor: page.nextCursor } : {}),
-    truncated: page.truncated,
-    ...(needle ? { filterApplied: true } : {}),
-  };
-}
-
-function readTable(
-  columns: readonly string[],
-  allRows: readonly (readonly string[])[],
-  params: ReadParams,
-  maxBytes: number,
-): ReadResult {
-  const start = parsePositionCursor(params.cursor, "row:", PLUGIN_ID);
-  if (start > allRows.length) {
-    throw new AgentError("target-not-found", `Cursor row ${start} is out of range.`, { pluginId: PLUGIN_ID });
-  }
-  const needle = params.filter?.trim().toLowerCase();
-  function* rows() {
-    for (let i = start; i < allRows.length; i += 1) {
-      const row = allRows[i];
-      yield needle && !row.some((cell) => cell.toLowerCase().includes(needle)) ? null : row;
-    }
-  }
-  const result = renderMarkdownTablePage({
-    columns,
-    rows: rows(),
-    start,
-    maxBytes,
-    cursorPrefix: "row:",
-  });
-  return { ...result, ...(needle ? { filterApplied: true } : {}) };
-}
-
 const devWasmExtractor: StructuredExtractor = {
   async inspect(context: ExtractContext): Promise<InspectPayload> {
     const mod = await loadModule(context);
@@ -157,15 +107,14 @@ const devWasmExtractor: StructuredExtractor = {
 
   async read(context: ExtractContext, params: ReadParams): Promise<ReadResult> {
     const mod = await loadModule(context);
-    const maxBytes = Math.min(params.maxBytes, HARD_READ_MAX_BYTES);
     const target = params.target ?? "overview";
 
     if (target === "overview") {
-      return readFilteredLines(buildOverviewLines(context.source.name, context.source.size, mod), params, maxBytes);
+      return readFilteredLines(buildOverviewLines(context.source.name, context.source.size, mod), params, PLUGIN_ID);
     }
 
     if (target === "sections") {
-      return readTable(
+      return readFilteredTable(
         ["#", "ID", "Name", "Size (bytes)", "Entries"],
         mod.sections.map((section, index) => [
           String(index),
@@ -175,21 +124,21 @@ const devWasmExtractor: StructuredExtractor = {
           section.count !== undefined ? String(section.count) : "",
         ]),
         params,
-        maxBytes,
+        PLUGIN_ID,
       );
     }
 
     if (target === "types" && mod.types.length > 0) {
-      return readTable(
+      return readFilteredTable(
         ["Index", "Signature"],
         mod.types.map((type, index) => [String(index), formatSignature(type)]),
         params,
-        maxBytes,
+        PLUGIN_ID,
       );
     }
 
     if (target === "imports" && mod.imports.length > 0) {
-      return readTable(
+      return readFilteredTable(
         ["Index", "Module", "Name", "Kind", "Detail"],
         mod.imports.map((imp, index) => [
           String(index),
@@ -199,22 +148,22 @@ const devWasmExtractor: StructuredExtractor = {
           imp.typeIndex !== undefined ? formatSignature(mod.types[imp.typeIndex]) : imp.detail,
         ]),
         params,
-        maxBytes,
+        PLUGIN_ID,
       );
     }
 
     if (target === "exports" && mod.exports.length > 0) {
-      return readTable(
+      return readFilteredTable(
         ["Name", "Kind", "Index"],
         mod.exports.map((exp) => [exp.name, exp.kind, String(exp.index)]),
         params,
-        maxBytes,
+        PLUGIN_ID,
       );
     }
 
     if (target === "functions" && mod.functions.length > 0) {
       const importedFunctions = mod.imports.filter((imp) => imp.kind === "function").length;
-      return readTable(
+      return readFilteredTable(
         ["Function Index", "Type Index", "Signature", "Body Size (bytes)"],
         mod.functions.map((fn, index) => [
           String(importedFunctions + index),
@@ -223,16 +172,16 @@ const devWasmExtractor: StructuredExtractor = {
           String(fn.bodySize),
         ]),
         params,
-        maxBytes,
+        PLUGIN_ID,
       );
     }
 
     if (target === "custom-sections" && mod.customSections.length > 0) {
-      return readTable(
+      return readFilteredTable(
         ["Name", "Payload Size (bytes)"],
         mod.customSections.map((custom) => [custom.name, String(custom.size)]),
         params,
-        maxBytes,
+        PLUGIN_ID,
       );
     }
 

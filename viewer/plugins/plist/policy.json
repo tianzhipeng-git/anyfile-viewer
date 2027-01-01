@@ -1,3 +1,13 @@
 {
+  "domain": "developer",
+  "fileKind": "developer",
+  "pwa": {
+    "group": "medical-scientific-text",
+    "accept": {
+      "application/x-plist": [
+        ".plist"
+      ]
+    }
+  },
   "runtimeSets": []
 }

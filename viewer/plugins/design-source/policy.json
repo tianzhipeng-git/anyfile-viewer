@@ -1,3 +1,16 @@
 {
+  "domain": "images",
+  "fileKind": "design",
+  "pwa": {
+    "group": "images-design-fonts",
+    "accept": {
+      "application/x-figma": [
+        ".fig"
+      ],
+      "application/x-sketch": [
+        ".sketch"
+      ]
+    }
+  },
   "runtimeSets": []
 }

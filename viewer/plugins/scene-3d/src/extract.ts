@@ -3,10 +3,9 @@ import { disposeObject } from "@anyfile/rendering-3d";
 import {
   AgentError,
   abortError,
-  DEFAULT_READ_MAX_BYTES,
-  isViewerAbortError,
-  paginateLines,
+  mapExtractorError,
   readBlob,
+  readFilteredLines,
   ViewerError,
   type ExtractContext,
   type InspectPayload,
@@ -62,22 +61,10 @@ interface SplatSceneAnalysis {
 type SceneAnalysis = UsdSceneAnalysis | SplatSceneAnalysis;
 
 function mapError(error: unknown): never {
-  if (error instanceof AgentError) throw error;
-  if (isViewerAbortError(error)) throw error;
-  if (error instanceof ViewerError) {
-    const code =
-      error.code === "resource-limit"
-        ? "resource-limit"
-        : error.code === "unsupported-environment"
-          ? "runtime-unavailable"
-          : "invalid-file";
-    throw new AgentError(code, error.message, { pluginId: PLUGIN_ID, cause: error });
-  }
-  throw new AgentError(
-    "invalid-file",
-    error instanceof Error ? error.message : "Failed to extract 3D scene.",
-    { pluginId: PLUGIN_ID, cause: error },
-  );
+  mapExtractorError(error, PLUGIN_ID, {
+    fallbackMessage: "Failed to extract 3D scene.",
+    preserveErrorMessage: true,
+  });
 }
 
 function fmtNum(n: number): string {
@@ -413,25 +400,10 @@ const scene3dExtractor: StructuredExtractor = {
       });
     }
 
-    let lines = analysis.kind === "usd"
+    const lines = analysis.kind === "usd"
       ? buildUsdLines(analysis, target)
       : buildSplatLines(analysis, target);
-
-    if (params.filter) {
-      const needle = params.filter.toLowerCase();
-      lines = lines.filter((line) => line.toLowerCase().includes(needle));
-    }
-
-    const maxBytes = params.maxBytes ?? DEFAULT_READ_MAX_BYTES;
-    const page = paginateLines(lines, params.cursor, maxBytes, PLUGIN_ID);
-
-    return {
-      contentType: "markdown",
-      content: page.content,
-      truncated: page.truncated,
-      ...(page.nextCursor !== undefined ? { nextCursor: page.nextCursor } : {}),
-      ...(params.filter ? { filterApplied: true } : {}),
-    };
+    return readFilteredLines(lines, params, PLUGIN_ID, "markdown");
   },
 };
 

@@ -67,6 +67,36 @@ function temporal(format: StatFormat, kind: Kind, value: number): string | undef
 
 const valueKey = (value: StatValue) => value === null ? "null" : typeof value === "object" ? `t:${value.t}` : `${typeof value}:${value}`;
 
+function roundNumeric(format: StatFormat, variable: StatVariable, value: number): number {
+  const sas = format === "sas7bdat" || format === "xpt";
+  // Like spreadsheets, show at most 15 significant digits; SAS may also truncate doubles to 3–7 bytes.
+  return Number(value.toPrecision(sas && variable.storage < 8 ? Math.ceil((variable.storage * 8 - 11) * Math.log10(2)) : 15));
+}
+
+/** SQLite column affinity for a statistical variable when materialized for read-only SQL. */
+export function sqlColumnType(format: StatFormat, variable: StatVariable): "TEXT" | "REAL" {
+  if (variable.string) return "TEXT";
+  const kind = kindOf(format, variable.format);
+  return kind && kind !== "year" ? "TEXT" : "REAL";
+}
+
+/**
+ * Converts a statistical cell into a SQLite bind value:
+ * numbers stay numeric, temporal variables become sortable ISO/period text,
+ * and both system (`null`) and tagged missing (`.a`) become SQL `NULL` so aggregations remain accurate.
+ */
+export function toSqlValue(format: StatFormat, variable: StatVariable, value: StatValue): number | string | null {
+  if (value === null || typeof value === "object") return null;
+  if (typeof value === "string") return value;
+  if (!Number.isFinite(value)) return null;
+  const kind = kindOf(format, variable.format);
+  if (kind && kind !== "year") {
+    const formatted = temporal(format, kind, value);
+    if (formatted !== undefined) return formatted;
+  }
+  return roundNumeric(format, variable, value);
+}
+
 /** Renders cells with dates, value labels, missing tags and the precision the file actually stores. */
 export function createValueFormatter(format: StatFormat, schema: StatSchema) {
   const sets = new Map<string, Map<string, string>>();
@@ -75,7 +105,6 @@ export function createValueFormatter(format: StatFormat, schema: StatSchema) {
     for (const [value, label] of set.values) values.set(valueKey(value), label);
     sets.set(set.name, values);
   }
-  const sas = format === "sas7bdat" || format === "xpt";
   const plain = (value: StatValue) => value === null ? "." : typeof value === "object" ? `.${value.t}` : String(value);
   return {
     plain,
@@ -83,8 +112,7 @@ export function createValueFormatter(format: StatFormat, schema: StatSchema) {
       const label = sets.get(variable.labels)?.get(valueKey(value));
       if (typeof value !== "number") return label === undefined || label === value ? plain(value) : `${label} (${plain(value)})`;
       const kind = kindOf(format, variable.format);
-      // Like spreadsheets, show at most 15 significant digits; SAS may also truncate doubles to 3–7 bytes.
-      const precise = Number(value.toPrecision(sas && variable.storage < 8 ? Math.ceil((variable.storage * 8 - 11) * Math.log10(2)) : 15));
+      const precise = roundNumeric(format, variable, value);
       const text = kind ? temporal(format, kind, value) ?? String(precise) : String(precise);
       return label === undefined ? text : `${label} (${text})`;
     },

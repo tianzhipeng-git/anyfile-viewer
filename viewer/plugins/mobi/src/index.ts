@@ -1,6 +1,6 @@
 import { ViewerError, isViewerAbortError, selectMessages, type FileViewerPlugin } from "@anyfile/viewer-protocol";
-import { ProtectedBookError } from "@anyfile/archive-metadata-viewer/book-source";
-import { createBookWorker } from "@anyfile/archive-metadata-viewer/book-worker";
+import { ProtectedBookError } from "@anyfile/viewer-zip/book-source";
+import { createBookWorker } from "@anyfile/viewer-zip/book-worker";
 import { createPublicationViewport, publicationCopy } from "@anyfile/rendering-publication";
 import { mobiManifest } from "./manifest";
 import { inspectMobi } from "./probe";
@@ -35,8 +35,28 @@ export const mobiViewer: FileViewerPlugin = {
         async dispose() { worker?.dispose(); },
       };
       const book = await mobiPublication(source, result, lifetime.signal);
+      let previewReported = false;
+      const initialPath = book.spine[0]?.path;
+      const reportInitialPreview = () => {
+        if (previewReported || disposed || lifetime.signal.aborted) return;
+        previewReported = true;
+        context.reportPreview?.({ outcome: "success", kind: "static" });
+      };
       lifetime.signal.throwIfAborted(); context.container.append(root);
-      viewport = createPublicationViewport(root, book, context.locale);
+      viewport = createPublicationViewport(
+        root,
+        {
+          ...book,
+          async loadSection(path, signal) {
+            const chapter = await book.loadSection(path, signal);
+            if (path === initialPath && !signal.aborted) {
+              queueMicrotask(() => queueMicrotask(reportInitialPreview));
+            }
+            return chapter;
+          },
+        },
+        context.locale,
+      );
       return { dispose, captureImage: viewport.captureImage };
     } catch (error) {
       if (error instanceof ProtectedBookError && !lifetime.signal.aborted) {

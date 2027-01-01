@@ -46,7 +46,7 @@ async function decode(image: HTMLImageElement, source: string, signal: AbortSign
 }
 
 async function openSafeSvg(context: OpenViewerContext): Promise<ViewerController> {
-  const { container, file, reportProgress, signal } = context;
+  const { container, file, reportProgress, reportPreview, signal } = context;
   const copy = copyFor(context.locale);
   let objectUrl: string | undefined;
   let image: HTMLImageElement | undefined;
@@ -95,6 +95,7 @@ async function openSafeSvg(context: OpenViewerContext): Promise<ViewerController
     root = ui.root; interactive = ui.interactive; container.append(root);
     signal.addEventListener("abort", dispose, { once: true });
     reportProgress({ stage: "ready", message: copy.ready });
+    if (!disposed && !signal.aborted) reportPreview?.({ outcome: "success", kind: "static" });
     return { dispose };
   } catch (error) {
     dispose();

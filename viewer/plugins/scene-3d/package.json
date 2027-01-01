@@ -13,6 +13,7 @@
     "@anyfile/runtime-assets": "workspace:*",
     "@anyfile/rendering-3d": "workspace:*",
     "@anyfile/viewer-protocol": "workspace:*",
+    "@anyfile/viewer-zip": "workspace:*",
     "fflate": "0.8.3",
     "three": "0.185.1"
   },

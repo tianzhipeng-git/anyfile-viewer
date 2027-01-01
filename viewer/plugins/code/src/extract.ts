@@ -1,8 +1,8 @@
 import {
   AgentError,
   abortError,
-  isViewerAbortError,
-  paginateLines,
+  mapExtractorError,
+  readFilteredLines,
   type ExtractContext,
   type InspectPayload,
   type ReadParams,
@@ -62,13 +62,10 @@ async function loadTextDocument(context: ExtractContext): Promise<{
 }
 
 function mapError(error: unknown): never {
-  if (error instanceof AgentError) throw error;
-  if (isViewerAbortError(error)) throw error;
-  throw new AgentError(
-    "invalid-file",
-    error instanceof Error ? error.message : "Failed to read text file.",
-    { pluginId: PLUGIN_ID, cause: error },
-  );
+  return mapExtractorError(error, PLUGIN_ID, {
+    fallbackMessage: "Failed to read text file.",
+    preserveErrorMessage: true,
+  });
 }
 
 const codeExtractor: StructuredExtractor = {
@@ -104,17 +101,7 @@ const codeExtractor: StructuredExtractor = {
         });
       }
       const { lines } = await loadTextDocument(context);
-      const needle = params.filter?.trim().toLowerCase() ?? "";
-      const filterApplied = needle.length > 0;
-      const selected = filterApplied
-        ? lines.filter((line) => line.toLowerCase().includes(needle))
-        : lines;
-      const page = paginateLines(selected, params.cursor, params.maxBytes, PLUGIN_ID);
-      return {
-        ...page,
-        contentType: "text",
-        ...(filterApplied ? { filterApplied: true } : {}),
-      };
+      return readFilteredLines(lines, params, PLUGIN_ID, "text");
     } catch (error) {
       mapError(error);
     }

@@ -58,8 +58,29 @@ export const chmViewer: FileViewerPlugin = {
         throw new DOMException("Aborted", "AbortError");
       }
 
+      let previewReported = false;
+      const initialPath = publication.spine[0]?.path;
+      const reportInitialPreview = () => {
+        if (previewReported || disposed || lifetime.signal.aborted) return;
+        previewReported = true;
+        context.reportPreview?.({ outcome: "success", kind: "static" });
+      };
       context.container.append(root);
-      viewport = createPublicationViewport(root, publication, context.locale, copy);
+      viewport = createPublicationViewport(
+        root,
+        {
+          ...publication,
+          async loadSection(path, signal) {
+            const chapter = await publication.loadSection(path, signal);
+            if (path === initialPath && !signal.aborted) {
+              queueMicrotask(() => queueMicrotask(reportInitialPreview));
+            }
+            return chapter;
+          },
+        },
+        context.locale,
+        copy,
+      );
       return { dispose, captureImage: viewport.captureImage };
     } catch (error) {
       dispose();

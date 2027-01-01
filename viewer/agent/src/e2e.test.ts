@@ -70,10 +70,20 @@ describe("@anyfile/agent CLI end-to-end", { timeout: 60_000 }, () => {
     const savInfo = JSON.parse(inspectSav.stdout);
     expect(savInfo.pluginId).toBe("statistical-data");
     expect(savInfo.capabilities).toContain("read");
+    expect(savInfo.capabilities).toContain("query");
 
     const readSav = await runCli(["read", SAV_SAMPLE, "--max-bytes", "2048"]);
     expect(readSav.exitCode).toBe(0);
     expect(readSav.stdout.length).toBeGreaterThan(0);
+
+    const querySav = await runCli([
+      "query",
+      SAV_SAMPLE,
+      "--sql",
+      'SELECT "Species", COUNT(*) AS n FROM data GROUP BY "Species" ORDER BY "Species"',
+    ]);
+    expect(querySav.exitCode).toBe(0);
+    expect(querySav.stdout).toContain("| 1 | 50 |");
 
     // geotiff's `web-worker` dependency reads `workerData` at import time inside the worker thread.
     const inspectTiff = await runCli(["inspect", GEOTIFF_SAMPLE]);
@@ -271,9 +281,52 @@ describe("@anyfile/agent CLI end-to-end", { timeout: 60_000 }, () => {
 
     const formats = await runCli(["formats", "--json"]);
     expect(formats.exitCode).toBe(0);
-    const listings = JSON.parse(formats.stdout) as { id: string; extensions: string[] }[];
+    const listings = JSON.parse(formats.stdout) as {
+      id: string;
+      domain: string;
+      extensions: string[];
+      extract: boolean;
+      sql: boolean;
+      renderImage: boolean;
+      openEntry: boolean;
+      capabilities: string[];
+      renderEngines: string[];
+    }[];
     const plist = listings.find((entry) => entry.id === "apple-plist");
+    expect(plist).toMatchObject({
+      domain: "developer",
+      extract: true,
+      sql: false,
+      renderImage: false,
+      openEntry: false,
+      capabilities: ["read"],
+      renderEngines: ["chromium"],
+    });
     expect(plist?.extensions).toContain(".plist");
+
+    const sqlite = listings.find((entry) => entry.id === "sqlite-database");
+    expect(sqlite).toMatchObject({
+      domain: "developer",
+      extract: true,
+      sql: true,
+      renderImage: false,
+      capabilities: ["read", "query"],
+    });
+
+    const hdr = listings.find((entry) => entry.id === "hdr-image");
+    expect(hdr).toMatchObject({
+      domain: "images",
+      extract: true,
+      sql: false,
+      renderImage: true,
+      capabilities: ["read", "render"],
+      renderEngines: ["node-pixel", "chromium"],
+    });
+
+    const plainFormats = await runCli(["formats"]);
+    expect(plainFormats.exitCode).toBe(0);
+    expect(plainFormats.stdout).toContain("sqlite-database\textract,sql,render:chromium\t");
+    expect(plainFormats.stdout).not.toContain("..plist");
 
     const doctor = await runCli(["doctor", "--json"]);
     expect(doctor.exitCode).toBe(0);

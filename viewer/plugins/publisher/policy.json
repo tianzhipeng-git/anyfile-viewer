@@ -1,4 +1,14 @@
 {
+  "domain": "documents",
+  "fileKind": "document",
+  "pwa": {
+    "group": "documents",
+    "accept": {
+      "application/vnd.ms-publisher": [
+        ".pub"
+      ]
+    }
+  },
   "runtimeSets": [
     {
       "id": "libmspub",

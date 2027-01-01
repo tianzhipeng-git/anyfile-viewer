@@ -1,10 +1,9 @@
 import {
   AgentError,
   abortError,
-  DEFAULT_READ_MAX_BYTES,
   escapeMarkdownCell,
-  isViewerAbortError,
-  paginateLines,
+  mapExtractorError,
+  readFilteredLines,
   ViewerError,
   type ExtractContext,
   type InspectPayload,
@@ -44,28 +43,17 @@ interface XyzAnalysis {
 type CloudAnalysis = LasAnalysis | PcdAnalysis | XyzAnalysis;
 
 function mapError(error: unknown): never {
-  if (error instanceof AgentError) throw error;
-  if (isViewerAbortError(error)) throw error;
-  if (error instanceof RangeError) {
-    throw new AgentError("resource-limit", error.message || "Point cloud exceeds resource limits.", {
-      pluginId: PLUGIN_ID,
-      cause: error,
-    });
-  }
-  if (error instanceof ViewerError) {
-    const code =
-      error.code === "resource-limit"
-        ? "resource-limit"
-        : error.code === "unsupported-environment"
-          ? "runtime-unavailable"
-          : "invalid-file";
-    throw new AgentError(code, error.message, { pluginId: PLUGIN_ID, cause: error });
-  }
-  throw new AgentError(
-    "invalid-file",
-    error instanceof Error ? error.message : "Failed to extract point cloud.",
-    { pluginId: PLUGIN_ID, cause: error },
-  );
+  mapExtractorError(error, PLUGIN_ID, {
+    fallbackMessage: "Failed to extract point cloud.",
+    preserveErrorMessage: true,
+    classify: (err) =>
+      err instanceof RangeError
+        ? new AgentError("resource-limit", err.message || "Point cloud exceeds resource limits.", {
+            pluginId: PLUGIN_ID,
+            cause: err,
+          })
+        : undefined,
+  });
 }
 
 function fmtNum(n: number): string {
@@ -355,23 +343,7 @@ const pointCloudExtractor: StructuredExtractor = {
       mapError(error);
     }
 
-    let filterApplied: boolean | undefined;
-    if (params.filter && params.filter.trim().length > 0) {
-      const needle = params.filter.toLowerCase();
-      lines = lines.filter((line) => line.toLowerCase().includes(needle));
-      filterApplied = true;
-    }
-
-    const maxBytes = params.maxBytes ?? DEFAULT_READ_MAX_BYTES;
-    const page = paginateLines(lines, params.cursor, maxBytes, PLUGIN_ID);
-
-    return {
-      contentType: "markdown",
-      content: page.content,
-      truncated: page.truncated,
-      ...(page.nextCursor !== undefined ? { nextCursor: page.nextCursor } : {}),
-      ...(filterApplied !== undefined ? { filterApplied } : {}),
-    };
+    return readFilteredLines(lines, params, PLUGIN_ID, "markdown");
   },
 };
 

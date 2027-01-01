@@ -1,3 +1,39 @@
 {
+  "domain": "documents",
+  "fileKind": "spreadsheet",
+  "pwa": {
+    "group": "spreadsheets-data",
+    "accept": {
+      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": [
+        ".xlsx",
+        ".xlsm"
+      ],
+      "application/vnd.ms-excel.sheet.binary.macroenabled.12": [
+        ".xlsb"
+      ],
+      "application/vnd.ms-excel": [
+        ".xls"
+      ],
+      "application/vnd.oasis.opendocument.spreadsheet": [
+        ".ods",
+        ".fods"
+      ],
+      "application/vnd.apple.numbers": [
+        ".numbers"
+      ],
+      "application/vnd.wps-office.et": [
+        ".et"
+      ],
+      "text/csv": [
+        ".csv"
+      ],
+      "text/tab-separated-values": [
+        ".tsv"
+      ],
+      "application/x-dbf": [
+        ".dbf"
+      ]
+    }
+  },
   "runtimeSets": []
 }

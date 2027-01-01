@@ -16,6 +16,7 @@
 3. [src/engine.ts](src/engine.ts) 封装 `_rs_schema` / `_rs_rows` 并解析适配器输出的 JSON；Worker 与 Node 测试共用。每页重新解析，只请求该页的行偏移、行数与列窗口（非窗口列由 ReadStat 跳过）。
 4. [src/format-value.ts](src/format-value.ts) 格式化单元格：值标签显示为 `标签 (值)`；系统缺失为 `.`、标记缺失为 `.a`；按变量格式把 SPSS（1582-10-14 起的秒）、Stata（`%td` 天 / `%tc` 毫秒 / `%tw` `%tm` `%tq` `%th` `%ty`）与 SAS（1960 起的天 / 秒）转成 ISO 日期时间；数值最多 15 位有效数字，SAS 截断存储（3–7 字节）只显示实际保留的有效位。
 5. [src/views.ts](src/views.ts) 组织数据、变量、值标签与文件信息视图；行数未知（POR、XPT、部分 SAV）时多取一行判断是否还有下一页。
+6. [src/extract.ts](src/extract.ts) 与 [src/sql.ts](src/sql.ts) 提供 Agent 宿主 `./extract` 会话（`inspect` / `read` / 只读 SQL `query`）：通过 Node 内置 `node:sqlite` 内存库按需物化 `data`、`variables` 与 `value_labels` 表（单会话内复用、受 `PRAGMA query_only = ON` 与只读 SQL 校验保护；日期时间列转为可排序 ISO 文本，系统与标记缺失值映射为 SQL `NULL`；上限 2,000 列、1,000,000 单元格）。
 
 ## 依赖
 

@@ -1,3 +1,4 @@
+import { biReportManifest } from "@anyfile/bi-report-viewer/manifest";
 import { calendarContactsManifest } from "@anyfile/calendar-contacts-viewer/manifest";
 import { ofxStatementManifest } from "@anyfile/ofx-statement-viewer/manifest";
 import { excelManifest } from "@anyfile/excel-viewer/manifest";
@@ -85,5 +86,9 @@ export const documentRegistryEntries: readonly ViewerRegistryEntry[] = [
   {
     manifest: mindMapManifest,
     async probe(context) { return (await import("@anyfile/mind-map-viewer/probe")).probeMindMap(context); },
+  },
+  {
+    manifest: biReportManifest,
+    async probe(context) { return (await import("@anyfile/bi-report-viewer/probe")).probeBiReport(context); },
   },
 ];

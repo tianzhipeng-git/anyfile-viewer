@@ -88,7 +88,8 @@ describe("CHM reader", () => {
     const createUrl = vi.spyOn(URL, "createObjectURL").mockImplementation(() => `blob:chm-${Math.random()}`);
     const revokeUrl = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
 
-    const controller = await chmViewer.open(test.context);
+    const reportPreview = vi.fn();
+    const controller = await chmViewer.open({ ...test.context, reportPreview });
     expect(test.container.querySelector(".anyfile-chm-reader")).not.toBeNull();
     expect(test.container.textContent).toContain("中文帮助文档");
     expect(test.container.textContent).toContain("中文目录首页");
@@ -98,6 +99,7 @@ describe("CHM reader", () => {
       expect(frame).not.toBeNull();
       expect(frame!.srcdoc).toContain("中文帮助手册");
     });
+    await vi.waitFor(() => expect(reportPreview).toHaveBeenCalledExactlyOnceWith({ outcome: "success", kind: "static" }));
     const frame = test.container.querySelector("iframe") as HTMLIFrameElement;
     expect(frame.getAttribute("sandbox")).toBe("allow-same-origin");
     expect(frame.srcdoc).toContain("blob:chm-");

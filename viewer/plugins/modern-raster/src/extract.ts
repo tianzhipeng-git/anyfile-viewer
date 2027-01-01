@@ -1,11 +1,10 @@
 import {
   downscaleRgba,
   AgentError,
-  HARD_READ_MAX_BYTES,
   ViewerError,
   abortError,
-  isViewerAbortError,
-  paginateLines,
+  mapExtractorError,
+  readFilteredLines,
   type ExtractContext,
   type InspectPayload,
   type JsonValue,
@@ -31,11 +30,14 @@ function fail(code: AgentError["code"], message: string, cause?: unknown): never
 }
 
 function mapError(error: unknown, fallback: string): never {
-  if (error instanceof AgentError || isViewerAbortError(error)) throw error;
-  if (error instanceof ViewerError) fail(error.code === "resource-limit" ? "resource-limit" : "invalid-file", error.message, error);
-  const code = classifyHeifError(error);
-  if (code === "resource-limit") fail("resource-limit", "Image decoding exceeded the memory limit.", error);
-  fail("invalid-file", error instanceof Error && error.message ? error.message : fallback, error);
+  return mapExtractorError(error, PLUGIN_ID, {
+    classify: (err) =>
+      !(err instanceof ViewerError) && classifyHeifError(err) === "resource-limit"
+        ? new AgentError("resource-limit", "Image decoding exceeded the memory limit.", { pluginId: PLUGIN_ID, cause: err })
+        : undefined,
+    preserveErrorMessage: true,
+    fallbackMessage: fallback,
+  });
 }
 
 const INITIAL_PROBE_BYTES = 64 * 1024;
@@ -200,17 +202,7 @@ const modernRasterExtractor: StructuredExtractor = {
     if (params.target !== undefined && params.target !== "metadata" && frame === undefined) {
       fail("target-not-found", `Image target not found: "${params.target}".`);
     }
-    let lines = metadataLines(metadata, frame);
-    const filter = params.filter?.trim().toLowerCase();
-    if (filter) lines = lines.filter((line) => line.toLowerCase().includes(filter));
-    const page = paginateLines(lines, params.cursor, Math.min(params.maxBytes, HARD_READ_MAX_BYTES), PLUGIN_ID);
-    return {
-      content: page.content,
-      contentType: "markdown",
-      ...(page.nextCursor ? { nextCursor: page.nextCursor } : {}),
-      truncated: page.truncated,
-      ...(filter ? { filterApplied: true } : {}),
-    };
+    return readFilteredLines(metadataLines(metadata, frame), params, PLUGIN_ID);
   },
 
   async renderImage(context: ExtractContext, params: { readonly target?: string; readonly maxDimension: number }): Promise<RgbaImage> {

@@ -7,13 +7,16 @@ import {
   isViewerAbortError,
   paginateLines,
   paginateText,
+  type BinarySource,
   type ExtractContext,
   type ExtractedEntryFile,
   type ReadParams,
   type ReadResult,
   type TargetEntry,
 } from "@anyfile/viewer-protocol";
-import { openBookZip, ProtectedBookError, type BookZip } from "@anyfile/archive-metadata-viewer/zip-source";
+import { blobToBinarySource } from "@anyfile/viewer-zip/eocd";
+import { entryBasename, resolveZipEntryMatch } from "@anyfile/viewer-zip/entry-path";
+import { openBookZip, ProtectedBookError, type BookZip } from "@anyfile/viewer-zip/zip-source";
 import { parseXmlDocument } from "@anyfile/runtime-assets/xml";
 
 export const OOXML_LIMITS = {
@@ -216,19 +219,27 @@ export function mapOoxmlError(error: unknown, pluginId: string, label: string): 
   });
 }
 
+/** Minimal OOXML source: Agent hosts pass a `BinarySource`, browser viewers only a `File`. */
+export interface OoxmlSourceContext {
+  readonly file: File;
+  readonly signal: AbortSignal;
+  readonly source?: BinarySource;
+}
+
 export async function openOoxmlPackage(
-  context: ExtractContext,
+  context: OoxmlSourceContext,
   pluginId: string,
   label: string,
 ): Promise<OoxmlPackage> {
   if (context.signal.aborted) throw abortError();
-  if (context.source.size > OOXML_LIMITS.maxInputBytes) {
+  const source = context.source ?? blobToBinarySource(context.file);
+  if (source.size > OOXML_LIMITS.maxInputBytes) {
     throw new AgentError("resource-limit", `The ${label} file exceeds safety limits.`, { pluginId });
   }
-  const head = await context.source.read(0, 8, context.signal);
+  const head = await source.read(0, 8, context.signal);
   if (isOle2Header(head)) {
-    const probeLen = Math.min(context.source.size, 64 * 1024);
-    const probe = await context.source.read(0, probeLen, context.signal);
+    const probeLen = Math.min(source.size, 64 * 1024);
+    const probe = await source.read(0, probeLen, context.signal);
     if (containsBytes(probe, ENCRYPTED_PACKAGE_UTF16) || containsBytes(probe, ENCRYPTION_INFO_UTF16)) {
       throw new AgentError("encrypted-file", `Password-protected ${label} files are not supported.`, { pluginId });
     }
@@ -387,19 +398,6 @@ export function embeddedEntryTargets(files: readonly OoxmlEmbeddedFile[]): {
   return { targets, truncated };
 }
 
-function resolveEmbeddedFile(
-  files: readonly OoxmlEmbeddedFile[],
-  entry: string,
-): OoxmlEmbeddedFile | undefined {
-  const raw = entry.startsWith(OOXML_ENTRY_PREFIX) ? entry.slice(OOXML_ENTRY_PREFIX.length) : entry;
-  const normalized = normalizePartPath(raw).toLowerCase();
-  const exact = files.find((file) => file.path.toLowerCase() === normalized);
-  if (exact) return exact;
-  const base = normalized.slice(normalized.lastIndexOf("/") + 1);
-  const byBase = files.filter((file) => file.path.toLowerCase().endsWith(`/${base}`));
-  return byBase.length === 1 ? byBase[0] : undefined;
-}
-
 /** Extracts one non-XML package part (embedded object, media, thumbnail) for Agent `--entry`. */
 export async function readEmbeddedEntry(
   context: ExtractContext,
@@ -410,7 +408,7 @@ export async function readEmbeddedEntry(
   let pkg: OoxmlPackage | undefined;
   try {
     pkg = await openOoxmlPackage(context, pluginId, label);
-    const file = resolveEmbeddedFile(pkg.embeddedFiles(), params.entry);
+    const file = resolveZipEntryMatch(pkg.embeddedFiles(), params.entry, { prefix: OOXML_ENTRY_PREFIX });
     if (!file) {
       throw new AgentError("target-not-found", `${label} embedded file not found: "${params.entry}".`, { pluginId });
     }
@@ -422,7 +420,7 @@ export async function readEmbeddedEntry(
       );
     }
     const bytes = await pkg.readBinary(file.path, params.maxBytes);
-    return { name: file.path.slice(file.path.lastIndexOf("/") + 1), bytes };
+    return { name: entryBasename(file.path), bytes };
   } catch (error) {
     return mapOoxmlError(error, pluginId, label);
   } finally {

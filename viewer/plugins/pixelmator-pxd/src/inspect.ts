@@ -1,7 +1,5 @@
 import { abortError } from "@anyfile/viewer-protocol";
-const EOCD_SIGNATURE = 0x06054b50;
-const CENTRAL_FILE_SIGNATURE = 0x02014b50;
-const MAX_COMMENT_LENGTH = 0xffff;
+import { CENTRAL_DIRECTORY_SIGNATURE, MAX_ZIP_COMMENT_LENGTH, findEocdOffset } from "@anyfile/viewer-zip/eocd";
 const DEFAULT_MAX_DIRECTORY_BYTES = 1024 * 1024;
 const MAX_ENTRIES = 10_000;
 
@@ -39,15 +37,6 @@ async function read(file: File, start: number, end: number, signal: AbortSignal)
   }
 }
 
-function findEocd(bytes: Uint8Array) {
-  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  for (let offset = bytes.length - 22; offset >= 0; offset -= 1) {
-    if (view.getUint32(offset, true) !== EOCD_SIGNATURE) continue;
-    if (offset + 22 + view.getUint16(offset + 20, true) === bytes.length) return offset;
-  }
-  return -1;
-}
-
 export async function inspectPxd(
   file: File,
   signal: AbortSignal,
@@ -55,9 +44,9 @@ export async function inspectPxd(
 ): Promise<PxdInspection | undefined> {
   const maxDirectoryBytes = options?.maxDirectoryBytes ?? DEFAULT_MAX_DIRECTORY_BYTES;
   if (file.size < 22) return undefined;
-  const tailStart = Math.max(0, file.size - 22 - MAX_COMMENT_LENGTH);
+  const tailStart = Math.max(0, file.size - 22 - MAX_ZIP_COMMENT_LENGTH);
   const tail = await read(file, tailStart, file.size, signal);
-  const eocdOffset = findEocd(tail);
+  const eocdOffset = findEocdOffset(tail);
   if (eocdOffset < 0) return undefined;
 
   const eocd = new DataView(tail.buffer, tail.byteOffset + eocdOffset, 22);
@@ -81,7 +70,7 @@ export async function inspectPxd(
   let previewName: string | undefined;
   for (let index = 0; index < entryCount; index += 1) {
     if (signal.aborted) throw abortError();
-    if (offset + 46 > directory.length || view.getUint32(offset, true) !== CENTRAL_FILE_SIGNATURE) return undefined;
+    if (offset + 46 > directory.length || view.getUint32(offset, true) !== CENTRAL_DIRECTORY_SIGNATURE) return undefined;
     const nameLength = view.getUint16(offset + 28, true);
     const extraLength = view.getUint16(offset + 30, true);
     const commentLength = view.getUint16(offset + 32, true);

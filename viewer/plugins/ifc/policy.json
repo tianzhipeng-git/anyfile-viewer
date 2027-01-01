@@ -1,4 +1,14 @@
 {
+  "domain": "cad-3d",
+  "fileKind": "model",
+  "pwa": {
+    "group": "cad-bim-3d",
+    "accept": {
+      "application/x-step-ifc": [
+        ".ifc"
+      ]
+    }
+  },
   "runtimeSets": [
     {
       "id": "web-ifc",

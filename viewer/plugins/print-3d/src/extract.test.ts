@@ -1,10 +1,9 @@
 // @vitest-environment node
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { BlobWriter, TextReader, ZipWriter } from "@zip.js/zip.js";
 import { describe, expect, it } from "vitest";
 import { AgentError, DEFAULT_READ_MAX_BYTES, type ExtractContext, type VendorAssets } from "@anyfile/viewer-protocol";
-import { assertExtractorCompliance, createBufferBinarySource } from "@anyfile/viewer-test";
+import { assertExtractorCompliance, createBufferBinarySource, createTestZip } from "@anyfile/viewer-test";
 
 import print3dExtractor from "./extract";
 
@@ -32,11 +31,10 @@ async function buildSynthetic3mf(modelXml: string): Promise<Uint8Array> {
     '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
     '<Relationship Target="/3D/3dmodel.model" Id="rel0" Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/>' +
     "</Relationships>";
-  const writer = new ZipWriter(new BlobWriter("application/zip"), { useWebWorkers: false });
-  await writer.add("_rels/.rels", new TextReader(rels));
-  await writer.add("3D/3dmodel.model", new TextReader(modelXml));
-  const blob = await writer.close();
-  return new Uint8Array(await blob.arrayBuffer());
+  return createTestZip([
+    { name: "_rels/.rels", data: rels },
+    { name: "3D/3dmodel.model", data: modelXml },
+  ]);
 }
 
 describe("print-3d Agent extractor", () => {

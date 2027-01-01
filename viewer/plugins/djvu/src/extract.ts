@@ -2,7 +2,7 @@ import { importRuntime } from "@anyfile/runtime-assets";
 import {
   AgentError,
   abortError,
-  isViewerAbortError,
+  mapExtractorError,
   markdownDocumentHeader,
   readPagedTextDocument,
   type ExtractContext,
@@ -44,14 +44,18 @@ function loadEngine(context: ExtractContext): Promise<DjvuEngine> {
 }
 
 function mapError(error: unknown): never {
-  if (error instanceof AgentError || isViewerAbortError(error)) throw error;
-  if (error instanceof DjvuEngineError && (error.code === "resource-limit" || error.code === "missing-related-file")) {
-    throw new AgentError(error.code, error.message, { pluginId: PLUGIN_ID, cause: error });
-  }
-  if (error instanceof RangeError) {
-    throw new AgentError("resource-limit", "The DjVu document exceeds WASM memory limits.", { pluginId: PLUGIN_ID, cause: error });
-  }
-  throw new AgentError("invalid-file", "The file is not a readable DjVu document.", { pluginId: PLUGIN_ID, cause: error });
+  return mapExtractorError(error, PLUGIN_ID, {
+    fallbackMessage: "The file is not a readable DjVu document.",
+    classify(err) {
+      if (err instanceof DjvuEngineError && (err.code === "resource-limit" || err.code === "missing-related-file")) {
+        return new AgentError(err.code, err.message, { pluginId: PLUGIN_ID, cause: err });
+      }
+      if (err instanceof RangeError) {
+        return new AgentError("resource-limit", "The DjVu document exceeds WASM memory limits.", { pluginId: PLUGIN_ID, cause: err });
+      }
+      return undefined;
+    },
+  });
 }
 
 /** djvulibre reads ranges through a read-only Emscripten VFS node backed by `source.readSync`; calls are serialized per worker. */

@@ -1,7 +1,7 @@
 import { importRuntime } from "@anyfile/runtime-assets";
 import {
-  AgentError, abortError, DEFAULT_READ_MAX_BYTES, escapeMarkdownCell, isViewerAbortError, paginateLines, readBlob,
-  type ExtractContext, type InspectPayload, type JsonValue, type ReadParams, type ReadResult,
+  AgentError, abortError, createSessionExtractor, DEFAULT_READ_MAX_BYTES, escapeMarkdownCell, isViewerAbortError, paginateLines, readBlob,
+  type ExtractContext, type ExtractorSession, type InspectPayload, type JsonValue, type ReadParams, type ReadResult,
   type StructuredExtractor, type TargetEntry, type VendorAssets,
 } from "@anyfile/viewer-protocol";
 import type {
@@ -500,30 +500,31 @@ export function buildDwgInspectPayload(analysis: DwgAnalysis): InspectPayload {
   };
 }
 
-const cadDwgExtractor: StructuredExtractor = {
-  async inspect(context: ExtractContext): Promise<InspectPayload> {
-    try {
-      return buildDwgInspectPayload(await loadAndAnalyzeDwg(context));
-    } catch (error) {
-      if (error instanceof AgentError || isViewerAbortError(error)) throw error;
-      throw new AgentError("invalid-file", error instanceof Error ? error.message : "Failed to inspect DWG.", {
-        pluginId: PLUGIN_ID,
-        cause: error,
-      });
-    }
-  },
+async function openCadDwgSession(context: ExtractContext): Promise<ExtractorSession> {
+  let analysis: DwgAnalysis;
+  try {
+    analysis = await loadAndAnalyzeDwg(context);
+  } catch (error) {
+    if (error instanceof AgentError || isViewerAbortError(error)) throw error;
+    throw new AgentError("invalid-file", error instanceof Error ? error.message : "Failed to parse DWG.", {
+      pluginId: PLUGIN_ID,
+      cause: error,
+    });
+  }
 
-  async read(context: ExtractContext, params: ReadParams): Promise<ReadResult> {
-    try {
-      return readDwgAnalysis(await loadAndAnalyzeDwg(context), params);
-    } catch (error) {
-      if (error instanceof AgentError || isViewerAbortError(error)) throw error;
-      throw new AgentError("invalid-file", error instanceof Error ? error.message : "Failed to read DWG.", {
-        pluginId: PLUGIN_ID,
-        cause: error,
-      });
-    }
-  },
-};
+  return {
+    async inspect(signal: AbortSignal): Promise<InspectPayload> {
+      if (signal.aborted) throw abortError();
+      return buildDwgInspectPayload(analysis);
+    },
+    async read(params: ReadParams, signal: AbortSignal): Promise<ReadResult> {
+      if (signal.aborted) throw abortError();
+      return readDwgAnalysis(analysis, params);
+    },
+    dispose() {},
+  };
+}
+
+const cadDwgExtractor: StructuredExtractor = createSessionExtractor(openCadDwgSession);
 
 export default cadDwgExtractor;

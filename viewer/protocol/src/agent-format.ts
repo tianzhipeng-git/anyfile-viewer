@@ -100,6 +100,25 @@ export function paginateLines(
   };
 }
 
+/** Filters lines by `params.filter` (case-insensitive substring) and pages them by UTF-8 budget. */
+export function readFilteredLines(
+  lines: readonly string[],
+  params: ReadParams,
+  pluginId?: string,
+  contentType: ReadResult["contentType"] = "markdown",
+): ReadResult {
+  const needle = params.filter?.trim().toLowerCase();
+  const filtered = needle ? lines.filter((line) => line.toLowerCase().includes(needle)) : lines;
+  const page = paginateLines(filtered, params.cursor, params.maxBytes, pluginId);
+  return {
+    content: page.content,
+    contentType,
+    truncated: page.truncated,
+    ...(page.nextCursor ? { nextCursor: page.nextCursor } : {}),
+    ...(needle ? { filterApplied: true } : {}),
+  };
+}
+
 export interface MarkdownTablePageOptions {
   readonly columns: readonly string[];
   /**
@@ -161,6 +180,38 @@ export function renderMarkdownTablePage(options: MarkdownTablePageOptions): Read
     contentType: "markdown",
     truncated: hasMore,
     ...(hasMore && position > start ? { nextCursor: `${cursorPrefix}${position}` } : {}),
+  };
+}
+
+/** Filters table rows by `params.filter` (case-insensitive cell substring) and renders a budgeted Markdown page. */
+export function readFilteredTable(
+  columns: readonly string[],
+  allRows: readonly (readonly unknown[])[],
+  params: ReadParams,
+  pluginId?: string,
+  cursorPrefix = "row:",
+): ReadResult {
+  const start = parsePositionCursor(params.cursor, cursorPrefix, pluginId);
+  if (start > allRows.length) {
+    throw new AgentError("target-not-found", `Cursor row ${start} is out of range.`, { pluginId });
+  }
+  const needle = params.filter?.trim().toLowerCase();
+  function* rows(): Iterable<readonly unknown[] | null> {
+    for (let index = start; index < allRows.length; index += 1) {
+      const row = allRows[index]!;
+      yield needle && !row.some((cell) => String(cell ?? "").toLowerCase().includes(needle)) ? null : row;
+    }
+  }
+  const result = renderMarkdownTablePage({
+    columns,
+    rows: rows(),
+    start,
+    maxBytes: params.maxBytes,
+    cursorPrefix,
+  });
+  return {
+    ...result,
+    ...(needle ? { filterApplied: true } : {}),
   };
 }
 

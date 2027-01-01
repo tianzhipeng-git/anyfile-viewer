@@ -7,16 +7,13 @@
     ".": "./src/index.ts",
     "./manifest": "./src/manifest.ts",
     "./probe": "./src/probe.ts",
-    "./extract": "./src/extract.ts",
-    "./zip-catalog": "./src/zip-catalog.ts",
-    "./zip-source": "./src/zip-source.ts",
-    "./book-source": "./src/book-source.ts",
-    "./book-worker": "./src/book-worker.ts"
+    "./extract": "./src/extract.ts"
   },
   "dependencies": {
     "@anyfile/runtime-assets": "workspace:*",
     "@anyfile/viewer-protocol": "workspace:*",
     "@anyfile/viewer-ui": "workspace:*",
+    "@anyfile/viewer-zip": "workspace:*",
     "@zip.js/zip.js": "2.8.60",
     "fzstd": "0.1.1"
   },

@@ -1,3 +1,13 @@
 {
+  "domain": "media",
+  "fileKind": "audio",
+  "pwa": {
+    "group": "video-audio",
+    "accept": {
+      "audio/x-matroska": [
+        ".mka"
+      ]
+    }
+  },
   "runtimeSets": []
 }

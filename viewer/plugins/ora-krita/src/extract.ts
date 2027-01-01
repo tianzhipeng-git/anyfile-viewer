@@ -1,10 +1,9 @@
 import {
   AgentError,
-  HARD_READ_MAX_BYTES,
   abortError,
   downscaleRgba,
-  isViewerAbortError,
-  paginateLines,
+  mapExtractorError,
+  readFilteredLines,
   type ExtractContext,
   type InspectPayload,
   type JsonValue,
@@ -14,7 +13,7 @@ import {
   type StructuredExtractor,
   type TargetEntry,
 } from "@anyfile/viewer-protocol";
-import { decodePng } from "@anyfile/viewer-rendering/png-decode";
+import { decodePngImage } from "@anyfile/viewer-rendering/node-image";
 
 import { parseKritaMaindoc, parseOraStackXml } from "./model";
 import { OraKritaPackage, PackageEncryptedError, PackageLimitError } from "./package";
@@ -24,6 +23,7 @@ import { countLayers, type LayerNode, type LayerTree } from "./types";
 const PLUGIN_ID = "ora-krita";
 const COMPOSITE_CANDIDATES = ["mergedimage.png", "Thumbnails/thumbnail.png", "preview.png"] as const;
 const MAX_RENDER_PIXELS = 64_000_000;
+const PNG_BUDGET = { maxPixels: MAX_RENDER_PIXELS, pluginId: PLUGIN_ID } as const;
 
 interface LoadedOraKrita {
   readonly tree: LayerTree;
@@ -32,24 +32,25 @@ interface LoadedOraKrita {
 }
 
 function mapError(error: unknown): never {
-  if (error instanceof AgentError || isViewerAbortError(error)) throw error;
-  if (error instanceof PackageEncryptedError) {
-    throw new AgentError("encrypted-file", "Password-protected layered files are not supported.", {
-      pluginId: PLUGIN_ID,
-      cause: error,
-    });
-  }
-  if (error instanceof PackageLimitError) {
-    throw new AgentError("resource-limit", "The layered image exceeds safety limits.", {
-      pluginId: PLUGIN_ID,
-      cause: error,
-    });
-  }
-  throw new AgentError(
-    "invalid-file",
-    error instanceof Error ? error.message : "The file is not a readable OpenRaster or Krita document.",
-    { pluginId: PLUGIN_ID, cause: error },
-  );
+  return mapExtractorError(error, PLUGIN_ID, {
+    classify: (err) => {
+      if (err instanceof PackageEncryptedError) {
+        return new AgentError("encrypted-file", "Password-protected layered files are not supported.", {
+          pluginId: PLUGIN_ID,
+          cause: err,
+        });
+      }
+      if (err instanceof PackageLimitError) {
+        return new AgentError("resource-limit", "The layered image exceeds safety limits.", {
+          pluginId: PLUGIN_ID,
+          cause: err,
+        });
+      }
+      return undefined;
+    },
+    preserveErrorMessage: true,
+    fallbackMessage: "The file is not a readable OpenRaster or Krita document.",
+  });
 }
 
 function findCompositeEntry(pkg: OraKritaPackage): string | undefined {
@@ -132,20 +133,6 @@ function formatLayersLines(layers: readonly LayerNode[]): string[] {
   return lines;
 }
 
-function pngDimensions(bytes: Uint8Array): { width: number; height: number } | undefined {
-  if (
-    bytes.byteLength < 24 ||
-    bytes[0] !== 0x89 ||
-    bytes[1] !== 0x50 ||
-    bytes[2] !== 0x4e ||
-    bytes[3] !== 0x47
-  ) {
-    return undefined;
-  }
-  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  return { width: view.getUint32(16), height: view.getUint32(20) };
-}
-
 const oraKritaExtractor: StructuredExtractor = {
   async inspect(context: ExtractContext): Promise<InspectPayload> {
     const { tree, counts, compositeEntry } = await loadDocument(context);
@@ -185,26 +172,10 @@ const oraKritaExtractor: StructuredExtractor = {
     if (target === "composite" && !loaded.compositeEntry) {
       throw new AgentError("target-not-found", `ORA/KRA target not found: "${target}".`, { pluginId: PLUGIN_ID });
     }
-    let lines = target === "layers"
+    const lines = target === "layers"
       ? formatLayersLines(loaded.tree.layers)
       : formatSummaryLines(loaded, context.source.size);
-
-    let filterApplied: boolean | undefined;
-    if (params.filter && params.filter.trim().length > 0) {
-      const needle = params.filter.toLowerCase();
-      lines = lines.filter((line) => line.toLowerCase().includes(needle));
-      filterApplied = true;
-    }
-
-    const budget = Math.min(params.maxBytes, HARD_READ_MAX_BYTES);
-    const page = paginateLines(lines, params.cursor, budget, PLUGIN_ID);
-    return {
-      content: page.content,
-      contentType: "markdown",
-      ...(page.nextCursor ? { nextCursor: page.nextCursor } : {}),
-      truncated: page.truncated,
-      ...(filterApplied !== undefined ? { filterApplied } : {}),
-    };
+    return readFilteredLines(lines, params, PLUGIN_ID);
   },
 
   async renderImage(
@@ -238,25 +209,7 @@ const oraKritaExtractor: StructuredExtractor = {
       );
     });
 
-    const size = pngDimensions(pngBytes);
-    if (!size || size.width < 1 || size.height < 1) {
-      throw new AgentError("invalid-file", "Embedded composite preview is not a valid PNG image.", {
-        pluginId: PLUGIN_ID,
-      });
-    }
-    if (size.width * size.height > MAX_RENDER_PIXELS) {
-      throw new AgentError("resource-limit", "Embedded composite preview exceeds the image pixel limit.", {
-        pluginId: PLUGIN_ID,
-      });
-    }
-
-    let decoded: ReturnType<typeof decodePng>;
-    try {
-      decoded = decodePng(pngBytes);
-    } catch (error) {
-      mapError(error);
-    }
-    return downscaleRgba({ width: decoded.width, height: decoded.height, data: decoded.rgba }, params.maxDimension, PLUGIN_ID);
+    return downscaleRgba(decodePngImage(pngBytes, PNG_BUDGET), params.maxDimension, PLUGIN_ID);
   },
 };
 

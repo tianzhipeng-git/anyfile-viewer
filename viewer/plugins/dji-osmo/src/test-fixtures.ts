@@ -103,6 +103,8 @@ export interface DjiOsmoVideoFixtureOptions {
   betweenMdatAndMoovBytes?: number;
   moovFirst?: boolean;
   stszPaddingBytes?: number;
+  /** Raw JPEG payload for the `covr` cover thumbnail; also writes the leading `free` span table. */
+  coverJpeg?: Uint8Array;
 }
 
 export function djiOsmoVideoBytes(options: DjiOsmoVideoFixtureOptions = {}) {
@@ -139,7 +141,22 @@ export function djiOsmoVideoBytes(options: DjiOsmoVideoFixtureOptions = {}) {
   const mdat = extendedMdat(96 * 1024);
   const between = options.betweenMdatAndMoovBytes ? [box("free", new Uint8Array(options.betweenMdatAndMoovBytes))] : [];
   const camd = options.includeCamd ? [box("camd", encoder.encode("Osmo"))] : [];
-  return options.moovFirst
-    ? concatenate(ftyp, signature, moov, mdat, ...camd)
-    : concatenate(ftyp, signature, mdat, ...between, moov, ...camd);
+  if (!options.coverJpeg) {
+    return options.moovFirst
+      ? concatenate(ftyp, signature, moov, mdat, ...camd)
+      : concatenate(ftyp, signature, mdat, ...between, moov, ...camd);
+  }
+  // Mirrors real Osmo 360 files: a leading `free` span table (covr, snal, camd) and a
+  // `covr { data { type=13 locale=0, JPEG } }` box appended after the media boxes.
+  const coverBox = box("covr", box("data", concatenate(new Uint8Array([0, 0, 0, 13, 0, 0, 0, 0]), options.coverJpeg)));
+  const tableEntry = new Uint8Array(16);
+  tableEntry.set(encoder.encode("covr"), 0);
+  const body = options.moovFirst
+    ? concatenate(moov, mdat, ...camd)
+    : concatenate(mdat, ...between, moov, ...camd);
+  const table = box("free", tableEntry);
+  const coverOffset = ftyp.length + signature.length + table.length + body.length;
+  new DataView(tableEntry.buffer).setUint32(8, coverOffset);
+  new DataView(tableEntry.buffer).setUint32(12, options.coverJpeg.length);
+  return concatenate(ftyp, signature, box("free", tableEntry), body, coverBox);
 }

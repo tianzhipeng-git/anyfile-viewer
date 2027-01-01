@@ -1,3 +1,35 @@
 {
+  "domain": "developer",
+  "fileKind": "code",
+  "pwa": {
+    "group": "medical-scientific-text",
+    "accept": {
+      "text/markdown": [
+        ".md",
+        ".markdown"
+      ],
+      "text/plain": [
+        ".txt",
+        ".ini",
+        ".diff"
+      ],
+      "application/json": [
+        ".json",
+        ".jsonl",
+        ".ndjson",
+        ".json5"
+      ],
+      "application/xml": [
+        ".xml"
+      ],
+      "application/yaml": [
+        ".yaml",
+        ".yml"
+      ],
+      "application/toml": [
+        ".toml"
+      ]
+    }
+  },
   "runtimeSets": []
 }

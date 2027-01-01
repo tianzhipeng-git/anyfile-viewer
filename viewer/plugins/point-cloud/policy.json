@@ -1,4 +1,21 @@
 {
+  "domain": "cad-3d",
+  "fileKind": "model",
+  "pwa": {
+    "group": "cad-bim-3d",
+    "accept": {
+      "application/x-pcd": [
+        ".pcd"
+      ],
+      "chemical/x-xyz": [
+        ".xyz"
+      ],
+      "application/vnd.las": [
+        ".las",
+        ".laz"
+      ]
+    }
+  },
   "runtimeSets": [
     {
       "id": "laz-perf",

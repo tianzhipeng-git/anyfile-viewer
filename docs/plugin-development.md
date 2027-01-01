@@ -13,7 +13,7 @@
 ```
 viewer/plugins/<dir>/
   package.json          # name @anyfile/<x>-viewer；exports: ".", "./manifest", "./probe", "./browser-probe"（如有）, "./extract"（如有）
-  policy.json           # 声明 runtimeSets（无独立运行时资产时写 {"runtimeSets": []}）
+  policy.json           # 声明 domain、fileKind（文件树图标分类）、pwa（桌面文件关联或 false/"shared"）与 runtimeSets（无运行时资产写 []）
   README.md             # 当前能力、实现、依赖、限制、验证命令；不写日期和验证流水
   examples/             # 真实样例 + README.md（来源、许可证、每个文件的用途）
   src/manifest.ts       # 纯数据，只能导入 @anyfile/viewer-protocol 和本地纯数据
@@ -28,19 +28,20 @@ viewer/plugins/<dir>/
 
 ## 3. 接线清单
 
+单插件接线只需改动以下 3 处代码文件（再执行 `pnpm generate:plugins && pnpm generate:format-matrix` 生成所有派生注册表与映射）：
+
 | 位置 | 内容 | 门禁 |
 |---|---|---|
-| `viewer/plugins/<dir>/policy.json` | 声明 `runtimeSets`（无运行时资产写 `[]`） | check:repo、build |
 | 根 `package.json` | `"@anyfile/<x>": "workspace:*"`，新增插件包后须执行 `pnpm install` 生成 workspace 软链 | check:repo |
-| `viewer/registry/src/groups/<domain>.ts` | 登记 Manifest、路由顺序、`./probe`（与可选 `./browser-probe`） | check:repo |
-| `src/lib/viewer-registrations.ts` | 按 manifest `id` 绑定 Web 侧动态 `load()` | check:repo |
+| `viewer/registry/package.json` | `"@anyfile/<x>": "workspace:*"` | check:repo |
+| `viewer/registry/src/groups/<domain>.ts` | 登记 Manifest、显式路由顺序、`./probe`（与可选 `./browser-probe`）；需与 `policy.json` 的 `domain` 一致 | check:repo |
+| `pnpm generate:plugins`（自动生成） | 根据各插件 `policy.json` 与 `manifest.ts` 自动生成 `src/lib/viewer-registrations.ts`、`src/content/manifests.ts`、`src/lib/plugin-taxonomy.ts` 与 `src/lib/pwa/file-handlers.ts` | check:repo |
 | `src/lib/viewer-routing/<domain>.test.ts` | 补充该领域路由用例（`registry.test.ts` 自动校验 `./probe` 接线） | test |
-| `src/content/manifests.ts`、`src/content/plugins.ts`、`src/content/formats/` | 站点插件页与格式页（中英文；`viewer-copy.test.ts` 限制 `searchTitle <= 65`、`description <= 170` 且禁用技术术语） | test |
-| `src/components/file-type-icon.tsx` | 将插件 ID 加入对应文件树语义分类 | test |
+| `src/content/plugins.ts`、`src/content/formats/` | 站点插件页与格式页编辑文案（中英文；`viewer-copy.test.ts` 限制 `searchTitle <= 65`、`description <= 170` 且禁用技术术语） | test |
 | `scripts/prepare-*-assets.mjs`、`THIRD_PARTY_NOTICES.md` | 仅有运行时资产时 | build |
 | 领域架构与支持矩阵（`docs/domains/*.md`，如 `docs/domains/3d.md`） | 新格式的等级与验证状态 | 人工 |
 
-> `@anyfile/agent` 的 `./extract`、`renderer-host` 与 vendor 插件映射由 `pnpm generate:agent` 自动扫描生成，无需手工维护中央总表。插件源码动态加载运行时资产统一使用 `@anyfile/runtime-assets` 的 `importRuntime(url)`，XML 解析统一使用 `@anyfile/runtime-assets` 的共享 XML 接口（不直接调用全局 `DOMParser`），严禁 `new URL("*.wasm", import.meta.url)`。
+> `@anyfile/agent` 的 `./extract`、`anyfile formats` 能力清单、`renderer-host` 与 vendor 插件映射由 `pnpm generate:agent` 自动扫描生成，无需手工维护中央总表。插件源码动态加载运行时资产统一使用 `@anyfile/runtime-assets` 的 `importRuntime(url)`，XML 解析统一使用 `@anyfile/runtime-assets` 的共享 XML 接口（不直接调用全局 `DOMParser`），严禁 `new URL("*.wasm", import.meta.url)`。
 
 ## 4. I/O 与内存策略
 

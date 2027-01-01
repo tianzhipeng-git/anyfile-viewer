@@ -1,5 +1,5 @@
 import { importRuntime } from "@anyfile/runtime-assets";
-import type { BookEntry, BookSource } from "@anyfile/archive-metadata-viewer/book-source";
+import type { BookEntry, BookSource } from "@anyfile/viewer-zip/book-source";
 
 import { inspectMobi, MOBI_LIMITS } from "./probe";
 
