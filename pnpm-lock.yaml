@@ -16,6 +16,9 @@ importers:
       '@anyfile/archive-metadata-viewer':
         specifier: workspace:*
         version: link:viewer/plugins/archive
+      '@anyfile/bi-report-viewer':
+        specifier: workspace:*
+        version: link:viewer/plugins/bi-report
       '@anyfile/bittorrent-viewer':
         specifier: workspace:*
         version: link:viewer/plugins/torrent
@@ -428,6 +431,28 @@ importers:
       fzstd:
         specifier: 0.1.1
         version: 0.1.1
+    devDependencies:
+      '@anyfile/viewer-test':
+        specifier: workspace:*
+        version: link:../../testing
+      fflate:
+        specifier: 0.8.3
+        version: 0.8.3
+
+  viewer/plugins/bi-report:
+    dependencies:
+      '@anyfile/runtime-assets':
+        specifier: workspace:*
+        version: link:../../runtime-assets
+      '@anyfile/viewer-protocol':
+        specifier: workspace:*
+        version: link:../../protocol
+      '@anyfile/viewer-ui':
+        specifier: workspace:*
+        version: link:../../ui
+      '@anyfile/viewer-zip':
+        specifier: workspace:*
+        version: link:../../zip
     devDependencies:
       '@anyfile/viewer-test':
         specifier: workspace:*
@@ -1949,6 +1974,9 @@ importers:
       '@anyfile/archive-metadata-viewer':
         specifier: workspace:*
         version: link:../plugins/archive
+      '@anyfile/bi-report-viewer':
+        specifier: workspace:*
+        version: link:../plugins/bi-report
       '@anyfile/bittorrent-viewer':
         specifier: workspace:*
         version: link:../plugins/torrent

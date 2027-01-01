@@ -1,0 +1,92 @@
+<?xml version='1.0' encoding='utf-8' ?>
+<workbook source-build='2024.2.0 (20242.24.0613.1930)' source-platform='mac' version='18.1' xmlns:user='http://www.tableausoftware.com/xml/user'>
+  <datasources>
+    <datasource hasconnection='false' inline='true' name='Parameters' version='18.1'>
+      <column caption='Target Margin' datatype='real' name='[Parameter 1]' param-domain-type='range' role='measure' type='quantitative' value='0.25'>
+        <range max='1.0' min='0.0' />
+      </column>
+    </datasource>
+    <datasource caption='Superstore Sales' inline='true' name='federated.superstore' version='18.1'>
+      <connection class='federated'>
+        <named-connections>
+          <named-connection caption='Analytics DB' name='postgres.1'>
+            <connection class='postgres' dbname='analytics' port='5432' schema='public' server='bi-db.internal' />
+          </named-connection>
+        </named-connections>
+        <relation join='inner' type='join'>
+          <clause type='join'>
+            <expression op='='>
+              <expression op='[orders].[region_id]' />
+              <expression op='[regions].[id]' />
+            </expression>
+          </clause>
+          <relation connection='postgres.1' name='orders' table='[public].[orders]' type='table' />
+          <relation connection='postgres.1' name='regions' table='[public].[regions]' type='table' />
+        </relation>
+        <relation connection='postgres.1' name='RegionalTargets' type='text'>SELECT region_id, target_revenue FROM public.targets WHERE active = true</relation>
+      </connection>
+      <column caption='Order Date' datatype='date' name='[order_date]' role='dimension' type='ordinal' />
+      <column caption='Region' datatype='string' name='[region_name]' role='dimension' type='nominal' />
+      <column caption='Sales' datatype='real' default-format='$#,##0.00' name='[sales]' role='measure' type='quantitative' />
+      <column caption='Profit' datatype='real' default-format='$#,##0.00' name='[profit]' role='measure' type='quantitative' />
+      <column caption='Profit Ratio' datatype='real' default-format='0.0%' name='[Calculation_ProfitRatio]' role='measure' type='quantitative'>
+        <calculation class='tableau' formula='SUM([profit]) / SUM([sales])' />
+      </column>
+      <column caption='Above Target' datatype='boolean' name='[Calculation_AboveTarget]' role='measure' type='nominal'>
+        <calculation class='tableau' formula='[Calculation_ProfitRatio] &gt;= [Parameters].[Parameter 1]' />
+      </column>
+      <metadata-records>
+        <metadata-record class='column'>
+          <local-name>[order_id]</local-name>
+          <local-type>integer</local-type>
+        </metadata-record>
+      </metadata-records>
+    </datasource>
+  </datasources>
+  <worksheets>
+    <worksheet name='Sales by Region'>
+      <table>
+        <view>
+          <datasources>
+            <datasource caption='Superstore Sales' name='federated.superstore' />
+          </datasources>
+          <filter class='categorical' column='[federated.superstore].[region_name]' />
+          <rows>[federated.superstore].[sum:sales:qk]</rows>
+          <cols>[federated.superstore].[none:region_name:nk]</cols>
+        </view>
+        <panes>
+          <pane>
+            <mark class='Bar' />
+          </pane>
+        </panes>
+      </table>
+    </worksheet>
+    <worksheet name='Profit Trend'>
+      <table>
+        <view>
+          <datasources>
+            <datasource caption='Superstore Sales' name='federated.superstore' />
+          </datasources>
+          <rows>[federated.superstore].[usr:Calculation_ProfitRatio:qk]</rows>
+          <cols>[federated.superstore].[yr:order_date:ok]</cols>
+        </view>
+        <panes>
+          <pane>
+            <mark class='Line' />
+          </pane>
+        </panes>
+      </table>
+    </worksheet>
+  </worksheets>
+  <dashboards>
+    <dashboard name='Executive Overview'>
+      <size maxheight='800' maxwidth='1200' minheight='800' minwidth='1200' />
+      <zones>
+        <zone h='100000' id='1' type-v2='layout-basic' w='100000' x='0' y='0'>
+          <zone h='50000' id='2' name='Sales by Region' w='100000' x='0' y='0' />
+          <zone h='50000' id='3' name='Profit Trend' w='100000' x='0' y='50000' />
+        </zone>
+      </zones>
+    </dashboard>
+  </dashboards>
+</workbook>

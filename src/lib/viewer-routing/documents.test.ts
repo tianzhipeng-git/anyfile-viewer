@@ -193,4 +193,30 @@ describe("document and office routing", () => {
     );
     expect(sshKey.some(({ registration }) => registration.manifest.id === "microsoft-publisher")).toBe(false);
   });
+
+  it("routes Power BI and Tableau files to bi-report while rejecting disguised inputs", async () => {
+    const signal = new AbortController().signal;
+    for (const [sample, fileName] of [
+      ["sales-template.pbit", "sales.pbit"],
+      ["executive-report.pbix", "exec.pbix"],
+      ["superstore-sample.twb", "superstore.twb"],
+      ["regional-dashboard.twbx", "regional.twbx"],
+    ] as const) {
+      const bytes = readFileSync(join(process.cwd(), "viewer/plugins/bi-report/examples", sample));
+      const resolved = await resolveViewerRegistrations(
+        new File([new Uint8Array(bytes)], fileName),
+        viewerRegistrations,
+        { signal },
+      );
+      expect(resolved[0].registration.manifest.id, sample).toBe("bi-report");
+      expect(resolved[0].supportLevel, sample).toBe(3);
+    }
+
+    const fakeTwb = await resolveViewerRegistrations(
+      new File(["<html>not tableau</html>"], "fake.twb"),
+      viewerRegistrations,
+      { signal },
+    );
+    expect(fakeTwb.some(({ registration }) => registration.manifest.id === "bi-report")).toBe(false);
+  });
 });

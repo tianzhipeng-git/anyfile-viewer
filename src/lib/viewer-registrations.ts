@@ -23,6 +23,7 @@ const browserViewerLoaders: Readonly<Record<string, () => Promise<FileViewerPlug
   "ace-code-text": async () => pickPlugin(await import("@anyfile/code-viewer") as Record<string, unknown>, "ace-code-text"),
   "apple-plist": async () => pickPlugin(await import("@anyfile/plist-viewer") as Record<string, unknown>, "apple-plist"),
   "archive-metadata-viewer": async () => pickPlugin(await import("@anyfile/archive-metadata-viewer") as Record<string, unknown>, "archive-metadata-viewer"),
+  "bi-report": async () => pickPlugin(await import("@anyfile/bi-report-viewer") as Record<string, unknown>, "bi-report"),
   "bittorrent-metadata": async () => pickPlugin(await import("@anyfile/bittorrent-viewer") as Record<string, unknown>, "bittorrent-metadata"),
   "browser-audio": async () => pickPlugin(await import("@anyfile/browser-audio-viewer") as Record<string, unknown>, "browser-audio"),
   "browser-image": async () => pickPlugin(await import("@anyfile/browser-image-viewer") as Record<string, unknown>, "browser-image"),

@@ -3,6 +3,7 @@
 import { codeManifest } from "@anyfile/code-viewer/manifest";
 import { plistManifest } from "@anyfile/plist-viewer/manifest";
 import { archiveMetadataManifest } from "@anyfile/archive-metadata-viewer/manifest";
+import { biReportManifest } from "@anyfile/bi-report-viewer/manifest";
 import { bittorrentManifest } from "@anyfile/bittorrent-viewer/manifest";
 import { browserAudioManifest } from "@anyfile/browser-audio-viewer/manifest";
 import { browserImageManifest } from "@anyfile/browser-image-viewer/manifest";
@@ -87,6 +88,7 @@ export const viewerManifests: readonly ViewerPluginManifest[] = [
   codeManifest,
   plistManifest,
   archiveMetadataManifest,
+  biReportManifest,
   bittorrentManifest,
   browserAudioManifest,
   browserImageManifest,

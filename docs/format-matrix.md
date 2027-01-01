@@ -7,12 +7,12 @@ Browse the searchable online directory at [`/en/formats`](https://www.anyfile.to
 
 | Metric | Count |
 | --- | ---: |
-| Registered viewer plugins | 81 |
-| Unique declared extensions | 491 |
-| Agent structured extraction (`inspect` / `read`) | 76 |
+| Registered viewer plugins | 82 |
+| Unique declared extensions | 495 |
+| Agent structured extraction (`inspect` / `read`) | 77 |
 | Agent read-only SQL (`query`) | 4 |
 | Agent fast Node PNG render (`renderImage`) | 14 |
-| Agent headless Chromium render (`render`) | 66 |
+| Agent headless Chromium render (`render`) | 67 |
 
 ## Plugin Capability Matrix
 
@@ -21,6 +21,7 @@ Browse the searchable online directory at [`/en/formats`](https://www.anyfile.to
 | `ace-code-text` | [`code`](../viewer/plugins/code/README.md) | `.abap`, `.abc`, `.as`, `.asm`, `.astro`, `.au3`, `.awk`, `.bas`, `.bat`, `.c`, `.cc`, `.clj`, `.coffee`, `.cpp`, `.cs`, `.css`, `.csv`, `.dart`, `.diff`, `.dockerfile`, `.dtd`, `.ejs`, `.elm`, `.erb`, `.erl`, `.ex`, `.exs`, `.fs`, `.fsx`, `.gcode`, `.gherkin`, `.gitignore`, `.glsl`, `.go`, `.graphql`, `.groovy`, `.h`, `.handlebars`, `.hbs`, `.hcl`, `.hh`, `.hpp`, `.hs`, `.htm`, `.html`, `.hxml`, `.ini`, `.ino`, `.ion`, `.jade`, `.java`, `.jl`, `.js`, `.json`, `.json5`, `.jsx`, `.kt`, `.kts`, `.less`, `.liquid`, `.lisp`, `.log`, `.lua`, `.m`, `.mak`, `.make`, `.markdown`, `.matlab`, `.md`, `.mk`, `.mm`, `.nim`, `.nix`, `.njk`, `.opf`, `.php`, `.pl`, `.pm`, `.prisma`, `.proto`, `.ps1`, `.py`, `.r`, `.raku`, `.rb`, `.rhtml`, `.rs`, `.sass`, `.scala`, `.scss`, `.sh`, `.sql`, `.styl`, `.svg`, `.swift`, `.tcl`, `.tex`, `.textile`, `.toml`, `.ts`, `.tsx`, `.twig`, `.txt`, `.v`, `.vbs`, `.vhd`, `.vhdl`, `.vue`, `.xml`, `.xq`, `.xquery`, `.yaml`, `.yml`, `.zig` | Yes | Yes | — | Chromium PNG | — | none |
 | `apple-plist` | [`plist`](../viewer/plugins/plist/README.md) | `.plist` | Yes | Yes | — | Chromium PNG | — | none |
 | `archive-metadata-viewer` | [`archive`](../viewer/plugins/archive/README.md) | `.7z`, `.aab`, `.apk`, `.br`, `.bz2`, `.bzip2`, `.cb7`, `.cbr`, `.cbt`, `.cbz`, `.crate`, `.deflate`, `.dfl`, `.docx`, `.ear`, `.egg`, `.epub`, `.gz`, `.gzip`, `.ipa`, `.jar`, `.jmod`, `.kmz`, `.lz4`, `.nupkg`, `.odf`, `.odg`, `.odp`, `.ods`, `.odt`, `.ppsx`, `.pptx`, `.pyz`, `.pyzw`, `.rar`, `.snupkg`, `.tar`, `.tar.bz2`, `.tar.gz`, `.tar.lz4`, `.tar.xz`, `.tar.zst`, `.tar.zstd`, `.tbz`, `.tbz2`, `.tgz`, `.txz`, `.tzst`, `.usdz`, `.vsix`, `.war`, `.whl`, `.xlsx`, `.xpi`, `.xz`, `.zip`, `.zip64`, `.zlib`, `.zst`, `.zstd`, `.zz` | Yes | Yes | — | Chromium PNG | Yes | none |
+| `bi-report` | [`bi-report`](../viewer/plugins/bi-report/README.md) | `.pbit`, `.pbix`, `.twb`, `.twbx` | Yes | Yes | — | Chromium PNG | Yes | none |
 | `bittorrent-metadata` | [`torrent`](../viewer/plugins/torrent/README.md) | `.torrent` | Yes | Yes | — | Chromium PNG | — | none |
 | `browser-audio` | [`browser-audio`](../viewer/plugins/browser-audio/README.md) | `.aac`, `.adts`, `.fla`, `.flac`, `.m4a`, `.mp3`, `.mp4`, `.oga`, `.ogg`, `.opus`, `.wav`, `.wave`, `.webm` | Yes | Yes | — | Chromium PNG | — | optional |
 | `browser-image` | [`browser-image`](../viewer/plugins/browser-image/README.md) | `.apng`, `.avif`, `.bmp`, `.cur`, `.dib`, `.gif`, `.heif`, `.heifs`, `.hif`, `.ico`, `.jfi`, `.jfif`, `.jif`, `.jpe`, `.jpeg`, `.jpg`, `.pjp`, `.pjpeg`, `.png`, `.webp` | Yes | — | — | Chromium PNG | — | none |

@@ -30,7 +30,7 @@
 - [x] 低 | 为 `powerpoint-presentation`（`.pptx` / `.ppsx`）补齐演讲者备注与批注展示 | `viewer/plugins/powerpoint/README.md` 已知限制；演讲者备注与批注为演示稿高频阅读信息。已实现：Web 查看器在每张幻灯片下方展示演讲者备注与批注（含作者、时间），与 `./extract` 共用 `annotations.ts` 解析；窗口化重挂载与尺寸变化重建后自动补回，标注部件缺失或损坏时仅省略标注区域
 - [x] 低 | 为 `photoshop-document`（`.psd` / `.psb`）补齐只读图层树信息侧栏 | `docs/domains/images.md` 已记录缺口；已实现：Worker 回传图层摘要，画布旁新增只读图层树侧栏（编组缩进、显隐、不透明度、混合模式、边界与文字摘要，最多渲染 2,000 行），大文件经范围读取跳过图层像素载荷；Web 与 `./extract` 共用 `PhotoshopLayerSummary`
 - [ ] 低 | 为 `browser-audio` / `non-native-audio` / `ffmpeg-audio` 补齐内嵌封面展示 | `docs/domains/audio.md` 候选；展示音频文件内嵌封面图，提升音频预览完整度
-- [ ] 中 | 新增商业智能报表查看器与 `./extract`（`.pbix` / `.pbit` / `.twb` / `.twbx`） | Power BI（macOS 无原生客户端）与 Tableau 属重型桌面软件且含企业机密指标严禁上传，支持本地检视数据模型、计算字段与页面结构
+- [x] 中 | 新增商业智能报表查看器与 `./extract`（`.pbix` / `.pbit` / `.twb` / `.twbx`） | 新增 `@anyfile/bi-report-viewer`（`viewer/plugins/bi-report`）：纯 TypeScript 复用 `@anyfile/viewer-zip`/`@anyfile/runtime-assets/xml`/`createInspectorViewer`，支持 Power BI（`DataModelSchema`、`Report/Layout`、`Connections`、`DataMashup` `Section1.m`、二进制 `DataModel` 摘要）与 Tableau（数据源、自定义 SQL、计算字段、参数、工作表、仪表板），并接入会话缓存 `./extract` 与 `openEntry`
 - [ ] 中 | 新增 Windows 元文件矢量查看器（`.wmf` / `.emf`） | `docs/domains/images.md` 候选；遗留 Office 与 CAD 导出高频矢量格式，macOS/Linux 与浏览器原生无法打开（`open emf on mac` 搜索痛点强）
 - [ ] 中 | 新增性能剖析查看器（`.cpuprofile` / `.heapsnapshot` / `.pprof`） | `docs/domains/developer.md` 候选；纯本地展示热点与内存摘要，线上性能诊断数据敏感不愿上传
 - [ ] 中 | 新增 Apache ORC 列式数据查看器与 `./extract`（`.orc`） | Hive/Spark/Trino 数据湖高频二进制列式导出格式，与已支持的 Parquet/Arrow 互补；生产数据隐私敏感且无 Java/PyArrow 时 Agent 无法直接解析

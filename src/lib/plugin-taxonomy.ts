@@ -31,6 +31,7 @@ export type PluginFileKind = {
 // Ordered by canonical kind precedence so specific kinds match before container kinds.
 export const PLUGIN_FILE_KINDS: readonly PluginFileKind[] = [
   { id: "font-viewer", kind: "font" },
+  { id: "bi-report", kind: "spreadsheet" },
   { id: "excel-workbook", kind: "spreadsheet" },
   { id: "browser-image", kind: "image" },
   { id: "camera-raw", kind: "image" },
