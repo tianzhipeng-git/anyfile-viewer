@@ -2,9 +2,12 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { assertExtractorCompliance, createBufferBinarySource } from "@anyfile/viewer-test";
+import { importRuntime } from "@anyfile/runtime-assets";
 import { createNodeVendorAssets } from "@anyfile/runtime-assets/node";
 import { describe, expect, it } from "vitest";
 import extractor from "./extract";
+import { openDrawing, pageSvg, type VisioModule } from "./engine";
+import { RUNTIME_BASE } from "./types";
 
 const EXAMPLES = resolve(process.cwd(), "examples");
 function contextFor(name: string) {
@@ -38,4 +41,19 @@ describe("visio ./extract (libvisio WASM in Node)", () => {
     const boxes = await extractor.inspect(contextFor("color-boxes.vsdx"));
     expect(boxes.metadata).toMatchObject({ format: "vsdx", pages: 1, textBlocks: 0, drawingElements: 14 });
   });
+
+  it("uses the theme matching the page colour scheme when several themes exist", async () => {
+    const name = "theme-scheme-selection.vsdx";
+    const context = contextFor(name);
+    const vendorDir = RUNTIME_BASE.replace(/^\/vendor\//, "");
+    const { default: create } = await importRuntime<{ default(options: Record<string, unknown>): Promise<VisioModule> }>(
+      await context.vendor.url(`${vendorDir}visio.mjs`),
+    );
+    const visio = await create({ wasmBinary: await context.vendor.bytes(`${vendorDir}visio.wasm`), print: () => {}, printErr: () => {} });
+    visio.setIcuData(await context.vendor.bytes(`${vendorDir}converters.dat`));
+    const bytes = await context.source.read(0, context.source.size, context.signal);
+    const svg = pageSvg(visio, openDrawing(visio, bytes) - 1);
+    expect(svg).toContain("fill: #ffffff;");
+    expect(svg).not.toContain("fill: #123456;");
+  }, 30_000);
 });

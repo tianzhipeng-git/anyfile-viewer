@@ -15,4 +15,5 @@ for (const file of (await readdir(output, { recursive: true, withFileTypes: true
 }
 const recipeHashes = {};
 for (const file of ["CMakeLists.txt", "adapter.cpp", "build-in-container.sh", "converters.txt"]) recipeHashes[file] = createHash("sha256").update(await readFile(join(recipe, file))).digest("hex");
+for (const file of await readdir(join(recipe, "patches"))) recipeHashes[`patches/${file}`] = createHash("sha256").update(await readFile(join(recipe, "patches", file))).digest("hex");
 await writeFile(join(output, "build-info.json"), JSON.stringify({ ...upstream, adapterRevision: 1, recipeHashes, options: { optimization: "O3", exceptions: true, memoryMaximum: 536870912, filesystem: false, networking: false, pages: 512, outputBytes: 67108864, pageBytes: 16777216 }, artifacts }, null, 2) + "\n");

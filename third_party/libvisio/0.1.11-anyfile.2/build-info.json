@@ -1,5 +1,5 @@
 {
-  "artifactVersion": "0.1.11-anyfile.1",
+  "artifactVersion": "0.1.11-anyfile.2",
   "image": "emscripten/emsdk@sha256:90b757eb11fa9a0e3ce4d2d9f76d932a56018e4accc37b5a28b2783751e60eb7",
   "emscripten": "4.0.10",
   "icupkg": "70.1-2",
@@ -39,8 +39,9 @@
   "recipeHashes": {
     "CMakeLists.txt": "c2617f9f5fc03af0c81cfa852d431e745783c5d4b87bf58772cd3fc43a18e603",
     "adapter.cpp": "51a3ebf2db76450bd281926d743bf768810a21785becdbab0bc174f6a7debe32",
-    "build-in-container.sh": "0ce8cb54d101036e114d9f299b0ed63bc5e16c7b3fe473cdf5b09dd588af8831",
-    "converters.txt": "84be6f576dd18d239afe90461f89b250d8b003cf5c3afc66f30d734a9a0db865"
+    "build-in-container.sh": "3fef18c2c0f68970ce75beb9fd9e3c917f7f586926f92e7077b1051b77b3155f",
+    "converters.txt": "84be6f576dd18d239afe90461f89b250d8b003cf5c3afc66f30d734a9a0db865",
+    "patches/0001-VSDX-pick-theme-matching-page-colour-scheme.patch": "6d9c120325ef544d7c723b3ff2626456906f55acc5f10d14c0da331b7045465c"
   },
   "options": {
     "optimization": "O3",
@@ -54,8 +55,8 @@
   },
   "artifacts": {
     "SOURCE.md": {
-      "bytes": 1103,
-      "sha256": "a8bd344281d495535888ec289f5249f6ff10d7f325a493bef346bb2e1d121685"
+      "bytes": 1315,
+      "sha256": "a842f2c59a8ca9b6b3ab098cf474dd2fc4069ad0fe2798e1bf6dbbc6d501951f"
     },
     "converters.dat": {
       "bytes": 642848,
@@ -63,19 +64,11 @@
     },
     "visio.mjs": {
       "bytes": 43745,
-      "sha256": "44c432b3819c953ec93de511d7138df1ceb4fa16cc26f8b9617283a0f6f18c46"
+      "sha256": "71cba5746da9d102f3a70352585a1838e793e36f772dceccc6d32667828970c1"
     },
     "visio.wasm": {
-      "bytes": 1396323,
-      "sha256": "af5a435f2ae25717d5e176f73e7e3715fd736d393841141600d65a456a981171"
-    },
-    "sources/librevenge.tar.xz": {
-      "bytes": 437400,
-      "sha256": "106d0c44bb6408b1348b9e0465666fa83b816177665a22cd017e886c1aaeeb34"
-    },
-    "sources/libvisio.tar.xz": {
-      "bytes": 2051520,
-      "sha256": "2a6efd40b6d9dbcb70fba3be53112366882ba97b57151df3698dfa478c8d8dd3"
+      "bytes": 1402481,
+      "sha256": "2dc08fa9a992dff7103915c4df748068e59f45d63188b57e4ddea61be2590329"
     },
     "licenses/boost.txt": {
       "bytes": 1338,
@@ -104,6 +97,18 @@
     "licenses/zlib.txt": {
       "bytes": 1002,
       "sha256": "845efc77857d485d91fb3e0b884aaa929368c717ae8186b66fe1ed2495753243"
+    },
+    "patches/0001-VSDX-pick-theme-matching-page-colour-scheme.patch": {
+      "bytes": 10616,
+      "sha256": "6d9c120325ef544d7c723b3ff2626456906f55acc5f10d14c0da331b7045465c"
+    },
+    "sources/librevenge.tar.xz": {
+      "bytes": 437400,
+      "sha256": "106d0c44bb6408b1348b9e0465666fa83b816177665a22cd017e886c1aaeeb34"
+    },
+    "sources/libvisio.tar.xz": {
+      "bytes": 2051520,
+      "sha256": "2a6efd40b6d9dbcb70fba3be53112366882ba97b57151df3698dfa478c8d8dd3"
     }
   }
 }

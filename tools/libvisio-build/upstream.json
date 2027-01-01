@@ -1,5 +1,5 @@
 {
-  "artifactVersion": "0.1.11-anyfile.1",
+  "artifactVersion": "0.1.11-anyfile.2",
   "image": "emscripten/emsdk@sha256:90b757eb11fa9a0e3ce4d2d9f76d932a56018e4accc37b5a28b2783751e60eb7",
   "emscripten": "4.0.10",
   "icupkg": "70.1-2",

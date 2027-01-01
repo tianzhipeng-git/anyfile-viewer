@@ -1,0 +1,269 @@
+diff --git a/src/lib/VSDXMLHelper.cpp b/src/lib/VSDXMLHelper.cpp
+index 9cc198b..090ab4b 100644
+--- a/src/lib/VSDXMLHelper.cpp
++++ b/src/lib/VSDXMLHelper.cpp
+@@ -91,7 +91,7 @@ void libvisio::VSDXRelationship::rebaseTarget(const char *baseDir)
+ // VSDXRelationships
+ 
+ libvisio::VSDXRelationships::VSDXRelationships(librevenge::RVNGInputStream *input)
+-  : m_relsByType(), m_relsById()
++  : m_relsByType(), m_relsById(), m_allRels()
+ {
+   if (input)
+   {
+@@ -123,6 +123,7 @@ libvisio::VSDXRelationships::VSDXRelationships(librevenge::RVNGInputStream *inpu
+             if (inRelationships)
+             {
+               VSDXRelationship relationship(reader.get());
++              m_allRels.push_back(relationship);
+               m_relsByType[relationship.getType()] = relationship;
+               m_relsById[relationship.getId()] = relationship;
+             }
+@@ -145,6 +146,8 @@ void libvisio::VSDXRelationships::rebaseTargets(const char *baseDir)
+     iter->second.rebaseTarget(baseDir);
+   for (iter = m_relsById.begin(); iter != m_relsById.end(); ++iter)
+     iter->second.rebaseTarget(baseDir);
++  for (auto &rel : m_allRels)
++    rel.rebaseTarget(baseDir);
+ }
+ 
+ const libvisio::VSDXRelationship *libvisio::VSDXRelationships::getRelationshipByType(const char *type) const
+@@ -157,6 +160,17 @@ const libvisio::VSDXRelationship *libvisio::VSDXRelationships::getRelationshipBy
+   return nullptr;
+ }
+ 
++std::vector<const libvisio::VSDXRelationship *> libvisio::VSDXRelationships::getRelationshipsByType(const char *type) const
++{
++  std::vector<const VSDXRelationship *> result;
++  if (!type)
++    return result;
++  for (const auto &relationship : m_allRels)
++    if (relationship.getType() == type)
++      result.push_back(&relationship);
++  return result;
++}
++
+ const libvisio::VSDXRelationship *libvisio::VSDXRelationships::getRelationshipById(const char *id) const
+ {
+   if (!id)
+diff --git a/src/lib/VSDXMLHelper.h b/src/lib/VSDXMLHelper.h
+index 948db65..2902107 100644
+--- a/src/lib/VSDXMLHelper.h
++++ b/src/lib/VSDXMLHelper.h
+@@ -13,6 +13,7 @@
+ #include <map>
+ #include <memory>
+ #include <string>
++#include <vector>
+ 
+ #include <librevenge-stream/librevenge-stream.h>
+ #include <libxml/xmlreader.h>
+@@ -62,6 +63,7 @@ public:
+   void rebaseTargets(const char *baseDir);
+ 
+   const VSDXRelationship *getRelationshipByType(const char *type) const;
++  std::vector<const VSDXRelationship *> getRelationshipsByType(const char *type) const;
+   const VSDXRelationship *getRelationshipById(const char *id) const;
+ 
+   bool empty() const
+@@ -72,6 +74,7 @@ public:
+ private:
+   std::map<std::string, VSDXRelationship> m_relsByType;
+   std::map<std::string, VSDXRelationship> m_relsById;
++  std::vector<VSDXRelationship> m_allRels;
+ };
+ 
+ } // namespace libvisio
+diff --git a/src/lib/VSDXParser.cpp b/src/lib/VSDXParser.cpp
+index 4265843..4ef6346 100644
+--- a/src/lib/VSDXParser.cpp
++++ b/src/lib/VSDXParser.cpp
+@@ -10,7 +10,9 @@
+ #include "VSDXParser.h"
+ 
+ #include <memory>
++#include <optional>
+ #include <string.h>
++#include <vector>
+ #include <libxml/xmlIO.h>
+ #include <libxml/xmlstring.h>
+ #include <librevenge-stream/librevenge-stream.h>
+@@ -45,6 +47,84 @@ std::string getRelationshipsForTarget(const char *target)
+   return relStr;
+ }
+ 
++std::optional<unsigned> readThemeSchemeEnum(librevenge::RVNGInputStream *input, const char *name)
++{
++  if (!input || !name || !input->isStructured())
++    return std::nullopt;
++  const libvisio::RVNGInputStreamPtr_t stream(input->getSubStreamByName(name));
++  if (!stream)
++    return std::nullopt;
++  auto reader = libvisio::xmlReaderForStream(stream.get(), nullptr, false);
++  if (!reader)
++    return std::nullopt;
++  int ret = xmlTextReaderRead(reader.get());
++  while (ret == 1)
++  {
++    if (xmlTextReaderNodeType(reader.get()) == XML_READER_TYPE_ELEMENT)
++    {
++      const xmlChar *localName = xmlTextReaderConstLocalName(reader.get());
++      if (localName && xmlStrEqual(localName, BAD_CAST("schemeID")))
++      {
++        const std::shared_ptr<xmlChar> value(xmlTextReaderGetAttribute(reader.get(), BAD_CAST("schemeEnum")), xmlFree);
++        if (value)
++        {
++          try
++          {
++            return (unsigned)libvisio::xmlStringToLong(value);
++          }
++          catch (...)
++          {
++            return std::nullopt;
++          }
++        }
++      }
++    }
++    ret = xmlTextReaderRead(reader.get());
++  }
++  return std::nullopt;
++}
++
++std::optional<unsigned> readPagesColorSchemeIndex(librevenge::RVNGInputStream *input, const char *name)
++{
++  if (!input || !name || !input->isStructured())
++    return std::nullopt;
++  const libvisio::RVNGInputStreamPtr_t stream(input->getSubStreamByName(name));
++  if (!stream)
++    return std::nullopt;
++  auto reader = libvisio::xmlReaderForStream(stream.get(), nullptr, false);
++  if (!reader)
++    return std::nullopt;
++  int ret = xmlTextReaderRead(reader.get());
++  while (ret == 1)
++  {
++    if (xmlTextReaderNodeType(reader.get()) == XML_READER_TYPE_ELEMENT)
++    {
++      const xmlChar *localName = xmlTextReaderConstLocalName(reader.get());
++      if (localName && xmlStrEqual(localName, BAD_CAST("Cell")))
++      {
++        const std::shared_ptr<xmlChar> cellName(xmlTextReaderGetAttribute(reader.get(), BAD_CAST("N")), xmlFree);
++        if (cellName && xmlStrEqual(cellName.get(), BAD_CAST("ColorSchemeIndex")))
++        {
++          const std::shared_ptr<xmlChar> value(xmlTextReaderGetAttribute(reader.get(), BAD_CAST("V")), xmlFree);
++          if (value)
++          {
++            try
++            {
++              return (unsigned)libvisio::xmlStringToLong(value);
++            }
++            catch (...)
++            {
++              return std::nullopt;
++            }
++          }
++        }
++      }
++    }
++    ret = xmlTextReaderRead(reader.get());
++  }
++  return std::nullopt;
++}
++
+ } // anonymous namespace
+ 
+ 
+@@ -119,7 +199,7 @@ bool libvisio::VSDXParser::parseDocument(librevenge::RVNGInputStream *input, con
+   input->seek(0, librevenge::RVNG_SEEK_SET);
+   if (!input->isStructured())
+     return false;
+-  const RVNGInputStreamPtr_t stream(input->getSubStreamByName(name));
++  const libvisio::RVNGInputStreamPtr_t stream(input->getSubStreamByName(name));
+   input->seek(0, librevenge::RVNG_SEEK_SET);
+   if (!stream)
+     return false;
+@@ -128,7 +208,29 @@ bool libvisio::VSDXParser::parseDocument(librevenge::RVNGInputStream *input, con
+   VSDXRelationships rels(relStream.get());
+   rels.rebaseTargets(getTargetBaseDirectory(name).c_str());
+ 
+-  const VSDXRelationship *rel = rels.getRelationshipByType("http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme");
++  const char *themeType = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme";
++  const VSDXRelationship *rel = rels.getRelationshipByType(themeType);
++  // Visio can keep several theme parts in one document. The applied theme is the
++  // one whose colour scheme matches the page's ColorSchemeIndex; the relationship
++  // map alone only retains the last part of each type.
++  const std::vector<const VSDXRelationship *> themeRels = rels.getRelationshipsByType(themeType);
++  if (themeRels.size() > 1)
++  {
++    const VSDXRelationship *pagesRel = rels.getRelationshipByType("http://schemas.microsoft.com/visio/2010/relationships/pages");
++    const std::optional<unsigned> pageScheme = pagesRel ? readPagesColorSchemeIndex(input, pagesRel->getTarget().c_str()) : std::nullopt;
++    if (pageScheme)
++    {
++      for (const VSDXRelationship *candidate : themeRels)
++      {
++        const std::optional<unsigned> themeScheme = readThemeSchemeEnum(input, candidate->getTarget().c_str());
++        if (themeScheme && *themeScheme == *pageScheme)
++        {
++          rel = candidate;
++          break;
++        }
++      }
++    }
++  }
+   if (rel)
+   {
+     if (!parseTheme(input, rel->getTarget().c_str()))
+@@ -173,7 +275,7 @@ bool libvisio::VSDXParser::parseMasters(librevenge::RVNGInputStream *input, cons
+   input->seek(0, librevenge::RVNG_SEEK_SET);
+   if (!input->isStructured())
+     return false;
+-  const RVNGInputStreamPtr_t stream(input->getSubStreamByName(name));
++  const libvisio::RVNGInputStreamPtr_t stream(input->getSubStreamByName(name));
+   if (!stream)
+     return false;
+   const RVNGInputStreamPtr_t relStream(input->getSubStreamByName(getRelationshipsForTarget(name).c_str()));
+@@ -193,7 +295,7 @@ bool libvisio::VSDXParser::parseMaster(librevenge::RVNGInputStream *input, const
+   input->seek(0, librevenge::RVNG_SEEK_SET);
+   if (!input->isStructured())
+     return false;
+-  const RVNGInputStreamPtr_t stream(input->getSubStreamByName(name));
++  const libvisio::RVNGInputStreamPtr_t stream(input->getSubStreamByName(name));
+   if (!stream)
+     return false;
+   const RVNGInputStreamPtr_t relStream(input->getSubStreamByName(getRelationshipsForTarget(name).c_str()));
+@@ -213,7 +315,7 @@ bool libvisio::VSDXParser::parsePages(librevenge::RVNGInputStream *input, const
+   input->seek(0, librevenge::RVNG_SEEK_SET);
+   if (!input->isStructured())
+     return false;
+-  const RVNGInputStreamPtr_t stream(input->getSubStreamByName(name));
++  const libvisio::RVNGInputStreamPtr_t stream(input->getSubStreamByName(name));
+   if (!stream)
+     return false;
+   const RVNGInputStreamPtr_t relStream(input->getSubStreamByName(getRelationshipsForTarget(name).c_str()));
+@@ -233,7 +335,7 @@ bool libvisio::VSDXParser::parsePage(librevenge::RVNGInputStream *input, const c
+   input->seek(0, librevenge::RVNG_SEEK_SET);
+   if (!input->isStructured())
+     return false;
+-  const RVNGInputStreamPtr_t stream(input->getSubStreamByName(name));
++  const libvisio::RVNGInputStreamPtr_t stream(input->getSubStreamByName(name));
+   if (!stream)
+     return false;
+   const RVNGInputStreamPtr_t relStream(input->getSubStreamByName(getRelationshipsForTarget(name).c_str()));
+@@ -253,7 +355,7 @@ bool libvisio::VSDXParser::parseTheme(librevenge::RVNGInputStream *input, const
+   input->seek(0, librevenge::RVNG_SEEK_SET);
+   if (!input->isStructured())
+     return false;
+-  const RVNGInputStreamPtr_t stream(input->getSubStreamByName(name));
++  const libvisio::RVNGInputStreamPtr_t stream(input->getSubStreamByName(name));
+   if (!stream)
+     return false;
+ 
+@@ -564,7 +666,7 @@ void libvisio::VSDXParser::extractBinaryData(librevenge::RVNGInputStream *input,
+   if (!input || !input->isStructured())
+     return;
+   input->seek(0, librevenge::RVNG_SEEK_SET);
+-  const RVNGInputStreamPtr_t stream(input->getSubStreamByName(name));
++  const libvisio::RVNGInputStreamPtr_t stream(input->getSubStreamByName(name));
+   if (!stream)
+     return;
+   while (true)

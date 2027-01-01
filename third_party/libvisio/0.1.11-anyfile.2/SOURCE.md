@@ -1,9 +1,13 @@
-# Visio browser runtime 0.1.11-anyfile.1
+# Visio browser runtime 0.1.11-anyfile.2
 
-This runtime uses unmodified libvisio 0.1.11 and librevenge 0.0.5 under
-MPL-2.0. Their exact corresponding source archives are in `sources/`.
-The Anyfile adapter and CMake build recipe are in the application repository,
-`tools/libvisio-build/`. No changes are made to upstream source files.
+This runtime uses libvisio 0.1.11 with the application patch in `patches/`
+and unmodified librevenge 0.0.5 under MPL-2.0. Their exact corresponding
+source archives are in `sources/`. The Anyfile adapter, patch and CMake build
+recipe are in the application repository, `tools/libvisio-build/`.
+
+The patch selects the applied VSDX theme by matching the page's
+`ColorSchemeIndex` when a document carries several theme parts. Without it
+libvisio resolves themed fills from the last theme relationship only.
 
 Additional components: libxml2 2.15.4 (MIT), ICU 68.2 (Unicode/ICU),
 Boost headers 1.83.0 (BSL-1.0), zlib 1.3.1 (zlib), Emscripten 4.0.10

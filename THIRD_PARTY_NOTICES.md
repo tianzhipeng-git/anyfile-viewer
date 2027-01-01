@@ -120,6 +120,7 @@ corresponding data and font files independently of the Anyfile license.
 ## Document and vector WebAssembly runtimes
 
 - libmspub 0.1.6-anyfile.1: MPL-2.0 (`libmspub` 0.1.6 and `librevenge` 0.0.5), with ICU 68.2 (Unicode/ICU), Boost headers 1.83.0 (BSL-1.0), zlib 1.3.1 (zlib) and Emscripten 4.0.10 (MIT/University of Illinois). Exact corresponding source archives, notices, build recipe and hashes are in `third_party/libmspub/0.1.6-anyfile.1/` and copied to `/vendor/libmspub/0.1.6-anyfile.1/`.
+- libvisio 0.1.11-anyfile.2: MPL-2.0 (`libvisio` 0.1.11 with the VSDX multi-theme selection patch and `librevenge` 0.0.5), with libxml2 2.15.4 (MIT), ICU 68.2 (Unicode/ICU), Boost headers 1.83.0 (BSL-1.0), zlib 1.3.1 (zlib) and Emscripten 4.0.10 (MIT/University of Illinois). Exact corresponding source archives, patch, notices, build recipe and hashes are in `third_party/libvisio/0.1.11-anyfile.2/` and copied to `/vendor/libvisio/0.1.11-anyfile.2/`.
 - libcdr 0.1.11-anyfile.1: MPL-2.0 (`libcdr` 0.1.11 and `librevenge` 0.0.5), with Little CMS 2.20 (MIT), ICU 68.2 (Unicode/ICU), Boost headers 1.83.0 (BSL-1.0), zlib 1.3.1 (zlib) and Emscripten 4.0.10 (MIT/University of Illinois). Exact corresponding source archives, notices, build recipe and hashes are in `third_party/libcdr/0.1.11-anyfile.1/` and copied to `/vendor/libcdr/0.1.11-anyfile.1/`.
 
 ## FFmpeg playback runtime 9.0.1-anyfile.1

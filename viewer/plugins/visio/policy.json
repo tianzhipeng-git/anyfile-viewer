@@ -13,17 +13,17 @@
   "runtimeSets": [
     {
       "id": "libvisio",
-      "version": "0.1.11-anyfile.1",
+      "version": "0.1.11-anyfile.2",
       "assetPatterns": [
-        "public/vendor/libvisio/0.1.11-anyfile.1/**"
+        "public/vendor/libvisio/0.1.11-anyfile.2/**"
       ],
       "coldStartGroups": [
         {
           "id": "parser",
           "assetPatterns": [
-            "public/vendor/libvisio/0.1.11-anyfile.1/visio.mjs",
-            "public/vendor/libvisio/0.1.11-anyfile.1/visio.wasm",
-            "public/vendor/libvisio/0.1.11-anyfile.1/converters.dat"
+            "public/vendor/libvisio/0.1.11-anyfile.2/visio.mjs",
+            "public/vendor/libvisio/0.1.11-anyfile.2/visio.wasm",
+            "public/vendor/libvisio/0.1.11-anyfile.2/converters.dat"
           ]
         }
       ],
@@ -35,7 +35,7 @@
         "viewer/plugins/visio/src/kernel.worker.ts"
       ],
       "requiredMarkers": [
-        "0.1.11-anyfile.1",
+        "0.1.11-anyfile.2",
         "visio.mjs"
       ]
     }

@@ -2,12 +2,12 @@
 
 `bash tools/libvisio-build/build.sh /absolute/output/directory`
 
-The pinned Emscripten 4.0.10 image compiles unmodified libvisio 0.1.11,
-librevenge 0.0.5 and libxml2 2.15.4 with a small embind adapter. ICU, Boost
+The pinned Emscripten 4.0.10 image compiles libvisio 0.1.11 with the patch
+in `patches/`, librevenge 0.0.5 and libxml2 2.15.4, with a small embind adapter. ICU, Boost
 and zlib are Emscripten ports: the image pins their recipes and checks their
 source hashes; this recipe verifies SHA-256 as well. `icupkg` 70.1-2 extracts
 only legacy Windows converters and their dependencies. Source archives,
-notices, input hashes, adapter hashes and output hashes accompany the runtime.
+notices, input hashes, adapter and patch hashes, and output hashes accompany the runtime.
 
 Why source build: the named `@discere-os/libvisio.wasm` npm package returned
 404 during evaluation. VSDX-only JavaScript parsers cannot handle binary VSD;
@@ -16,13 +16,13 @@ libvisio gives both formats without maintaining an upstream fork.
 
 No ordinary application command compiles native sources. Review the generated
 output, run smoke tests, then place it at
-`third_party/libvisio/0.1.11-anyfile.1/`. `pnpm prepare:visio` verifies and copies
-it to `public/vendor/libvisio/0.1.11-anyfile.1/`.
+`third_party/libvisio/0.1.11-anyfile.2/`. `pnpm prepare:visio` verifies and copies
+it to `public/vendor/libvisio/0.1.11-anyfile.2/`.
 
 Smoke test (Node 24):
 
 ```sh
-node tools/libvisio-build/smoke.mjs third_party/libvisio/0.1.11-anyfile.1 viewer/plugins/visio/examples
+node tools/libvisio-build/smoke.mjs third_party/libvisio/0.1.11-anyfile.2 viewer/plugins/visio/examples
 ```
 
 For the full upstream regression set, extract `sources/libvisio.tar.xz` into a
@@ -31,6 +31,17 @@ Two upstream malformed-structure fixtures contain zero-size pages; the browser
 rejects those pages before image decoding. Other fixture pages must contain
 actual drawing elements. Compare `visio.mjs`, `visio.wasm` and `converters.dat`
 SHA-256 values across rebuilds before approving a new version.
+
+## Patches
+
+- `patches/0001-VSDX-pick-theme-matching-page-colour-scheme.patch` (libvisio
+  0.1.11): Visio can store several theme parts in one document. libvisio kept
+  only the last theme relationship and resolved every themed fill from that
+  part, turning shapes themed by the applied color scheme white (for example
+  white text on white shape fill). The patch selects the theme whose color
+  scheme matches the page's `ColorSchemeIndex` when several theme relationships
+  exist, and keeps the previous single-theme behavior otherwise. Remove this
+  patch once an upstream libvisio release selects the applied theme itself.
 
 ## Runtime boundaries
 
