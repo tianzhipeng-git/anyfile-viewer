@@ -12,6 +12,10 @@
 - 每周 review：`docs/dev-loop/agent-weekly-review.md`
 
 ## 需求
+- [ ] 低 | 主动拆分逼近 600 行门禁的核心文件（`word/src/extract.ts`、`viewer/protocol/src/index.ts`、`opendocument/src/odf-model.ts`） | 现有 598 / 577 / 586 行已逼近硬上限，按职责拆分为内部模块避免后续功能改动撞门禁
+- [ ] 中 | 抽取剩余跨插件子路径枢纽至共享包并禁止 `@anyfile/*-viewer/*` 跨插件导入 | 抽取 `@anyfile/viewer-ooxml`、`@anyfile/viewer-media-probe` 并将 SVG 清理与 TIFF 解码迁入 `@anyfile/viewer-rendering/*`，收口剩余 15 处跨插件子路径导入并在 `check-repo.mjs` 强制禁绝
+- [ ] 中 | 用 `policy.json` 声明式能力与合规校验替代 `generate-format-capabilities.mjs` 正则扫描 | 将 `extract`/`query`/`renderImage`/`openEntry` 能力声明收口至各插件 `policy.json` 并在 `assertExtractorCompliance`/`check-repo` 与真实导出交叉校验，消除正则误判并统一 `anyfile formats`、路由与 `docs/format-matrix.md`
+- [ ] 中 | 统一只读 SQLite 执行辅助并扩展 `ExtractorSession` 与嵌套条目缓存 | 抽取 Node 侧 `executeReadOnlySqliteQuery` 收口 `sqlite`/`excel`/`stat-data` 3 处重复查询与分页逻辑，将 `worker.ts` 的 `resolveEntryChain` 纳入会话缓存并在 `sqlite`/`archive`/`scientific-data`/`parquet` 等重型插件推广 `createSessionExtractor`
 - [!] 低 | 复验并修复 GoPro `.360` 超过 1 GB 大文件播放侧 `preview_error` | 受阻：需要真实 >1 GB GoPro `.360` 样例复验播放阶段 `preview_error`，仓库仅含 97 KB 公开样例，当前环境无此大样例
 - [ ] 低 | 为 `browser-audio` / `non-native-audio` / `ffmpeg-audio` 补齐内嵌封面展示 | `docs/domains/audio.md` 候选；展示音频文件内嵌封面图，提升音频预览完整度
 - [ ] 中 | 新增 Windows 元文件矢量查看器（`.wmf` / `.emf`） | `docs/domains/images.md` 候选；遗留 Office 与 CAD 导出高频矢量格式，macOS/Linux 与浏览器原生无法打开（`open emf on mac` 搜索痛点强）
