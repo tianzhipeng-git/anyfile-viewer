@@ -17,6 +17,11 @@
 - [ ] 中 | 排查并缓解 `mesh-3d` 打开 100MB–1GB SketchUp（`.skp`）大模型的 `resource-limit` 与长耗时 | GA4 近 7 天 `mesh-3d` 打开 100MB–1GB `.skp` 失败 2 次（2 用户，3 次尝试中占 67%，平均耗时 11.4s 触达解析预算上限），1–100MB 成功样本平均耗时亦达 6.9–8.3s
 - [ ] 中 | 扩展 `gopro-max` 对 GoPro MAX `.360` 变体视频的探测与布局兼容 | GA4 近 7 天 10–100MB `.360` 出现 2 次 `probe-rejected:isobmff` 降级 hex-viewer（1 用户）；当前 `probe` 仅接受 4096×1344 / 5952×1920 双 HEVC 轨 + 48kHz 双声道 AAC 组合
 - [ ] 中 | 优化 `excel-workbook` 打开 10–100MB dBase（`.dbf`）数据表触达 `resource-limit` 的问题 | GA4 近 7 天 10–100MB `.dbf` 触发 1 次 `resource-limit` 失败（1 用户），当前受 100 万单元格上限约束导致大表无法分页预览
+- [ ] 低 | 修复 `visio` 查看器主题填充色缺失导致图形白底白字不可见的问题（`.vsdx`） | 真实样例 `tf16403437.vsdx` 布局与连线正常，但 6 个图形块中 5 个呈白底白字导致标签文字不可见
+- [ ] 低 | 修复 `postscript` 查看器渲染部分 EPS 文件输出纯白画布的问题（`.eps`） | 真实样例 `OSIF8R1.eps` 可解析为 1/1 页（1692×1824）但渲染结果 100% 全白无有效像素
+- [ ] 低 | 扩展 `insta360` 探测以支持 Insta360 等距柱状全景照片（`Panorama.jpg`） | 真实样例 `IMG_20260814_160538_00_014 Panorama.jpg`（15520×7760）当前仅走 `browser-image` 平铺展示，未像 DJI/GoPro 全景 JPG 那样进入 360° 全景查看器
+- [ ] 中 | 修复 `hdr-image` 打开 OpenEXR MultiPart / Deep Data 文件报错（`.exr`） | 真实样例 `MultiPart.exr` 在 OpenEXR 查看器打开时报 `OpenEXR deep-data images are not supported.`
+- [ ] 中 | 补齐无 PDF 兼容层 Adobe Illustrator（`.ai`）文件的识别与预览处理 | 真实样例 `sample-ai-file.ai` 未勾选 PDF 兼容保存，当前交由 PDF.js 仅渲染 Adobe 空白占位提示页而非实际矢量图或回退 PostScript 解析
 - [ ] 低 | 为 `cad-dwg` 补齐按 `layer:<name>` 目标的渲染截图支持（`viewer/plugins/cad-dwg/src/index.ts`） | `cad-dwg/src/extract.ts` 已暴露 `layer:<name>` 目标且 `cad-2d` 已支持按图层 `captureImage`，当前 `cad-dwg` 传入图层目标报 `target-not-found`
 - [ ] 低 | 为 `photoshop` `./extract` 补齐按单图层 `layer:<index>` 渲染支持（`viewer/plugins/photoshop/src/extract.ts`） | 现有 `renderImage` 仅支持 `composite`/`summary`，补齐单图层渲染可让 AI Agent 免启动 Chromium 直接检查 PSD/PSB 个别设计图层
 - [ ] 低 | 为 `epub` / `chm` / `iwork` 补齐嵌套资源 `openEntry` 读取能力（`viewer/plugins/{epub,chm,iwork}/src/extract.ts`） | 与已支持 `--entry` 的 Office/PDF/归档插件对齐，使 AI Agent 可直接检视与渲染 `.epub`/`.chm`/`.pages`/`.key` 内嵌插图与附件
@@ -48,6 +53,7 @@
 - [ ] 中 | 新增机器人与具身智能录包查看器及 `./extract`（`.mcap` / `.bag`） | Agent 与机器人工程高价值；ROS 1 `.bag` 与 ROS 2/Foxglove `.mcap` 为标准二进制遥测录包，常规依赖重型 ROS/Foxglove 环境且采集数据涉密不便上传，支持本地检视 Topic/Schema 与消息抽样
 - [ ] 中 | 新增操作系统安装包只读检视器及 `./extract`（`.msi` / `.deb` / `.rpm`） | Agent 供应链审计与跨平台高频需求；在 macOS/Linux/Windows 跨平台检视安装包元数据、文件清单与安装脚本无需执行不可信安装程序，避免安全风险且 Agent 无法直接读取二进制包头与数据库流
 - [ ] 高 | 新增 Rhino 3D 模型查看器及 `./extract`（`.3dm`） | 工业设计与建筑高频痛点；`open 3dm file without rhino` 搜索需求高，Rhinoceros 为昂贵商业桌面软件且设计模型属核心商业机密严禁上传云端，补齐 CAD/3D 覆盖
+- [ ] 高 | 新增 SolidWorks 模型查看器及 `./extract`（`.sldprt` / `.sldasm`） | 真实样例 `Battery Bracket.sldprt` 当前降级为 hex-viewer；机械/工业设计高频格式，依赖昂贵商业桌面软件且模型涉密严禁上传云端
 - [ ] 高 | 新增汽车与测试测量 ASAM MDF4 波形查看器及 `./extract`（`.mf4` / `.mdf`） | 汽车电子与嵌入式高频二进制格式；依赖昂贵桌面套件（Vector CANoe/CANalyzer）且路测 CAN/ECU 数据严格保密，分块压缩二进制结构无法被 AI Agent 用短脚本解析
 - [ ] 中 | 新增 Procreate 作品查看器及 `./extract`（`.procreate`） | Procreate 仅限 iPad，`open procreate file on pc/mac/windows` 搜索需求极高，画稿属创作者隐私与商业资产不愿上传
 - [ ] 中 | 新增 Hancom Hangul 文档查看器及 `./extract`（`.hwp` / `.hwpx`） | 韩国政务与企业办公事实标准，`open hwp file on mac/online` 搜索痛点强且合同/政务文档涉密严禁上传，AI Agent 无法直接读取
