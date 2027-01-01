@@ -82,7 +82,7 @@ function mapError(error: unknown): never {
 
 async function loadWorkbook(
   context: ExtractContext,
-): Promise<{ workbook: WorkBook; sheets: SheetMetrics[]; byName: Map<string, SheetMetrics> }> {
+): Promise<{ workbook: WorkBook; sheets: SheetMetrics[]; byName: Map<string, SheetMetrics>; isZip: boolean }> {
   if (context.signal.aborted) throw abortError();
   if (context.source.size > MAX_FILE_BYTES) {
     throw new AgentError("resource-limit", "Workbook exceeds the 128 MiB extraction limit.", { pluginId: PLUGIN_ID });
@@ -96,6 +96,7 @@ async function loadWorkbook(
   }
   const bytes = await context.source.read(0, context.source.size, context.signal);
   if (context.signal.aborted) throw abortError();
+  const isZip = hasZipSignature(bytes);
   try {
     const { workbook, sheets } = parseDenseWorkbook(
       bytes,
@@ -103,7 +104,7 @@ async function loadWorkbook(
       context.file.name,
     );
     const byName = new Map(sheets.map((s) => [s.name, s]));
-    return { workbook, sheets, byName };
+    return { workbook, sheets, byName, isZip };
   } catch (error) {
     mapError(error);
   }
@@ -174,7 +175,7 @@ function materializeSheetsToSqlite(
   }
 }
 
-function listEmbeddedFiles(archive: BookZip): { files: EmbeddedFile[]; truncated: boolean } {
+function listEmbeddedFiles(archive: BookZip, limit = Infinity): { files: EmbeddedFile[]; truncated: boolean } {
   const files: EmbeddedFile[] = [];
   let truncated = false;
   for (const [name, entry] of archive.entries) {
@@ -183,7 +184,7 @@ function listEmbeddedFiles(archive: BookZip): { files: EmbeddedFile[]; truncated
     if (lower === "mimetype" || lower.endsWith(".xml") || lower.endsWith(".rels") || lower.endsWith(".rdf")) {
       continue;
     }
-    if (files.length >= MAX_ENTRY_TARGETS) {
+    if (files.length >= limit) {
       truncated = true;
       break;
     }
@@ -194,13 +195,14 @@ function listEmbeddedFiles(archive: BookZip): { files: EmbeddedFile[]; truncated
 
 async function archiveEmbeddedFiles(
   context: ExtractContext,
+  isZip: boolean,
   signal: AbortSignal,
 ): Promise<{ files: EmbeddedFile[]; truncated: boolean }> {
-  if (!requiresZipContainer(context.file.name)) return { files: [], truncated: false };
+  if (!isZip) return { files: [], truncated: false };
   let archive: BookZip | undefined;
   try {
     archive = await openBookZip(context.file, signal);
-    return listEmbeddedFiles(archive);
+    return listEmbeddedFiles(archive, MAX_ENTRY_TARGETS);
   } catch (error) {
     return mapError(error);
   } finally {
@@ -210,10 +212,11 @@ async function archiveEmbeddedFiles(
 
 async function readEmbeddedEntry(
   context: ExtractContext,
+  isZip: boolean,
   params: { readonly entry: string; readonly maxBytes: number },
   signal: AbortSignal,
 ): Promise<ExtractedEntryFile> {
-  if (!requiresZipContainer(context.file.name)) {
+  if (!isZip) {
     throw new AgentError("target-not-found", `Workbook embedded file not found: "${params.entry}".`, {
       pluginId: PLUGIN_ID,
     });
@@ -244,7 +247,7 @@ async function readEmbeddedEntry(
 }
 
 async function openExcelSession(context: ExtractContext): Promise<ExtractorSession> {
-  const { workbook, sheets, byName } = await loadWorkbook(context);
+  const { workbook, sheets, byName, isZip } = await loadWorkbook(context);
   const fileSize = context.source.size;
 
   return {
@@ -256,7 +259,7 @@ async function openExcelSession(context: ExtractContext): Promise<ExtractorSessi
         kind: "sheet",
         size: sheet.rowCount,
       }));
-      const embedded = await archiveEmbeddedFiles(context, signal);
+      const embedded = await archiveEmbeddedFiles(context, isZip, signal);
       for (const file of embedded.files) {
         targets.push({
           id: `${ENTRY_PREFIX}${file.path}`,
@@ -425,7 +428,7 @@ async function openExcelSession(context: ExtractContext): Promise<ExtractorSessi
       }
     },
 
-    openEntry: (params, signal) => readEmbeddedEntry(context, params, signal),
+    openEntry: (params, signal) => readEmbeddedEntry(context, isZip, params, signal),
 
     dispose() {},
   };

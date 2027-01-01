@@ -136,7 +136,7 @@ export async function route(
     matchedBy: chosen.matchedBy ?? "extension",
     candidates: resolved.map(({ registration, supportLevel }) => ({ pluginId: registration.manifest.id, supportLevel })),
     capabilities,
-    renderEngines: ["chromium", ...(capabilities.includes("render") ? (["node-pixel"] as const) : [])],
+    renderEngines: [...(capabilities.includes("render") ? (["node-pixel"] as const) : []), "chromium"],
     targetSizeBytes: file.size,
   };
 }

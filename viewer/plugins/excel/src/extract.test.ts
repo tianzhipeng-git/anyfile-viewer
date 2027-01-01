@@ -128,6 +128,35 @@ describe("excel ./extract compliance", () => {
     ).rejects.toMatchObject({ code: "target-not-found" });
   });
 
+  it("opens embedded entries beyond MAX_ENTRY_TARGETS and on extensionless ZIP workbooks", async () => {
+    const workbook = utils.book_new();
+    utils.book_append_sheet(workbook, utils.aoa_to_sheet([["K", "V"], ["A", 1]]), "Data");
+    const base = new Uint8Array(write(workbook, { type: "array", bookType: "xlsx" }) as ArrayBuffer);
+    const extraEntries: Record<string, Uint8Array> = {};
+    for (let i = 1; i <= 55; i += 1) {
+      extraEntries[`xl/media/img-${String(i).padStart(2, "0")}.bin`] = strToU8(`payload-${i}`);
+    }
+    const bytes = zipSync({ ...unzipSync(base), ...extraEntries });
+
+    // Extensionless filename routed by ZIP magic still exposes and reads embedded entries.
+    const context = {
+      source: createBufferBinarySource(bytes, "magic-routed-workbook"),
+      file: new File([bytes], "magic-routed-workbook"),
+      vendor: NOOP_VENDOR,
+      signal: new AbortController().signal,
+    };
+    const inspected = await extractor.inspect(context);
+    expect(inspected.targetsTruncated).toBe(true);
+    expect(inspected.targets.filter((target) => target.kind === "entry")).toHaveLength(50);
+
+    const lateEntry = await extractor.openEntry!(context, {
+      entry: "entry:xl/media/img-55.bin",
+      maxBytes: 1024,
+    });
+    expect(lateEntry.name).toBe("img-55.bin");
+    expect(new TextDecoder().decode(lateEntry.bytes)).toBe("payload-55");
+  });
+
   it("supports read-only SQL filtering, column projection, aggregation, and UTF-8 on CSV and TSV", async () => {
     const csvText = [
       'id,name,region,amount,amount,""',
