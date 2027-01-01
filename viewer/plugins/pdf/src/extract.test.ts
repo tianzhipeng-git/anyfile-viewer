@@ -206,4 +206,69 @@ describe("pdf ./extract", () => {
     expect(full.annotations).toHaveLength(2);
     expect(full.annotations[1]).toEqual({ page: 35, type: "Text", author: "Reviewer", contents: "Note on page 35" });
   });
+
+  it("rejects all overlapping session calls when a range read fails", async () => {
+    // Build a valid 2-page PDF with page objects well outside pdf.js's initial head/tail range chunks
+    // so openSession only reads head/tail while reading page:1 and page:2 triggers fresh range reads.
+    const pad = `%${"x".repeat(260 * 1024)}\n`;
+    const parts = [
+      "%PDF-1.4\n",
+      "1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n",
+      `2 0 obj\n<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>\nendobj\n${pad}`,
+      "3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Contents 5 0 R >>\nendobj\n",
+      `5 0 obj\n<< /Length 12 >>\nstream\nBT (One) ET\nendstream\nendobj\n${pad}`,
+      "4 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Contents 6 0 R >>\nendobj\n",
+      `6 0 obj\n<< /Length 12 >>\nstream\nBT (Two) ET\nendstream\nendobj\n${pad}`,
+    ];
+    const offsets = new Map<number, number>();
+    let body = parts[0];
+    const objNums = [1, 2, 3, 5, 4, 6];
+    for (let i = 1; i < parts.length; i += 1) {
+      offsets.set(objNums[i - 1], body.length);
+      body += parts[i];
+    }
+    const xrefOffset = body.length;
+    const xref = [
+      `xref\n0 ${objNums.length + 1}`,
+      "0000000000 65535 f ",
+      ...Array.from({ length: objNums.length }, (_, idx) => `${String(offsets.get(idx + 1)!).padStart(10, "0")} 00000 n `),
+      `trailer\n<< /Size ${objNums.length + 1} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF\n`,
+    ].join("\n");
+    const bytes = new TextEncoder().encode(body + xref);
+    const backing = createBufferBinarySource(bytes, "concurrent.pdf");
+
+    let failRangeReads = false;
+    const flakySource = {
+      name: backing.name,
+      size: backing.size,
+      read(offset: number, length: number, signal?: AbortSignal) {
+        if (failRangeReads) {
+          return Promise.reject(new Error("simulated range read I/O failure"));
+        }
+        return backing.read(offset, length, signal);
+      },
+      readSync(offset: number, target: Uint8Array) {
+        return backing.readSync(offset, target);
+      },
+    };
+
+    const session = await extractor.openSession!({
+      source: flakySource,
+      file: new File([bytes], "concurrent.pdf"),
+      vendor,
+      signal: new AbortController().signal,
+    });
+    try {
+      failRangeReads = true;
+      const ac = new AbortController();
+      const [first, second] = await Promise.allSettled([
+        session.read({ target: "page:1", maxBytes: DEFAULT_READ_MAX_BYTES }, ac.signal),
+        session.read({ target: "page:2", maxBytes: DEFAULT_READ_MAX_BYTES }, ac.signal),
+      ]);
+      expect(first.status).toBe("rejected");
+      expect(second.status).toBe("rejected");
+    } finally {
+      await session.dispose();
+    }
+  }, 15_000);
 });

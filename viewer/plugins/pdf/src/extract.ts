@@ -128,8 +128,10 @@ async function openPdfSession(context: ExtractContext): Promise<ExtractorSession
   await ensureMainThreadWorker();
 
   const sessionAbort = new AbortController();
-  let activeReject: ((error: unknown) => void) | undefined;
-  const dispatchError = (error: unknown) => activeReject?.(error);
+  const activeRejects = new Set<(error: unknown) => void>();
+  const dispatchError = (error: unknown) => {
+    for (const reject of [...activeRejects]) reject(error);
+  };
 
   const vendorBase = `pdfjs/${version}/`;
   const task = getDocument({
@@ -154,7 +156,7 @@ async function openPdfSession(context: ExtractContext): Promise<ExtractorSession
     let rejectCall!: (error: unknown) => void;
     const failed = new Promise<never>((_, reject) => { rejectCall = reject; });
     failed.catch(() => undefined);
-    activeReject = rejectCall;
+    activeRejects.add(rejectCall);
     const onAbort = () => rejectCall(abortError());
     signal.addEventListener("abort", onAbort, { once: true });
     try {
@@ -163,7 +165,7 @@ async function openPdfSession(context: ExtractContext): Promise<ExtractorSession
       if (signal.aborted) throw abortError();
       return mapError(error);
     } finally {
-      if (activeReject === rejectCall) activeReject = undefined;
+      activeRejects.delete(rejectCall);
       signal.removeEventListener("abort", onAbort);
     }
   };
