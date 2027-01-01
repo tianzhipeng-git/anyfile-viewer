@@ -6,7 +6,7 @@ import { readVideoProbeSlices, VIDEO_PROBE_TAIL_BYTES, type VideoProbeSlices } f
 import type { VideoContainer, VideoFileInspection } from "./types";
 import { inspectWebm } from "./webm";
 
-const ISO_EXTENSIONS = new Set(["mp4", "m4v", "mov", "qt", "3gp", "3g2", "lrv"]);
+const ISO_EXTENSIONS = new Set(["mp4", "m4v", "mov", "qt", "3gp", "3g2", "lrv", "lrf"]);
 /** The probe reads a whole `moov` only when it fits the tail window; larger sample tables are read sparsely. */
 const MAX_FULL_MOOV_BYTES = VIDEO_PROBE_TAIL_BYTES;
 
@@ -15,13 +15,13 @@ function extensionOf(fileName: string) {
   return index < 0 ? "" : fileName.slice(index + 1).toLowerCase();
 }
 
-/** `.lrv` (GoPro/DJI proxy videos) may be either an MP4 or a QuickTime container. */
+/** `.lrv` (GoPro/DJI proxy videos) and `.lrf` (DJI low-resolution proxies) may be either an MP4 or a QuickTime container. */
 function expectedContainers(extension: string): readonly VideoContainer[] | undefined {
   if (extension === "webm") return ["WebM"];
   if (extension === "mov" || extension === "qt") return ["QuickTime"];
   if (extension === "3gp" || extension === "3g2") return ["3GPP"];
   if (extension === "mp4" || extension === "m4v") return ["MP4"];
-  if (extension === "lrv") return ["MP4", "QuickTime"];
+  if (extension === "lrv" || extension === "lrf") return ["MP4", "QuickTime"];
   return undefined;
 }
 

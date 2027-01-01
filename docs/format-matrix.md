@@ -8,7 +8,7 @@ Browse the searchable online directory at [`/en/formats`](https://www.anyfile.to
 | Metric | Count |
 | --- | ---: |
 | Registered viewer plugins | 82 |
-| Unique declared extensions | 495 |
+| Unique declared extensions | 496 |
 | Agent structured extraction (`inspect` / `read`) | 77 |
 | Agent read-only SQL (`query`) | 4 |
 | Agent fast Node PNG render (`renderImage`) | 14 |
@@ -25,7 +25,7 @@ Browse the searchable online directory at [`/en/formats`](https://www.anyfile.to
 | `bittorrent-metadata` | [`torrent`](../viewer/plugins/torrent/README.md) | `.torrent` | Yes | Yes | — | Chromium PNG | — | none |
 | `browser-audio` | [`browser-audio`](../viewer/plugins/browser-audio/README.md) | `.aac`, `.adts`, `.fla`, `.flac`, `.m4a`, `.mp3`, `.mp4`, `.oga`, `.ogg`, `.opus`, `.wav`, `.wave`, `.webm` | Yes | Yes | — | Chromium PNG | — | optional |
 | `browser-image` | [`browser-image`](../viewer/plugins/browser-image/README.md) | `.apng`, `.avif`, `.bmp`, `.cur`, `.dib`, `.gif`, `.heif`, `.heifs`, `.hif`, `.ico`, `.jfi`, `.jfif`, `.jif`, `.jpe`, `.jpeg`, `.jpg`, `.pjp`, `.pjpeg`, `.png`, `.webp` | Yes | — | — | Chromium PNG | — | none |
-| `browser-video` | [`browser-video`](../viewer/plugins/browser-video/README.md) | `.3g2`, `.3gp`, `.lrv`, `.m4v`, `.mov`, `.mp4`, `.qt`, `.webm` | Yes | Yes | — | Chromium PNG | — | optional |
+| `browser-video` | [`browser-video`](../viewer/plugins/browser-video/README.md) | `.3g2`, `.3gp`, `.lrf`, `.lrv`, `.m4v`, `.mov`, `.mp4`, `.qt`, `.webm` | Yes | Yes | — | Chromium PNG | — | optional |
 | `cad-2d` | [`cad-2d`](../viewer/plugins/cad-2d/README.md) | `.dxf` | Yes | Yes | — | Chromium PNG | — | none |
 | `cad-dwg` | [`cad-dwg`](../viewer/plugins/cad-dwg/README.md) | `.dwg` | Yes | Yes | — | Chromium PNG | — | none |
 | `cad-exchange` | [`cad-exchange`](../viewer/plugins/cad-exchange/README.md) | `.brep`, `.iges`, `.igs`, `.step`, `.stp` | Yes | Yes | — | Chromium PNG | — | none |

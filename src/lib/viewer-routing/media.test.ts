@@ -28,6 +28,14 @@ describe("media routing", () => {
     expect(lrv.map(({ registration, supportLevel }) => [registration.manifest.id, supportLevel]))
       .toEqual([["browser-video", 3], ["hex-viewer", 1]]);
 
+    const lrf = await resolveViewerRegistrations(
+      new File([videoBytes], "DJI_0001.LRF"),
+      viewerRegistrations,
+      { signal: new AbortController().signal },
+    );
+    expect(lrf.map(({ registration, supportLevel }) => [registration.manifest.id, supportLevel]))
+      .toEqual([["browser-video", 3], ["hex-viewer", 1]]);
+
     vi.stubGlobal("VideoDecoder", class VideoDecoder {});
     vi.stubGlobal("AudioDecoder", class AudioDecoder {});
     vi.stubGlobal("AudioContext", class AudioContext {});
@@ -137,6 +145,8 @@ describe("media routing", () => {
       .toEqual(["insta360", "hex-viewer"]);
     expect(findViewerRegistrations("proxy.lrv", viewerRegistrations).map(({ manifest }) => manifest.id))
       .toEqual(["insta360", "browser-video", "hex-viewer"]);
+    expect(findViewerRegistrations("DJI_0001.LRF", viewerRegistrations).map(({ manifest }) => manifest.id))
+      .toEqual(["browser-video", "hex-viewer"]);
     expect(findViewerRegistrations("clip.mp4", viewerRegistrations).map(({ manifest }) => manifest.id))
       .toEqual(["browser-video", "browser-audio", "hex-viewer"]);
     expect(findViewerRegistrations("clip.webm", viewerRegistrations).map(({ manifest }) => manifest.id))

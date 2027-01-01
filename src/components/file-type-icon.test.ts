@@ -13,6 +13,7 @@ describe("getFileTypeKind", () => {
     ["panorama.360", "video"],
     ["panorama.osv", "video"],
     ["proxy.lrv", "video"],
+    ["DJI_0001.LRF", "video"],
     ["clip.webm", "video"],
     ["movie.mkv", "video"],
     ["recording.flac", "audio"],

@@ -104,6 +104,7 @@ import { kraFormat } from "./kra";
 import { logFormat } from "./log";
 import { lz4Format } from "./lz4";
 import { lrvFormat } from "./lrv";
+import { lrfFormat } from "./lrf";
 import { m2tsFormat } from "./m2ts";
 import { m4aFormat } from "./m4a";
 import { mapFormat } from "./map";
@@ -283,6 +284,7 @@ export const formatContents: readonly FormatContent[] = [
   logFormat,
   lz4Format,
   lrvFormat,
+  lrfFormat,
   m2tsFormat,
   m4aFormat,
   mapFormat,

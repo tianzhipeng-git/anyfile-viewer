@@ -9,12 +9,12 @@ import browserVideoExtractor from "./extract";
 const EXAMPLES = resolve(__dirname, "../examples");
 const NOOP_VENDOR: VendorAssets = { url: async () => "", bytes: async () => new Uint8Array() };
 
-async function contextFor(fileName: string): Promise<ExtractContext> {
+async function contextFor(fileName: string, name = fileName): Promise<ExtractContext> {
   const filePath = resolve(EXAMPLES, fileName);
   const bytes = new Uint8Array(await readFile(filePath));
   return {
-    source: createBufferBinarySource(bytes, fileName, filePath),
-    file: new File([bytes], fileName),
+    source: createBufferBinarySource(bytes, name, filePath),
+    file: new File([bytes], name),
     vendor: NOOP_VENDOR,
     signal: new AbortController().signal,
   };
@@ -76,5 +76,14 @@ describe("browser-video Agent extractor", () => {
 
     const tracks = await browserVideoExtractor.read(ctx, { target: "tracks", maxBytes: 4096 });
     expect(tracks.content).toContain("| subtitle | tx3g | eng |");
+  });
+
+  it("extracts MP4 content named .lrf by container sniffing", async () => {
+    const ctx = await contextFor("mp4-avc-aac-faststart.mp4", "DJI_0001.LRF");
+    const inspected = await browserVideoExtractor.inspect(ctx);
+
+    expect(inspected.metadata.container).toBe("MP4");
+    expect(inspected.metadata.videoTrackCount).toBe(1);
+    expect(inspected.metadata.audioTrackCount).toBe(1);
   });
 });

@@ -72,14 +72,16 @@ describe("browser video probe", () => {
     expect(await probeBrowserVideo(context(fixture(name)))).toBe(0);
   });
 
-  it("accepts plain MP4 and QuickTime proxy videos named .lrv", async () => {
-    const mp4 = new File([new Uint8Array(readFileSync(join(process.cwd(), "examples", "mp4-avc-aac-faststart.mp4")))], "GX010001.LRV");
-    const mov = new File([new Uint8Array(readFileSync(join(process.cwd(), "examples", "mov-avc-aac.mov")))], "proxy.lrv");
-    const webm = new File([new Uint8Array(readFileSync(join(process.cwd(), "examples", "webm-vp8-vorbis.webm")))], "proxy.lrv");
+  it("accepts plain MP4 and QuickTime proxy videos named .lrv or .lrf", async () => {
+    const mp4Bytes = new Uint8Array(readFileSync(join(process.cwd(), "examples", "mp4-avc-aac-faststart.mp4")));
+    const movBytes = new Uint8Array(readFileSync(join(process.cwd(), "examples", "mov-avc-aac.mov")));
+    const webmBytes = new Uint8Array(readFileSync(join(process.cwd(), "examples", "webm-vp8-vorbis.webm")));
 
-    expect(await probeBrowserVideo(context(mp4))).toBe(3);
-    expect(await probeBrowserVideo(context(mov))).toBe(3);
-    expect(await probeBrowserVideo(context(webm))).toBe(0);
+    for (const name of ["GX010001.LRV", "DJI_0001.LRF", "proxy.lrv", "proxy.lrf"]) {
+      expect(await probeBrowserVideo(context(new File([mp4Bytes], name)))).toBe(3);
+      expect(await probeBrowserVideo(context(new File([movBytes], name)))).toBe(3);
+      expect(await probeBrowserVideo(context(new File([webmBytes], name)))).toBe(0);
+    }
   });
 
   it("does not create DOM elements while probing", async () => {

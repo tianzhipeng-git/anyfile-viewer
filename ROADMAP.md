@@ -12,7 +12,7 @@
 - 每周 review：`docs/dev-loop/agent-weekly-review.md`
 
 ## 需求
-- [ ] 低 | 为 `browser-video` 补齐 DJI 低分辨率代理视频支持（`.lrf`） | GA4 近 7 天真实用户 `unsupported-format` 首位（11 次 / 1 用户，10 次 100MB–1GB、1 次 10–100MB），与站内高频 DJI Osmo 流量高度重合，当前降级 hex-viewer
+- [x] 低 | 为 `browser-video` 补齐 DJI 低分辨率代理视频支持（`.lrf`） | GA4 近 7 天真实用户 `unsupported-format` 首位（11 次 / 1 用户，10 次 100MB–1GB、1 次 10–100MB），与站内高频 DJI Osmo 流量高度重合，当前降级 hex-viewer。已补：Manifest/policy 注册 `.lrf`，按内容探测 MP4/QuickTime 代理并复用浏览器原生播放组合；新增 `/formats/lrf` 中英文格式页，同步插件页文案、README、PWA 文件关联与 `docs/domains/videos.md`
 - [ ] 中 | 补齐 `insta360` 在 `unsupported-environment` 下的降级与非 3840² `.lrv` 回退及超大文件超时问题 | GA4 近 7 天 `insta360` 打开 10–100MB `.lrv` 出现 3 次 `unsupported-environment` 失败（1 用户），且 `over_1gb` `.lrv` 出现 1 次 147s 加载后 `pagehide` 放弃；当前仅 3840² HEVC 可回退且无内置封面时直接报错
 - [ ] 中 | 排查并缓解 `mesh-3d` 打开 100MB–1GB SketchUp（`.skp`）大模型的 `resource-limit` 与长耗时 | GA4 近 7 天 `mesh-3d` 打开 100MB–1GB `.skp` 失败 2 次（2 用户，3 次尝试中占 67%，平均耗时 11.4s 触达解析预算上限），1–100MB 成功样本平均耗时亦达 6.9–8.3s
 - [ ] 中 | 扩展 `gopro-max` 对 GoPro MAX `.360` 变体视频的探测与布局兼容 | GA4 近 7 天 10–100MB `.360` 出现 2 次 `probe-rejected:isobmff` 降级 hex-viewer（1 用户）；当前 `probe` 仅接受 4096×1344 / 5952×1920 双 HEVC 轨 + 48kHz 双声道 AAC 组合

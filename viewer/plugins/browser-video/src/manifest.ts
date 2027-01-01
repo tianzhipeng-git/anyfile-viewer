@@ -10,7 +10,7 @@ export const browserVideoManifest: ViewerPluginManifest = {
   formats: [
     {
       name: { en: "ISO BMFF video", "zh-CN": "ISO BMFF 视频" },
-      extensions: [".mp4", ".m4v", ".mov", ".qt", ".3gp", ".3g2", ".lrv"],
+      extensions: [".mp4", ".m4v", ".mov", ".qt", ".3gp", ".3g2", ".lrv", ".lrf"],
       mimeTypes: ["video/mp4", "video/quicktime", "video/3gpp"],
     },
     {

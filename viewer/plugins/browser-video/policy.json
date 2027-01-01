@@ -6,7 +6,8 @@
     "accept": {
       "video/mp4": [
         ".mp4",
-        ".m4v"
+        ".m4v",
+        ".lrf"
       ],
       "video/quicktime": [
         ".mov"

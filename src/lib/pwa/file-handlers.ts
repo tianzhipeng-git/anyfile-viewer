@@ -209,7 +209,7 @@ export const PWA_FILE_HANDLER_GROUPS: readonly PwaFileHandlerGroup[] = [
       "text/x-ssa": [".ass",".ssa"],
       "video/3gpp": [".3gp",".3g2"],
       "video/mp2t": [".ts",".mts",".m2ts"],
-      "video/mp4": [".mp4",".m4v"],
+      "video/mp4": [".mp4",".m4v",".lrf"],
       "video/mpeg": [".mpg",".mpeg",".vob"],
       "video/ogg": [".ogv"],
       "video/quicktime": [".mov"],
