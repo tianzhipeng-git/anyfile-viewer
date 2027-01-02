@@ -10,10 +10,11 @@ The statistical data viewer uses a source-built ReadStat 1.1.9 (MIT) WebAssembly
 runtime with zlib 1.3.1 (Zlib). Hashes, build instructions, and license texts
 are published with `/vendor/readstat/1.1.9-anyfile.1/`.
 
-The optional EPS/PostScript viewer also uses a source-built `stet` 0.8.1
-WebAssembly runtime under Apache-2.0 OR MIT. Exact source, hashes, build
+The optional EPS/PostScript viewer also uses a source-built `stet` 0.13.0
+WebAssembly runtime under Apache-2.0 OR MIT, with its embedded CC0 CMYK
+profile and SIL OFL 1.1 URW base fonts. Exact source, hashes, build
 instructions, and license texts are published with
-`/vendor/stet/0.8.1-anyfile.1/`.
+`/vendor/stet/0.13.0-anyfile.1/`.
 
 ## Browser application dependencies
 

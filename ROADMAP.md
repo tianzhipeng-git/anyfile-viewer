@@ -18,7 +18,7 @@
 - [ ] 中 | 扩展 `gopro-max` 对 GoPro MAX `.360` 变体视频的探测与布局兼容 | GA4 近 7 天 10–100MB `.360` 出现 2 次 `probe-rejected:isobmff` 降级 hex-viewer（1 用户）；当前 `probe` 仅接受 4096×1344 / 5952×1920 双 HEVC 轨 + 48kHz 双声道 AAC 组合
 - [ ] 中 | 优化 `excel-workbook` 打开 10–100MB dBase（`.dbf`）数据表触达 `resource-limit` 的问题 | GA4 近 7 天 10–100MB `.dbf` 触发 1 次 `resource-limit` 失败（1 用户），当前受 100 万单元格上限约束导致大表无法分页预览
 - [x] 低 | 修复 `visio` 查看器主题填充色缺失导致图形白底白字不可见的问题（`.vsdx`） | 真实样例 `tf16403437.vsdx` 布局与连线正常，但 6 个图形块中 5 个呈白底白字导致标签文字不可见。已修：libvisio 0.1.11-anyfile.2 在多个 theme 关系时按页面 `ColorSchemeIndex` 匹配主题 `schemeEnum`，补丁记录于 `tools/libvisio-build/patches/`，新增回归样例 `theme-scheme-selection.vsdx`
-- [ ] 低 | 修复 `postscript` 查看器渲染部分 EPS 文件输出纯白画布的问题（`.eps`） | 真实样例 `OSIF8R1.eps` 可解析为 1/1 页（1692×1824）但渲染结果 100% 全白无有效像素
+- [x] 低 | 修复 `postscript` 查看器渲染部分 EPS 文件输出纯白画布的问题（`.eps`） | 真实样例 `OSIF8R1.eps` 可解析为 1/1 页（1692×1824）但渲染结果 100% 全白无有效像素。已修：`stet-wasm` 升级至 0.13.0-anyfile.1，修复 `SubFileDecode` 跨 4 KiB 缓冲漏匹配 XMP 结束标记导致 Illustrator EPS 剩余内容被吞、页面全白的问题；构建配方 smoke 测试新增跨缓冲边界回归用例
 - [ ] 低 | 扩展 `insta360` 探测以支持 Insta360 等距柱状全景照片（`Panorama.jpg`） | 真实样例 `IMG_20260814_160538_00_014 Panorama.jpg`（15520×7760）当前仅走 `browser-image` 平铺展示，未像 DJI/GoPro 全景 JPG 那样进入 360° 全景查看器
 - [ ] 中 | 修复 `hdr-image` 打开 OpenEXR MultiPart / Deep Data 文件报错（`.exr`） | 真实样例 `MultiPart.exr` 在 OpenEXR 查看器打开时报 `OpenEXR deep-data images are not supported.`
 - [ ] 中 | 补齐无 PDF 兼容层 Adobe Illustrator（`.ai`）文件的识别与预览处理 | 真实样例 `sample-ai-file.ai` 未勾选 PDF 兼容保存，当前交由 PDF.js 仅渲染 Adobe 空白占位提示页而非实际矢量图或回退 PostScript 解析

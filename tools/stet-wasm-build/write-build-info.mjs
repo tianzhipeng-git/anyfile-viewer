@@ -11,6 +11,8 @@ const artifactFiles = [
   "stet_wasm_bg.wasm",
   "LICENSE-APACHE",
   "LICENSE-MIT",
+  "LICENSE-CMYK-PROFILE",
+  "LICENSE-URW-FONTS",
   "SOURCE.md",
   "THIRD_PARTY_NOTICES.md",
 ];
@@ -28,11 +30,11 @@ const info = {
   artifactVersion: basename(outputDirectory),
   upstream: {
     stet: {
-      version: "0.8.1",
-      tag: "v0.8.1",
-      commit: "a61c70796f25e0d0a8f5eaa04992cb7cd222aa07",
-      url: "https://github.com/AndyCappDev/stet/archive/refs/tags/v0.8.1.tar.gz",
-      sha256: "78a1140a4fad3862325f04402e746f590b4fb82664127e9416d97a2052be0510",
+      version: "0.13.0",
+      tag: "v0.13.0",
+      commit: "59f46bb852e2dd2a53ce421a2fcdafe2142e5813",
+      url: "https://github.com/AndyCappDev/stet/archive/refs/tags/v0.13.0.tar.gz",
+      sha256: "2a2208e33250efc4c598b14860aea66fe1d180bf83d2a44511cb52212d74d1e9",
     },
   },
   toolchain: {

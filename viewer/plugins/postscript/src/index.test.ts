@@ -72,8 +72,8 @@ describe("postscript viewer protocol compliance", () => {
     expect(MockWorker.instances).toHaveLength(1);
     expect(MockWorker.instances[0].requests[0]).toMatchObject({
       type: "init",
-      runtimeUrl: "https://assets.anyfile.top/vendor/stet/0.8.1-anyfile.1/stet_wasm.js",
-      wasmUrl: "https://assets.anyfile.top/vendor/stet/0.8.1-anyfile.1/stet_wasm_bg.wasm",
+      runtimeUrl: "https://assets.anyfile.top/vendor/stet/0.13.0-anyfile.1/stet_wasm.js",
+      wasmUrl: "https://assets.anyfile.top/vendor/stet/0.13.0-anyfile.1/stet_wasm_bg.wasm",
     });
     expect(test.progress.at(-1)?.stage).toBe("ready");
     expect(test.outside.dataset.viewerTestOutside).toBe("untouched");
@@ -111,8 +111,8 @@ describe("postscript viewer protocol compliance", () => {
       const request = worker.requests[0];
       return request.type === "init" ? request.runtimeUrl : undefined;
     })).toEqual([
-      "https://assets.anyfile.top/vendor/stet/0.8.1-anyfile.1/stet_wasm.js",
-      "/vendor/stet/0.8.1-anyfile.1/stet_wasm.js",
+      "https://assets.anyfile.top/vendor/stet/0.13.0-anyfile.1/stet_wasm.js",
+      "/vendor/stet/0.13.0-anyfile.1/stet_wasm.js",
     ]);
 
     await controller.dispose();

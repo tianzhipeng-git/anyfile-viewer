@@ -1,4 +1,4 @@
-export const STET_ARTIFACT_VERSION = "0.8.1-anyfile.1";
+export const STET_ARTIFACT_VERSION = "0.13.0-anyfile.1";
 
 const R2_ASSET_ROOT = `https://assets.anyfile.top/vendor/stet/${STET_ARTIFACT_VERSION}`;
 const LOCAL_ASSET_ROOT = `/vendor/stet/${STET_ARTIFACT_VERSION}`;

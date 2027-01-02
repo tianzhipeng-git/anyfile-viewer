@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const projectRoot = dirname(dirname(fileURLToPath(import.meta.url)));
-const version = "0.8.1-anyfile.1";
+const version = "0.13.0-anyfile.1";
 const sourceRoot = join(projectRoot, "third_party/stet-wasm", version);
 const targetRoot = join(projectRoot, "public/vendor/stet", version);
 const buildInfo = JSON.parse(await readFile(join(sourceRoot, "build-info.json"), "utf8"));

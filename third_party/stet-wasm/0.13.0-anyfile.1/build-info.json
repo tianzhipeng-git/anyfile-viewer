@@ -1,0 +1,74 @@
+{
+  "artifactVersion": "0.13.0-anyfile.1",
+  "upstream": {
+    "stet": {
+      "version": "0.13.0",
+      "tag": "v0.13.0",
+      "commit": "59f46bb852e2dd2a53ce421a2fcdafe2142e5813",
+      "url": "https://github.com/AndyCappDev/stet/archive/refs/tags/v0.13.0.tar.gz",
+      "sha256": "2a2208e33250efc4c598b14860aea66fe1d180bf83d2a44511cb52212d74d1e9"
+    }
+  },
+  "toolchain": {
+    "rustc": "1.94.0 (4a4ef493e 2026-03-02)",
+    "wasmPack": "0.14.0",
+    "wasmBindgen": "0.2.114",
+    "wasmOpt": "version 125",
+    "target": "wasm32-unknown-unknown",
+    "buildHost": "aarch64-apple-darwin",
+    "container": null
+  },
+  "flags": [
+    "wasm-pack build",
+    "--target web",
+    "--release",
+    "lto=true",
+    "codegen-units=1",
+    "opt-level=3"
+  ],
+  "features": {
+    "postscript": true,
+    "eps": true,
+    "pdfReader": false,
+    "threads": false,
+    "unsafeEval": false
+  },
+  "recipeSha256": "d54869dc0d0e360579edbe2d1384dec5caaa3568ac7d39efdc2fbff42011e708",
+  "smokeTestSha256": "5de8adab490e19d967d2a619a2a755cee815dae109e4b20f09d4fc0291c971e9",
+  "metadataWriterSha256": "b619aebdf6e79148566836460f47bafc07d26bd3d02c088e502421d60530bb88",
+  "builtAt": "2027-01-02T18:25:25.521Z",
+  "artifacts": {
+    "stet_wasm.js": {
+      "bytes": 19159,
+      "sha256": "1e7a062dfe8a17c1643b16bf3df3604425dcd86eefaa7a1f55affb80d7ae4e46"
+    },
+    "stet_wasm_bg.wasm": {
+      "bytes": 15111789,
+      "sha256": "823a80bcb58873363e6385f39709872b074ba366778a5694f50f524a8839acfe"
+    },
+    "LICENSE-APACHE": {
+      "bytes": 10283,
+      "sha256": "281755c6f4d045a464a29eb720c3e7586175c621352675dce144ca74bd1228cb"
+    },
+    "LICENSE-MIT": {
+      "bytes": 1069,
+      "sha256": "4e27c8bbd00f817fb6fb96e8ca8eada8f0983a50a38fe3114ba8f977d31f654b"
+    },
+    "LICENSE-CMYK-PROFILE": {
+      "bytes": 1827,
+      "sha256": "1d4848dc2991c807df3b04f6478dbc642374d23f37e4b8de1ab05d06034a8edd"
+    },
+    "LICENSE-URW-FONTS": {
+      "bytes": 7897,
+      "sha256": "cfc1ebdc922388567a176b4712204b8b663a47c4571a9f6055ad1be751623dd7"
+    },
+    "SOURCE.md": {
+      "bytes": 756,
+      "sha256": "78d69d27ac9ec2f44ce1776e5ad28b086a9424e393ca977761b9930fc5b164d8"
+    },
+    "THIRD_PARTY_NOTICES.md": {
+      "bytes": 709,
+      "sha256": "a6856d52ae7b59b5292b1e41ffe7b43f28f83128b8a2e6b0e2aebd0d635fc884"
+    }
+  }
+}
