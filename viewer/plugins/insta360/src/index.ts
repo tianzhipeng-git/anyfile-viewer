@@ -9,7 +9,7 @@ import {
 
 import { decodeInsta360Dng } from "./dng-source";
 import { decodeEmbeddedPreview } from "./embedded-preview";
-import { decodeDualFisheyePhoto } from "./image-source";
+import { decodeDualFisheyePhoto, decodeEquirectangularPhoto } from "./image-source";
 import { inspectInsta360File } from "./inspection";
 import { inspectInsvMetadata } from "./insv-metadata";
 import { insta360Manifest } from "./manifest";
@@ -135,7 +135,11 @@ async function openInsta360(context: OpenViewerContext): Promise<ViewerControlle
     resetListener = () => renderer?.reset();
     elements.reset.addEventListener("click", resetListener);
 
-    if (inspection.kind === "photo" || inspection.kind === "raw") {
+    if (inspection.kind === "photo" && inspection.layout === "equirectangular") {
+      reportProgress({ stage: "decoding-image", message: copy.decoding });
+      previewBitmap = await decodeEquirectangularPhoto(file, renderer.textureLimit, signal, copy.invalid, copy.unsupported);
+      renderer.setEquirectangularSource(previewBitmap, previewBitmap.width, previewBitmap.height);
+    } else if (inspection.kind === "photo" || inspection.kind === "raw") {
       reportProgress({ stage: inspection.kind === "raw" ? "developing-raw" : "decoding-image", message: inspection.kind === "raw" ? copy.developing : copy.decoding });
       bitmaps = inspection.kind === "raw"
         ? await decodeInsta360Dng(file, inspection, signal, copy.invalid, copy.unsupported, copy.rawTooLarge, copy.resource, copy.failed)

@@ -22,7 +22,7 @@ describe("insta360 real samples", () => {
       width: 5952,
       height: 2976,
     });
-    await expect(probeInsta360(context(file))).resolves.toBe(3);
+    await expect(probeInsta360(context(file))).resolves.toBe(5);
   });
 
   it("recognizes the X3 paired-file INSV video by its strict name", async () => {
@@ -36,5 +36,18 @@ describe("insta360 real samples", () => {
       height: 2880,
     });
     await expect(probeInsta360(context(file))).resolves.toBe(3);
+  });
+
+  const panoramaPath = process.env.INSTA360_PANORAMA_TEST_FILE;
+  it.runIf(panoramaPath)("recognizes a real Insta360 equirectangular panorama JPEG", async () => {
+    const file = new File([readFileSync(panoramaPath!)], "IMG_20260814_160538_00_014 Panorama.jpg");
+    await expect(inspectInsta360File(context(file))).resolves.toMatchObject({
+      kind: "photo",
+      layout: "equirectangular",
+      device: "Insta360",
+      width: 15520,
+      height: 7760,
+    });
+    await expect(probeInsta360(context(file))).resolves.toBe(5);
   });
 });

@@ -24,7 +24,7 @@ describe("image and font routing", () => {
     expect(findViewerRegistrations("photo.avif", viewerRegistrations).map(({ manifest }) => manifest.id))
       .toEqual(["browser-image", "hex-viewer"]);
     expect(findViewerRegistrations("photo.jpg", viewerRegistrations).map(({ manifest }) => manifest.id))
-      .toEqual(["dji-osmo", "gopro-max", "browser-image", "hex-viewer"]);
+      .toEqual(["dji-osmo", "gopro-max", "insta360", "browser-image", "hex-viewer"]);
     expect(findViewerRegistrations("photo.jxl", viewerRegistrations).map(({ manifest }) => manifest.id))
       .toEqual(["modern-raster", "hex-viewer"]);
     expect(findViewerRegistrations("photo.heic", viewerRegistrations).map(({ manifest }) => manifest.id))

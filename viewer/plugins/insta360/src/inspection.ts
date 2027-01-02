@@ -22,10 +22,13 @@ async function inspectInsta360Uncached(
   signal: AbortSignal,
 ): Promise<Insta360Inspection | undefined> {
   const extension = extensionOf(file.name);
-  if (extension === ".insp") {
+  if (extension === ".insp" || extension === ".jpg" || extension === ".jpeg") {
     if (file.size === 0) return undefined;
     const bytes = await readBlob(file.slice(0, Math.min(file.size, JPEG_INSPECTION_BYTES)), signal);
-    return inspectInsta360Photo(bytes);
+    const photo = inspectInsta360Photo(bytes);
+    if (!photo) return undefined;
+    const expected = extension === ".insp" ? "dual-fisheye" : "equirectangular";
+    return photo.layout === expected ? photo : undefined;
   }
   if (extension === ".dng") {
     if (file.size === 0) return undefined;

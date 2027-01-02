@@ -67,3 +67,35 @@ export async function decodeDualFisheyePhoto(
     image.close();
   }
 }
+
+export async function decodeEquirectangularPhoto(
+  file: File,
+  maximumWidth: number,
+  signal: AbortSignal,
+  invalidMessage: string,
+  unsupportedMessage: string,
+) {
+  if (typeof createImageBitmap !== "function") {
+    throw new ViewerError("unsupported-environment", unsupportedMessage);
+  }
+  const resizeWidth = Math.max(2, Math.floor(Math.min(8192, maximumWidth) / 2) * 2);
+  let image: ImageBitmap;
+  try {
+    image = await createBitmapAbortably(() => createImageBitmap(
+      file.slice(0, file.size, "image/jpeg"),
+      { resizeWidth, resizeHeight: resizeWidth / 2, resizeQuality: "high" },
+    ), signal);
+  } catch (error) {
+    if (signal.aborted) throw abortError();
+    throw new ViewerError("invalid-file", invalidMessage, { cause: error });
+  }
+  if (signal.aborted) {
+    image.close();
+    throw abortError();
+  }
+  if (image.width !== resizeWidth || image.height !== resizeWidth / 2) {
+    image.close();
+    throw new ViewerError("invalid-file", invalidMessage);
+  }
+  return image;
+}

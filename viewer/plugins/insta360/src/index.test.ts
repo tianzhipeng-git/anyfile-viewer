@@ -27,7 +27,7 @@ vi.mock("./dual-track-playback", () => ({ DualTrackPlayback: { open: dualTrackMo
 
 import { insta360Viewer } from "./index";
 import { X3_PHOTO_PROJECTION, X3_VIDEO_PROJECTION } from "./projection";
-import { modernInsvBytes, x3DngBytes, x3InsvBytes, x3LrvBytes, x3PhotoBytes } from "./test-fixtures";
+import { modernInsvBytes, x3DngBytes, x3InsvBytes, x3LrvBytes, x3PanoramaPhotoBytes, x3PhotoBytes } from "./test-fixtures";
 
 const activeContexts: ViewerTestContext[] = [];
 
@@ -178,6 +178,36 @@ describe("Insta360 viewer protocol lifecycle", () => {
     await controller.dispose();
     expect(close[1]).toHaveBeenCalledOnce();
     expect(close[2]).toHaveBeenCalledOnce();
+  });
+
+  it("renders an Insta360 equirectangular panorama JPEG without splitting it", async () => {
+    const gl = fakeGl(4096);
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(gl as unknown as WebGLRenderingContext);
+    const close = vi.fn();
+    const decode = vi.fn().mockResolvedValue({ width: 4096, height: 2048, close });
+    vi.stubGlobal("createImageBitmap", decode);
+    const context = testContext(new File([x3PanoramaPhotoBytes()], "IMG_20260814_160538_00_014 Panorama.jpg"));
+
+    const controller = await insta360Viewer.open(context.context);
+    expect(decode).toHaveBeenCalledOnce();
+    expect(decode.mock.calls[0][1]).toEqual({ resizeWidth: 4096, resizeHeight: 2048, resizeQuality: "high" });
+    expect(context.container.textContent).toContain("15520 × 7760 · Insta360 全景 · 等距柱状投影");
+    expect(gl.texImage2D).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(gl.uniform1f).toHaveBeenCalledWith("uProjectionKind", 3));
+    expect(context.progress.at(-1)?.stage).toBe("ready");
+
+    await controller.dispose();
+    expect(close).toHaveBeenCalledOnce();
+    expect(context.container.childElementCount).toBe(0);
+  });
+
+  it("reports invalid-file when an equirectangular panorama cannot be decoded", async () => {
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(fakeGl() as unknown as WebGLRenderingContext);
+    vi.stubGlobal("createImageBitmap", vi.fn().mockRejectedValue(new Error("decode failed")));
+    const context = testContext(new File([x3PanoramaPhotoBytes()], "panorama.jpg"));
+
+    await expect(insta360Viewer.open(context.context)).rejects.toMatchObject({ code: "invalid-file" });
+    expect(context.container.childElementCount).toBe(0);
   });
 
   it("rejects a DNG when LibRaw metadata does not confirm the X3 layout", async () => {

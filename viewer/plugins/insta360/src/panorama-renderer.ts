@@ -294,6 +294,8 @@ export class PanoramaRenderer {
     this.schedule();
   }
 
+  get textureLimit() { return this.maximumTextureSize; }
+
   setSbsVideo(video: HTMLVideoElement, width: number, height: number, projection: PanoramaProjectionProfile = X3_VIDEO_PROJECTION) {
     this.ensureTextureSize(width, height);
     this.layout = "sbs";

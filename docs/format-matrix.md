@@ -58,7 +58,7 @@ Browse the searchable online directory at [`/en/formats`](https://www.anyfile.to
 | `hex-viewer` | [`hex`](../viewer/plugins/hex/README.md) | `*` | Yes | — | — | — | — | none |
 | `http-archive` | [`har`](../viewer/plugins/har/README.md) | `.har` | Yes | Yes | — | Chromium PNG | — | none |
 | `ifc` | [`ifc`](../viewer/plugins/ifc/README.md) | `.ifc` | Yes | Yes | — | Chromium PNG | — | none |
-| `insta360` | [`insta360`](../viewer/plugins/insta360/README.md) | `.dng`, `.insp`, `.insv`, `.lrv` | Yes | — | — | Chromium PNG | — | optional |
+| `insta360` | [`insta360`](../viewer/plugins/insta360/README.md) | `.dng`, `.insp`, `.insv`, `.jpeg`, `.jpg`, `.lrv` | Yes | — | — | Chromium PNG | — | optional |
 | `iso-image` | [`iso`](../viewer/plugins/iso/README.md) | `.iso` | Yes | Yes | — | Chromium PNG | Yes | none |
 | `iwork` | [`iwork`](../viewer/plugins/iwork/README.md) | `.key`, `.pages` | Yes | Yes | — | Chromium PNG | — | none |
 | `jupyter-notebook` | [`jupyter-notebook`](../viewer/plugins/jupyter-notebook/README.md) | `.ipynb` | Yes | Yes | — | Node PNG | Yes | none |

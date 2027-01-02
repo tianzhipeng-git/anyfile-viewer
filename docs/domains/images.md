@@ -33,7 +33,7 @@
 | DICOM | `.dcm` `.dicom` | `dicom` | 1 / 3 | implemented | Part 10 原生、RLE Lossless、JPEG Baseline/8-bit Extended 与 JPEG Lossless（`.57`/`.70`）的 8/16-bit 灰度、8-bit RGB/`YBR_FULL`/`YBR_FULL_422`、多帧与窗宽窗位；JPEG-LS/JPEG 2000/12-bit JPEG Extended/LUT 仅元数据 |
 | NIfTI / NRRD 体数据 | `.nii` `.nii.gz` `.nrrd` `.nhdr` | `medical-volume` | 4 | implemented | 纯 TS 解码 NIfTI-1/2（含 gzip）与 NRRD（raw/gzip/ascii）；三视图 MPR 同步切片、十字线、窗宽窗位、伪彩、4D 时相与物理坐标读数；256 MiB 输入 / 512 MiB 解压 / 1.28 亿体素 |
 | FITS 天文图像与数据表 | `.fits` `.fts` | `fits` | 3 | implemented | 纯 TS 解析 HDU 头卡片、灰度图像拉伸预览（8/16/32/64 位整型与 32/64 位浮点，`BSCALE`/`BZERO`，线性 min–max）、数值统计与 WCS 字段、BINTABLE/ASCII 表分页行；256 MiB 输入 / 16 Mi 像素 / 4 MiB 头 / 64 HDU；不支持压缩图像 HDU（fpack）、分块与首平面以外的轴 |
-| 全景照片 | DJI OQ001 `.jpg` / GoPro MAX `.jpg` / GoPro MAX2 `.36p` / Insta360 `.insp` `.dng` | `dji-osmo` / `gopro-max` / `insta360` | 3–5 | verified / implemented | 按机型与元数据精确 probe，WebGL 球面查看 |
+| 全景照片 | DJI OQ001 `.jpg` / GoPro MAX `.jpg` / GoPro MAX2 `.36p` / Insta360 `.insp` `.jpg` `.dng` | `dji-osmo` / `gopro-max` / `insta360` | 3–5 | verified / implemented | 按机型与元数据精确 probe，WebGL 球面查看 |
 
 ## 3. HEIC / HEIF 安全与许可记录
 

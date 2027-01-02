@@ -17,8 +17,8 @@ function jpegSegment(marker: number, payload: Uint8Array) {
   return result;
 }
 
-export function x3PhotoBytes(model = "Insta360 X3", width = 5952, height = 2976) {
-  const makeBytes = encoder.encode("Arashi Vision\0");
+function jpegExifSegment(make: string, model: string) {
+  const makeBytes = encoder.encode(`${make}\0`);
   const modelBytes = encoder.encode(`${model}\0`);
   const ifdBytes = 2 + 2 * 12 + 4;
   const tiff = new Uint8Array(8 + ifdBytes + makeBytes.length + modelBytes.length);
@@ -37,9 +37,52 @@ export function x3PhotoBytes(model = "Insta360 X3", width = 5952, height = 2976)
   const values = 8 + ifdBytes;
   writeAsciiEntry(10, 0x010f, makeBytes, values);
   writeAsciiEntry(22, 0x0110, modelBytes, values + makeBytes.length);
-  const exif = concatenate(encoder.encode("Exif\0\0"), tiff);
+  return jpegSegment(0xe1, concatenate(encoder.encode("Exif\0\0"), tiff));
+}
+
+function jpegSofSegment(width: number, height: number) {
   const sof = new Uint8Array([8, height >> 8, height & 0xff, width >> 8, width & 0xff, 3, 1, 0x11, 0, 2, 0x11, 0, 3, 0x11, 0]);
-  return concatenate(new Uint8Array([0xff, 0xd8]), jpegSegment(0xe1, exif), jpegSegment(0xc0, sof), new Uint8Array([0xff, 0xda]));
+  return jpegSegment(0xc0, sof);
+}
+
+export function x3PhotoBytes(model = "Insta360 X3", width = 5952, height = 2976) {
+  return concatenate(
+    new Uint8Array([0xff, 0xd8]),
+    jpegExifSegment("Arashi Vision", model),
+    jpegSofSegment(width, height),
+    new Uint8Array([0xff, 0xda]),
+  );
+}
+
+export function x3PanoramaPhotoBytes(options: {
+  model?: string;
+  width?: number;
+  height?: number;
+  make?: string;
+  projectionType?: string | null;
+  usePanoramaViewer?: boolean;
+  fullWidth?: number;
+  fullHeight?: number;
+} = {}) {
+  const width = options.width ?? 15520;
+  const height = options.height ?? 7760;
+  const xmp = [
+    `<x:xmpmeta xmlns:x="adobe:ns:meta/">`,
+    `<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">`,
+    `<rdf:Description rdf:about="" xmlns:GPano="http://ns.google.com/photos/1.0/panorama/">`,
+    options.projectionType === null ? "" : `<GPano:ProjectionType>${options.projectionType ?? "equirectangular"}</GPano:ProjectionType>`,
+    options.usePanoramaViewer === false ? "" : `<GPano:UsePanoramaViewer>True</GPano:UsePanoramaViewer>`,
+    `<GPano:FullPanoWidthPixels>${options.fullWidth ?? width}</GPano:FullPanoWidthPixels>`,
+    `<GPano:FullPanoHeightPixels>${options.fullHeight ?? height}</GPano:FullPanoHeightPixels>`,
+    `</rdf:Description></rdf:RDF></x:xmpmeta>`,
+  ].join("");
+  return concatenate(
+    new Uint8Array([0xff, 0xd8]),
+    jpegExifSegment(options.make ?? "Arashi Vision", options.model ?? "[Insta360 Camera]"),
+    jpegSegment(0xe1, concatenate(encoder.encode("http://ns.adobe.com/xap/1.0/\0"), encoder.encode(xmp))),
+    jpegSofSegment(width, height),
+    new Uint8Array([0xff, 0xda]),
+  );
 }
 
 export function x3DngBytes(options: { model?: string; width?: number; height?: number; dng?: boolean; directoryOffset?: number } = {}) {

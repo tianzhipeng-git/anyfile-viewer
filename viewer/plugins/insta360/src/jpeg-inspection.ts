@@ -1,7 +1,10 @@
 import { insta360DeviceName } from "./insv-metadata";
 
+export type Insta360PhotoLayout = "dual-fisheye" | "equirectangular";
+
 export interface Insta360PhotoInspection {
   readonly kind: "photo";
+  readonly layout: Insta360PhotoLayout;
   /** Short model name such as `X3` or `ONE X2`. */
   readonly device: string;
   readonly width: number;
@@ -11,8 +14,10 @@ export interface Insta360PhotoInspection {
 }
 
 const MIN_LENS_PIXELS = 512;
-/** Each lens becomes one bitmap/texture; 8192 stays within common WebGL texture limits. */
+/** Bitmap/texture edge limit; 8192 stays within common WebGL texture limits. */
 const MAX_LENS_PIXELS = 8192;
+const XMP_HEADER = "http://ns.adobe.com/xap/1.0/";
+const GENERIC_INSTA360_MODEL = "[Insta360 Camera]";
 
 const SOF_MARKERS = new Set([0xc0, 0xc1, 0xc2, 0xc3, 0xc5, 0xc6, 0xc7, 0xc9, 0xca, 0xcb, 0xcd, 0xce, 0xcf]);
 
@@ -58,6 +63,36 @@ function inspectExif(bytes: Uint8Array, start: number, end: number) {
   return { make, model };
 }
 
+function readXmp(bytes: Uint8Array, start: number, end: number) {
+  const headerEnd = start + XMP_HEADER.length;
+  if (headerEnd >= end || bytes[headerEnd] !== 0) return undefined;
+  if (new TextDecoder("latin1").decode(bytes.subarray(start, headerEnd)) !== XMP_HEADER) return undefined;
+  return new TextDecoder("latin1").decode(bytes.subarray(headerEnd + 1, end));
+}
+
+function xmpValue(xmp: string | undefined, tag: string) {
+  if (!xmp) return undefined;
+  const element = new RegExp(`<${tag}>([^<]*)</${tag}>`).exec(xmp);
+  if (element) return element[1].trim();
+  const attribute = new RegExp(`${tag}\\s*=\\s*["']([^"']*)["']`).exec(xmp);
+  return attribute?.[1].trim();
+}
+
+function fullPanoramaMatches(xmp: string | undefined, width: number, height: number) {
+  for (const [tag, expected] of [
+    ["GPano:FullPanoWidthPixels", width],
+    ["GPano:FullPanoHeightPixels", height],
+    ["GPano:CroppedAreaImageWidthPixels", width],
+    ["GPano:CroppedAreaImageHeightPixels", height],
+  ] as const) {
+    const raw = xmpValue(xmp, tag);
+    if (raw === undefined || raw === "") continue;
+    const value = Number(raw);
+    if (!Number.isInteger(value) || value !== expected) return false;
+  }
+  return true;
+}
+
 export function inspectInsta360Photo(bytes: Uint8Array): Insta360PhotoInspection | undefined {
   if (bytes.length < 4 || bytes[0] !== 0xff || bytes[1] !== 0xd8) return undefined;
   let offset = 2;
@@ -65,6 +100,7 @@ export function inspectInsta360Photo(bytes: Uint8Array): Insta360PhotoInspection
   let height: number | undefined;
   let make: string | undefined;
   let model: string | undefined;
+  let xmp: string | undefined;
 
   while (offset + 4 <= bytes.length) {
     if (bytes[offset] !== 0xff) return undefined;
@@ -84,13 +120,25 @@ export function inspectInsta360Photo(bytes: Uint8Array): Insta360PhotoInspection
       const exif = inspectExif(bytes, payloadStart, segmentEnd);
       make ??= exif?.make;
       model ??= exif?.model;
+      xmp ??= readXmp(bytes, payloadStart, segmentEnd);
     }
     offset = segmentEnd;
   }
 
+  make ??= xmpValue(xmp, "tiff:Make");
+  model ??= xmpValue(xmp, "tiff:Model");
   const device = insta360DeviceName(model);
-  return width && height && width === height * 2 && height >= MIN_LENS_PIXELS && height <= MAX_LENS_PIXELS
-    && make === "Arashi Vision" && model && device
-    ? { kind: "photo", device, width, height, make, model }
+  if (!width || !height || width !== height * 2 || height < MIN_LENS_PIXELS || height > MAX_LENS_PIXELS
+    || make !== "Arashi Vision" || !model) return undefined;
+  const equirectangular = xmpValue(xmp, "GPano:ProjectionType")?.toLowerCase() === "equirectangular";
+  const panoramaViewer = xmpValue(xmp, "GPano:UsePanoramaViewer")?.toLowerCase() === "true";
+  if (equirectangular || panoramaViewer) {
+    if (!equirectangular || !panoramaViewer) return undefined;
+    if (!device && model !== GENERIC_INSTA360_MODEL) return undefined;
+    if (!fullPanoramaMatches(xmp, width, height)) return undefined;
+    return { kind: "photo", layout: "equirectangular", device: device ?? "Insta360", width, height, make, model };
+  }
+  return device
+    ? { kind: "photo", layout: "dual-fisheye", device, width, height, make, model }
     : undefined;
 }

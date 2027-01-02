@@ -14,6 +14,11 @@ export const insta360Manifest: ViewerPluginManifest = {
       mimeTypes: ["image/jpeg"],
     },
     {
+      name: { en: "Insta360 equirectangular panorama photo", "zh-CN": "Insta360 等距柱状全景照片" },
+      extensions: [".jpg", ".jpeg"],
+      mimeTypes: ["image/jpeg"],
+    },
+    {
       name: { en: "Insta360 RAW panorama", "zh-CN": "Insta360 RAW 全景照片" },
       extensions: [".dng"],
       mimeTypes: ["image/x-adobe-dng"],

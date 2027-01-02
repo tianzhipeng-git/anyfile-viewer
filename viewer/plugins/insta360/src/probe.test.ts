@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { inspectInsta360File } from "./inspection";
 import { probeInsta360 } from "./probe";
-import { modernInsvBytes, x3DngBytes, x3InsvBytes, x3LrvBytes, x3PhotoBytes } from "./test-fixtures";
+import { modernInsvBytes, x3DngBytes, x3InsvBytes, x3LrvBytes, x3PanoramaPhotoBytes, x3PhotoBytes } from "./test-fixtures";
 
 function context(file: File, signal = new AbortController().signal) {
   return { file, signal };
@@ -12,7 +12,7 @@ describe("Insta360 probe", () => {
   it("accepts Insta360 side-by-side dual-fisheye JPEG variants", async () => {
     const valid = new File([x3PhotoBytes()], "photo.insp");
     expect(await inspectInsta360File(context(valid))).toMatchObject({ kind: "photo", device: "X3", width: 5952, height: 2976 });
-    expect(await probeInsta360(context(valid))).toBe(3);
+    expect(await probeInsta360(context(valid))).toBe(5);
     await expect(inspectInsta360File(context(new File([x3PhotoBytes("Insta360 X4", 11904, 5952)], "photo.insp"))))
       .resolves.toMatchObject({ kind: "photo", device: "X4", width: 11904, height: 5952 });
     await expect(inspectInsta360File(context(new File([x3PhotoBytes("Insta360 ONE X2", 6080, 3040)], "photo.insp"))))
@@ -21,6 +21,27 @@ describe("Insta360 probe", () => {
     expect(await probeInsta360(context(new File([x3PhotoBytes("Insta360 X3", 4000, 3000)], "photo.insp")))).toBe(0);
     expect(await probeInsta360(context(new File([x3PhotoBytes("Insta360 X3", 20000, 10000)], "photo.insp")))).toBe(0);
     expect(await probeInsta360(context(new File([x3PhotoBytes()], "photo.jpg")))).toBe(0);
+  });
+
+  it("accepts Insta360 equirectangular panorama JPEGs and rejects cropped or generic panoramas", async () => {
+    const valid = new File([x3PanoramaPhotoBytes()], "IMG_20260814_160538_00_014 Panorama.jpg");
+    await expect(inspectInsta360File(context(valid))).resolves.toMatchObject({
+      kind: "photo", layout: "equirectangular", device: "Insta360", width: 15520, height: 7760,
+    });
+    expect(await probeInsta360(context(valid))).toBe(5);
+
+    const x6 = new File([x3PanoramaPhotoBytes({ model: "Insta360 X6" })], "panorama.jpeg");
+    await expect(inspectInsta360File(context(x6))).resolves.toMatchObject({ layout: "equirectangular", device: "X6" });
+
+    expect(await probeInsta360(context(new File([x3PanoramaPhotoBytes()], "panorama.insp")))).toBe(0);
+    expect(await probeInsta360(context(new File([x3PanoramaPhotoBytes({ projectionType: null })], "panorama.jpg")))).toBe(0);
+    expect(await probeInsta360(context(new File([x3PanoramaPhotoBytes({ usePanoramaViewer: false })], "panorama.jpg")))).toBe(0);
+    expect(await probeInsta360(context(new File([x3PanoramaPhotoBytes({ make: "Other" })], "panorama.jpg")))).toBe(0);
+    expect(await probeInsta360(context(new File([x3PanoramaPhotoBytes({ model: "Other camera" })], "panorama.jpg")))).toBe(0);
+    expect(await probeInsta360(context(new File([x3PanoramaPhotoBytes({ fullWidth: 12000 })], "panorama.jpg")))).toBe(0);
+    expect(await probeInsta360(context(new File([x3PanoramaPhotoBytes({ width: 15520, height: 7000 })], "panorama.jpg")))).toBe(0);
+    expect(await probeInsta360(context(new File([x3PanoramaPhotoBytes({ width: 1000, height: 500 })], "panorama.jpg")))).toBe(0);
+    expect(await probeInsta360(context(new File([x3PanoramaPhotoBytes({ width: 20000, height: 10000 })], "panorama.jpg")))).toBe(0);
   });
 
   it("routes only the verified X3 top-bottom DNG layout", async () => {
