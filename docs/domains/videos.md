@@ -48,9 +48,9 @@
 | ASF / WMV | WMV2 ≤1080p | WMA2 或无音频 | `ffmpeg-video` | 3 | verified | 拒绝加密流、WMV1/VC-1 与 WMA1 |
 | Insta360 X3 成对 `.insv` | 双文件 `_00`/`_10` 2880² AVC | AAC-LC（`_00` 主时钟） | `insta360` | 3 | verified | 需工作区配对；无 gyro/FlowState |
 | Insta360 其他成对 `.insv` | 双文件 `_00`/`_10` 正方形 AVC/HEVC（256–4096²） | 至多单音轨 | `insta360` | 3 | implemented | 按文件尾机型选投影，未知机型用通用等距鱼眼 |
-| Insta360 `.lrv` / 单轨 `.insv` | 单轨左右双鱼眼 2:1 AVC/HEVC（高 256–4096） | 至多单音轨 | `insta360` | 3 | verified（X3/X4/One RS）/ implemented | — |
-| Insta360 X4/X5/X6 单文件 `.insv` / 双轨 `.lrv` | 双轨 3840² HEVC | AAC-LC | `insta360` | 3 | verified / implemented | WebCodecs 优先 → FFmpeg 1920² 软件回退 → 1280×640 静态回退 |
-| Insta360 其他单文件 `.insv` / 双轨 `.lrv` | 双轨正方形 AVC/HEVC（256–4096²） | 单 AAC | `insta360` | 3 | implemented | 仅 WebCodecs；FFmpeg 回退仍限 3840² HEVC |
+| Insta360 `.lrv` / 单轨 `.insv` | 单轨左右双鱼眼 2:1 AVC/HEVC（高 256–4096） | 至多单音轨 | `insta360` | 3 | verified（X3/X4/One RS）/ implemented | `<video>` 优先（20 s 首帧超时）→ ≤1080p 回退 FFmpeg 软件解码 → 内嵌静态帧或文件信息降级 |
+| Insta360 X4/X5/X6 单文件 `.insv` / 双轨 `.lrv` | 双轨 3840² HEVC | AAC-LC | `insta360` | 3 | verified / implemented | WebCodecs 优先（20 s 首帧超时）→ FFmpeg 1920² 软件回退 → 1280×640 静态回退或文件信息降级 |
+| Insta360 其他单文件 `.insv` / 双轨 `.lrv` | 双轨正方形 AVC/HEVC（256–4096²） | 单 AAC | `insta360` | 3 | implemented | WebCodecs 优先（20 s 首帧超时）；FFmpeg 双轨回退限 3840² HEVC，不可解码时降级内嵌静态帧或文件信息面板 |
 | GoPro / DJI `.lrv` 代理 | 平面 MP4 / QuickTime（AVC 等浏览器可播组合） | AAC 或无音频 | `browser-video` | 3 | implemented | `browser-video` 兜底；非 2:1 / 非双轨的 `.lrv` 不再降级到 hex |
 | DJI `.lrf` 低分辨率代理 | 平面 MP4 / QuickTime（AVC 等浏览器可播组合） | AAC 或无音频 | `browser-video` | 3 | implemented | DJI Osmo 相机与无人机生成的 LRF 代理；按内容探测容器，待真实样例浏览器复验 |
 | DJI Osmo 360 `.osv` | 双轨正方形 HEVC / AVC（8K/6K/4K，MP4 / QuickTime `qt  `） | 可选单/多声道音频或无音频 | `dji-osmo` | 3 | implemented | 稀疏 `moov` 扫描，忽略 `djmd`/`dbgi` 与 MJPEG 缩略轨；HEVC 不可用时降级显示文件信息与 `covr` 封面缩略图；待真实浏览器复验 |

@@ -4,11 +4,12 @@ import { X4_INSV_PROJECTION } from "./projection";
 import type { PanoramaRenderer } from "./panorama-renderer";
 import type { Insta360ViewerElements } from "./ui";
 
-const mocks = vi.hoisted(() => ({ init: vi.fn(), next: vi.fn(), dispose: vi.fn(), closeFrame: vi.fn(), audio: vi.fn(), seek: vi.fn() }));
+const mocks = vi.hoisted(() => ({ init: vi.fn(), open: vi.fn(), next: vi.fn(), dispose: vi.fn(), closeFrame: vi.fn(), audio: vi.fn(), seek: vi.fn() }));
 vi.mock("@anyfile/ffmpeg-playback/client", () => ({
   initializeFfmpeg: async () => {
     mocks.init();
     return {
+      open: mocks.open,
       openPanorama: async () => ({ duration: 2, width: 1920, height: 1920, videoCodec: "hevc", audioCodec: "aac", audio: true, sampleRate: 48000, channels: 2 }),
       next: mocks.next, seek: mocks.seek, dispose: mocks.dispose,
     };
@@ -121,4 +122,36 @@ it("fails fast without initializing FFmpeg when cross-origin isolation is disabl
   await expect(FfmpegPanoramaPlayback.open(new File([], "clip.insv"), { setDualFrames() {} } as unknown as PanoramaRenderer,
     X4_INSV_PROJECTION, elements(), "en", new AbortController().signal)).rejects.toMatchObject({ code: "unsupported-environment" });
   expect(mocks.init).not.toHaveBeenCalled();
+});
+
+it("opens and plays silent SBS LRV via regular FFmpeg software mode", async () => {
+  mocks.open.mockResolvedValue({
+    duration: 2, video: true, audio: false, width: 1664, height: 832,
+    videoCodec: "hevc", audioCodec: "", sampleRate: 0, channels: 0,
+  });
+  const sbsFrame: DecodedFrame = {
+    kind: "video", lens: 0, timestamp: 0, duration: 1 / 30, width: 1664, height: 832,
+    data: new ArrayBuffer(1664 * 832 * 1.5), sampleRate: 0, channels: 0, samples: 0,
+  };
+  let count = 0;
+  mocks.seek.mockResolvedValue(undefined);
+  mocks.next.mockImplementation(async () => (count++ < 4 ? { ...sbsFrame, timestamp: (count - 1) / 30 } : { kind: "eof" }));
+  const renderer = { setSbsFrame: vi.fn() };
+  const ui = elements();
+  const session = await FfmpegPanoramaPlayback.open(
+    new File([], "proxy.lrv"),
+    renderer as unknown as PanoramaRenderer,
+    X4_INSV_PROJECTION,
+    ui,
+    "zh-CN",
+    new AbortController().signal,
+    "sbs",
+  );
+  expect(mocks.open).toHaveBeenCalledWith(expect.any(File), true);
+  expect(renderer.setSbsFrame).toHaveBeenCalledOnce();
+  expect(mocks.closeFrame).toHaveBeenCalledOnce();
+  expect(ui.volume?.disabled).toBe(true);
+  expect(ui.status.textContent).toContain("1664×832");
+  await session.dispose();
+  expect(mocks.dispose).toHaveBeenCalledOnce();
 });

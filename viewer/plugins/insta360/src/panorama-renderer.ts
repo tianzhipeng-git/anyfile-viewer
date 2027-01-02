@@ -304,6 +304,19 @@ export class PanoramaRenderer {
     this.startVideoFrames(0);
   }
 
+  setSbsFrame(
+    frame: TexImageSource,
+    width: number,
+    height: number,
+    projection: PanoramaProjectionProfile = X3_VIDEO_PROJECTION,
+  ) {
+    this.ensureTextureSize(width, height);
+    this.layout = "sbs";
+    this.projection = projection;
+    this.upload(0, frame, width, height);
+    this.schedule();
+  }
+
   setDualVideos(first: HTMLVideoElement, second: HTMLVideoElement, width: number, height: number, projection: PanoramaProjectionProfile = X3_VIDEO_PROJECTION) {
     this.ensureTextureSize(width, height);
     this.layout = "dual";

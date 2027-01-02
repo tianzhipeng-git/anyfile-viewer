@@ -30,4 +30,21 @@ describe("panorama playback queue", () => {
     queue.shift(0); expect(queue.full).toBe(false);
     queue.push(video(0, 48 / 30));
   });
+  it("tracks single-stream SBS coverage with or without audio", () => {
+    const sbsFrame = (timestamp = 0): DecodedFrame => ({
+      kind: "video", lens: 0, timestamp, duration: 1 / 30, width: 1024, height: 512,
+      sampleRate: 0, channels: 0, samples: 0, data: new ArrayBuffer(1024 * 512 * 1.5),
+    });
+    const silent = new PanoramaFrameQueue(2, 0, 0, "sbs", 1024, 512, false);
+    silent.push(sbsFrame());
+    expect(silent.end).toBeCloseTo(1 / 30);
+    expect(silent.firstFrames).toHaveLength(1);
+    expect(() => silent.push(audio())).toThrow();
+
+    const withAudio = new PanoramaFrameQueue(2, 48000, 2, "sbs", 1024, 512, true);
+    withAudio.push(sbsFrame());
+    expect(withAudio.end).toBe(0);
+    withAudio.push(audio());
+    expect(withAudio.end).toBe(0.02);
+  });
 });

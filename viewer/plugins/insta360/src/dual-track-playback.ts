@@ -19,6 +19,7 @@ import type { Insta360VideoInspection } from "./video-inspection";
 
 const BLOB_CACHE_BYTES = 16 * 1024 * 1024;
 const AUDIO_LOOKAHEAD_SECONDS = 1;
+export const DEFAULT_DUAL_TRACK_OPEN_TIMEOUT_MS = 20_000;
 
 interface DualTrackMedia {
   readonly input: Input<BlobSource>;
@@ -154,18 +155,44 @@ export class DualTrackPlayback {
     elements: Insta360ViewerElements,
     copy: Insta360UiCopy,
     signal: AbortSignal,
+    timeoutMs = DEFAULT_DUAL_TRACK_OPEN_TIMEOUT_MS,
   ) {
-    const media = await inspectDualTrackMedia(file, inspection, signal);
-    const playback = new DualTrackPlayback(media, projection, renderer, elements, copy);
-    playback.listen(signal, "abort", () => { void playback.dispose(); });
+    if (signal.aborted) throw abortError();
+    const openAbort = new AbortController();
+    let timedOut = false;
+    const onParentAbort = () => openAbort.abort();
+    signal.addEventListener("abort", onParentAbort, { once: true });
+    const timer = timeoutMs > 0 && Number.isFinite(timeoutMs)
+      ? setTimeout(() => { timedOut = true; openAbort.abort(); }, timeoutMs)
+      : undefined;
+    let playback: DualTrackPlayback | undefined;
+    const aborted = new Promise<never>((_, reject) => {
+      openAbort.signal.addEventListener("abort", () => {
+        void playback?.dispose();
+        reject(abortError());
+      }, { once: true });
+    });
+    // Prevent unhandled rejection when open completes before abort.
+    aborted.catch(() => undefined);
     try {
-      await playback.initialize(inspection, signal);
+      const media = await Promise.race([inspectDualTrackMedia(file, inspection, openAbort.signal), aborted]);
+      playback = new DualTrackPlayback(media, projection, renderer, elements, copy);
+      await Promise.race([playback.initialize(inspection, openAbort.signal), aborted]);
+      if (signal.aborted) throw abortError();
+      playback.listen(signal, "abort", () => { void playback?.dispose(); });
       return playback;
     } catch (error) {
-      await playback.dispose();
+      await playback?.dispose();
+      if (signal.aborted) throw abortError();
+      if (timedOut) {
+        throw new ViewerError("resource-limit", "Timed out opening the dual-track panorama video.", { cause: error });
+      }
       if (error instanceof DOMException && error.name === "AbortError") throw error;
       if (error instanceof ViewerError) throw error;
       throw new ViewerError("unsupported-environment", "The browser could not decode the first HEVC frames.", { cause: error });
+    } finally {
+      if (timer !== undefined) clearTimeout(timer);
+      signal.removeEventListener("abort", onParentAbort);
     }
   }
 

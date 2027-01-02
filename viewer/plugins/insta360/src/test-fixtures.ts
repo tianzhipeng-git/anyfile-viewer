@@ -209,6 +209,7 @@ export function modernInsvBytes(options: {
   stszPaddingBytes?: number;
   betweenMdatAndMoov?: boolean;
   brand?: "avc1" | "qt  ";
+  includePreview?: boolean;
 } = {}) {
   const brand = options.brand ?? "avc1";
   const ftyp = box("ftyp", concatenate(encoder.encode(brand), new Uint8Array(4), encoder.encode(`${brand}isom`)));
@@ -223,7 +224,7 @@ export function modernInsvBytes(options: {
   const audioCodecs = options.audioCodecs ?? ["mp4a"];
   const audioTracks = audioCodecs.map((audioCodec) => track("soun", audioEntry(2, audioCodec)));
   const moov = box("moov", concatenate(...videoTracks, ...audioTracks));
-  const metadata = insta360Trailer(options.model ?? "X5");
+  const metadata = options.includePreview === false ? box("free") : insta360Trailer(options.model ?? "X5");
   return {
     bytes: concatenate(ftyp, mdat, spacer, moov, metadata),
     moovOffset: ftyp.length + mdat.length + spacer.length,

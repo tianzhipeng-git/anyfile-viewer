@@ -259,4 +259,23 @@ describe("single-file dual-track playback", () => {
     await fallbackPlayback.dispose();
     fallbackElements.root.remove();
   });
+
+  it("times out a stalled first-frame decode with resource-limit and disposes media resources", async () => {
+    media.getCanvas.mockImplementation(() => new Promise(() => undefined));
+    const elements = createInsta360ViewerElements("huge.lrv", inspection, "zh-CN");
+    document.body.append(elements.root);
+    await expect(DualTrackPlayback.open(
+      new File(["video"], "huge.lrv"),
+      inspection,
+      X5_VIDEO_PROJECTION,
+      { setDualFrames: vi.fn() } as never,
+      elements,
+      insta360UiCopy("zh-CN"),
+      new AbortController().signal,
+      25,
+    )).rejects.toMatchObject({ code: "resource-limit" });
+    expect(media.inputDispose).toHaveBeenCalledOnce();
+    expect(media.contextClose).toHaveBeenCalledOnce();
+    elements.root.remove();
+  });
 });

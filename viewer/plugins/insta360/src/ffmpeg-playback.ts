@@ -2,17 +2,22 @@ import { ViewerError, selectMessages, type Locale } from "@anyfile/viewer-protoc
 import { initializeFfmpeg, type FfmpegClient, type DecodedFrame, type MediaInfo } from "@anyfile/ffmpeg-playback/client";
 import type { PanoramaRenderer } from "./panorama-renderer";
 import type { PanoramaProjectionProfile } from "./projection";
-import { PanoramaFrameQueue } from "./ffmpeg-queue";
+import { PanoramaFrameQueue, type FfmpegPanoramaMode } from "./ffmpeg-queue";
 import { formatTime, type Insta360ViewerElements } from "./ui";
 
 const BUFFER_SECONDS = 0.5;
 const PREFETCH_SECONDS = 0.7;
-const copyFor = (locale: Locale) => selectMessages(locale, { "zh-CN": {
+const MAX_SBS_PIXELS = 1920 * 1080;
+const copyFor = (locale: Locale, mode: FfmpegPanoramaMode, width: number, height: number) => selectMessages(locale, { "zh-CN": {
   play: "播放", pause: "暂停", replay: "重播", buffering: "正在缓冲全景视频…", failed: "全景视频播放失败。", limit: "当前设备无法在资源限制内解码此全景视频。",
-  software: "FFmpeg 软件解码 · 每路 1920×1920 预览；播放速度取决于设备性能。",
+  software: mode === "sbs"
+    ? `FFmpeg 软件解码 · ${width}×${height} 预览；播放速度取决于设备性能。`
+    : "FFmpeg 软件解码 · 每路 1920×1920 预览；播放速度取决于设备性能。",
 }, en: {
   play: "Play", pause: "Pause", replay: "Replay", buffering: "Buffering panorama…", failed: "Panorama playback failed.", limit: "This device cannot decode the panorama within the resource limits.",
-  software: "FFmpeg software decoding · 1920×1920 per lens; playback speed depends on your device.",
+  software: mode === "sbs"
+    ? `FFmpeg software decoding · ${width}×${height}; playback speed depends on your device.`
+    : "FFmpeg software decoding · 1920×1920 per lens; playback speed depends on your device.",
 } });
 
 export class FfmpegPanoramaPlayback {
@@ -37,31 +42,45 @@ export class FfmpegPanoramaPlayback {
   #transition?: Promise<void>;
   #animation?: number;
   #delay?: { timer: ReturnType<typeof setTimeout>; resolve: () => void };
-  #drawn?: readonly [DecodedFrame, DecodedFrame];
+  #drawn?: readonly (DecodedFrame | undefined)[];
   #remove: Array<() => void> = [];
   #close?: Promise<void>;
   readonly #copy;
 
-  private constructor(readonly client: FfmpegClient, readonly info: MediaInfo, readonly renderer: PanoramaRenderer,
+  private constructor(readonly client: FfmpegClient, readonly info: MediaInfo, readonly mode: FfmpegPanoramaMode, readonly renderer: PanoramaRenderer,
     readonly projection: PanoramaProjectionProfile, readonly elements: Insta360ViewerElements, locale: Locale) {
     this.#duration = info.duration;
-    this.#queue = new PanoramaFrameQueue(info.duration, info.sampleRate, info.channels);
-    this.#copy = copyFor(locale);
+    this.#queue = this.createQueue();
+    this.#copy = copyFor(locale, mode, info.width, info.height);
+  }
+  private createQueue() {
+    return new PanoramaFrameQueue(this.info.duration, this.info.sampleRate, this.info.channels, this.mode, this.info.width, this.info.height, this.info.audio);
   }
   static async open(file: File, renderer: PanoramaRenderer, projection: PanoramaProjectionProfile,
-    elements: Insta360ViewerElements, locale: Locale, signal: AbortSignal) {
-    if (typeof VideoFrame === "undefined" || typeof AudioContext === "undefined" || typeof Worker === "undefined"
+    elements: Insta360ViewerElements, locale: Locale, signal: AbortSignal, mode: FfmpegPanoramaMode = "dual-track") {
+    if (typeof VideoFrame === "undefined" || typeof Worker === "undefined"
+      || (mode === "dual-track" && typeof AudioContext === "undefined")
       || globalThis.crossOriginIsolated === false) {
       throw new ViewerError("unsupported-environment", "VideoFrame, Web Audio, Worker and cross-origin isolation are required.");
     }
     const client = await initializeFfmpeg(signal);
     let session: FfmpegPanoramaPlayback | undefined;
     try {
-      const info = await client.openPanorama(file);
+      const info = mode === "sbs" ? await client.open(file, true) : await client.openPanorama(file);
       signal.throwIfAborted();
-      if (info.videoCodec !== "hevc" || info.audioCodec !== "aac" || info.width !== 1920 || info.height !== 1920
-        || !Number.isFinite(info.duration) || info.duration <= 0 || !info.audio) throw new ViewerError("invalid-file", "Unexpected panorama tracks.");
-      session = new FfmpegPanoramaPlayback(client, info, renderer, projection, elements, locale);
+      if (mode === "sbs") {
+        if (!info.video || info.width <= 0 || info.height <= 0 || info.width !== info.height * 2
+          || info.width * info.height > MAX_SBS_PIXELS || !Number.isFinite(info.duration) || info.duration <= 0) {
+          throw new ViewerError("invalid-file", "Unexpected SBS panorama tracks.");
+        }
+        if (info.audio && typeof AudioContext === "undefined") {
+          throw new ViewerError("unsupported-environment", "Web Audio is required for audio playback.");
+        }
+      } else if (info.videoCodec !== "hevc" || info.audioCodec !== "aac" || info.width !== 1920 || info.height !== 1920
+        || !Number.isFinite(info.duration) || info.duration <= 0 || !info.audio) {
+        throw new ViewerError("invalid-file", "Unexpected panorama tracks.");
+      }
+      session = new FfmpegPanoramaPlayback(client, info, mode, renderer, projection, elements, locale);
       session.listen(signal, "abort", () => { void session?.dispose(); });
       await session.primeFirstFrame(0, 0);
       signal.throwIfAborted();
@@ -81,6 +100,7 @@ export class FfmpegPanoramaPlayback {
   private bind() {
     const { play, seek, volume, viewport } = this.elements;
     if (!play || !seek || !volume) throw new ViewerError("open-failed", "Missing video controls.");
+    volume.disabled = !this.info.audio;
     this.listen(play, "click", () => this.toggle());
     this.listen(seek, "input", () => this.seek(Number(seek.value)));
     this.listen(volume, "input", () => { if (this.#gain) this.#gain.gain.value = Number(volume.value); });
@@ -92,18 +112,23 @@ export class FfmpegPanoramaPlayback {
     if (this.#wanted) this.pause();
     else void this.play().catch(error => this.fail(error));
   }
+  private wallTime() {
+    return this.#context ? this.#context.currentTime : performance.now() / 1000;
+  }
   private async play() {
     if (this.#disposed || this.#failed || this.#wanted) return;
     this.#wanted = true;
-    if (!this.#context) {
-      this.#context = new AudioContext({ latencyHint: "playback", sampleRate: this.info.sampleRate });
-      this.#gain = this.#context.createGain();
-      this.#gain.gain.value = Number(this.elements.volume!.value);
-      this.#gain.connect(this.#context.destination);
+    if (this.info.audio) {
+      if (!this.#context) {
+        this.#context = new AudioContext({ latencyHint: "playback", sampleRate: this.info.sampleRate });
+        this.#gain = this.#context.createGain();
+        this.#gain.gain.value = Number(this.elements.volume!.value);
+        this.#gain.connect(this.#context.destination);
+      }
+      await this.#context.resume();
+      if (this.#disposed || !this.#wanted) return;
+      if (this.#context.state !== "running") throw new ViewerError("unsupported-environment", "Audio context did not resume.");
     }
-    await this.#context.resume();
-    if (this.#disposed || !this.#wanted) return;
-    if (this.#context.state !== "running") throw new ViewerError("unsupported-environment", "Audio context did not resume.");
     if (this.#position >= this.#duration - 0.001) this.#position = 0;
     this.restart();
   }
@@ -133,7 +158,7 @@ export class FfmpegPanoramaPlayback {
       await this.client.seek(position);
       if (this.#disposed) return;
       if (generation !== this.#generation) continue;
-      this.#queue = new PanoramaFrameQueue(this.info.duration, this.info.sampleRate, this.info.channels);
+      this.#queue = this.createQueue();
       this.#eof = false;
       if (this.#wanted) await this.prime(position, generation, BUFFER_SECONDS);
       else await this.primeFirstFrame(position, generation);
@@ -168,7 +193,7 @@ export class FfmpegPanoramaPlayback {
       await this.pull(position, generation);
       if (this.#disposed || generation !== this.#generation) return;
       if (this.#queue.end >= position + seconds || this.#eof) {
-        if (!this.#queue.firstFrames.every(Boolean) || !this.#queue.tracks[2].length) throw new ViewerError("invalid-file", "Missing panorama samples.");
+        if (!this.#queue.firstFrames.every(Boolean) || (this.info.audio && !this.#queue.tracks[2].length)) throw new ViewerError("invalid-file", "Missing panorama samples.");
         return;
       }
     }
@@ -194,11 +219,11 @@ export class FfmpegPanoramaPlayback {
     });
   }
   private position() {
-    return this.#playing ? Math.min(this.#duration, this.#queue.end, this.#clockMedia + Math.max(0, this.#context!.currentTime - this.#clockWall)) : this.#position;
+    return this.#playing ? Math.min(this.#duration, this.#queue.end, this.#clockMedia + Math.max(0, this.wallTime() - this.#clockWall)) : this.#position;
   }
   private startClock() {
     this.onPlayback?.();
-    this.#playing = true; this.#clockMedia = this.#position; this.#clockWall = this.#context!.currentTime + 0.02;
+    this.#playing = true; this.#clockMedia = this.#position; this.#clockWall = this.wallTime() + 0.02;
     this.elements.status.textContent = this.#copy.software; this.scheduleAudio(); this.update();
   }
   private stopClock() {
@@ -209,7 +234,8 @@ export class FfmpegPanoramaPlayback {
     this.#sources.clear(); this.#scheduled = new WeakSet();
   }
   private scheduleAudio() {
-    const context = this.#context!;
+    const context = this.#context;
+    if (!context || !this.#gain) return;
     for (const frame of this.#queue.tracks[2]) {
       if (this.#scheduled.has(frame)) continue;
       this.#scheduled.add(frame);
@@ -220,12 +246,22 @@ export class FfmpegPanoramaPlayback {
         const samples = buffer.getChannelData(channel);
         for (let i = 0; i < samples.length; i++) samples[i] = pcm[(i + offset) * frame.channels + channel];
       }
-      const source = context.createBufferSource(); source.buffer = buffer; source.connect(this.#gain!); this.#sources.add(source);
+      const source = context.createBufferSource(); source.buffer = buffer; source.connect(this.#gain); this.#sources.add(source);
       source.onended = () => { this.#sources.delete(source); source.disconnect(); source.buffer = null; };
       source.start(Math.max(context.currentTime, this.#clockWall + frame.timestamp + offset / frame.sampleRate - this.#clockMedia));
     }
   }
-  private draw(first: DecodedFrame, second: DecodedFrame) {
+  private drawSbs(frame: DecodedFrame) {
+    if (this.#drawn?.[0] === frame) return;
+    const image = new VideoFrame(frame.data, {
+      format: "I420", codedWidth: frame.width, codedHeight: frame.height, timestamp: Math.round(frame.timestamp * 1e6),
+    });
+    try {
+      this.renderer.setSbsFrame(image, frame.width, frame.height, this.projection);
+      this.#drawn = [frame];
+    } finally { image.close(); }
+  }
+  private drawDual(first: DecodedFrame, second: DecodedFrame) {
     if (this.#drawn?.[0] === first && this.#drawn[1] === second) return;
     const frames: VideoFrame[] = [];
     try {
@@ -238,15 +274,22 @@ export class FfmpegPanoramaPlayback {
     } finally { frames.forEach(frame => frame.close()); }
   }
   private drawFirst() {
+    if (this.#disposed) return;
+    if (this.mode === "sbs") {
+      const [first] = this.#queue.firstFrames;
+      if (first) this.drawSbs(first);
+      return;
+    }
     const [first, second] = this.#queue.firstFrames;
-    if (first && second && !this.#disposed) this.draw(first, second);
+    if (first && second) this.drawDual(first, second);
   }
   private tick = () => {
     if (this.#disposed || this.#failed || !this.#wanted) return;
     const position = this.position();
     if (this.#playing) {
       // Retain the last presented frame of each lens until its replacement is due.
-      for (let lens = 0; lens < 2; lens++) {
+      const lenses = this.mode === "sbs" ? 1 : 2;
+      for (let lens = 0; lens < lenses; lens++) {
         while (this.#queue.tracks[lens][1]?.timestamp <= position) this.#queue.shift(lens);
       }
       this.drawFirst();
@@ -276,14 +319,14 @@ export class FfmpegPanoramaPlayback {
     this.elements.status.setAttribute("role", "alert");
     if (this.elements.play) this.elements.play.disabled = true;
     if (this.elements.seek) this.elements.seek.disabled = true;
-    this.#drawn = undefined; this.#queue = new PanoramaFrameQueue(this.info.duration, this.info.sampleRate, this.info.channels);
+    this.#drawn = undefined; this.#queue = this.createQueue();
     this.#gain?.disconnect(); void this.#context?.close().catch(() => {});
   }
   dispose() {
     if (this.#close) return this.#close;
     this.stopClock(); this.#disposed = true; this.#generation++; this.#wanted = false; this.client.dispose();
     this.#remove.splice(0).forEach(remove => remove()); this.#gain?.disconnect(); this.#drawn = undefined;
-    this.#queue = new PanoramaFrameQueue(this.info.duration, this.info.sampleRate, this.info.channels);
+    this.#queue = this.createQueue();
     this.#close = this.#context && this.#context.state !== "closed" ? this.#context.close().catch(() => {}) : Promise.resolve();
     return this.#close;
   }

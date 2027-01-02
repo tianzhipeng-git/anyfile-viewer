@@ -2,6 +2,7 @@ import { ResourceScope } from "@anyfile/viewer-rendering";
 import { selectMessages, type Locale } from "@anyfile/viewer-protocol";
 
 import type { Insta360Inspection } from "./inspection";
+import type { Insta360VideoInspection } from "./video-inspection";
 
 export interface Insta360ViewerElements {
   readonly root: HTMLDivElement;
@@ -36,6 +37,12 @@ const styles = `
   .anyfile-insta360-viewer__status { min-width:0; overflow:hidden; color:#ddd; font-size:12px; text-overflow:ellipsis; white-space:nowrap; }
   .anyfile-insta360-viewer__status[data-kind=notice] { color:color-mix(in srgb,currentColor 72%,#f59e0b); font-weight:600; }
   .anyfile-insta360-viewer__error { display:grid; height:100%; place-items:center; padding:24px; color:#fff; text-align:center; }
+  .anyfile-insta360-viewer__degraded { box-sizing:border-box; display:flex; height:100%; cursor:auto; flex-direction:column; gap:16px; overflow:auto; padding:24px; background:var(--viewer-background,#fff); color:var(--viewer-foreground,#111); user-select:text; }
+  .anyfile-insta360-viewer__degraded h2 { margin:0; font-size:16px; }
+  .anyfile-insta360-viewer__degraded p { margin:0; color:var(--viewer-muted,color-mix(in srgb,currentColor 62%,transparent)); font-size:13px; }
+  .anyfile-insta360-viewer__degraded dl { display:grid; grid-template-columns:max-content auto; gap:4px 12px; margin:0; font-size:13px; }
+  .anyfile-insta360-viewer__degraded dt { color:var(--viewer-muted,color-mix(in srgb,currentColor 62%,transparent)); }
+  .anyfile-insta360-viewer__degraded dd { margin:0; }
   @media (max-width:640px), (max-height:420px) {
     .anyfile-insta360-viewer__toolbar, .anyfile-insta360-viewer__controls { min-height:40px; padding:4px 8px; }
     .anyfile-insta360-viewer__meta, .anyfile-insta360-viewer__status:not([data-kind=notice]), .anyfile-insta360-viewer__volume { display:none; }
@@ -45,8 +52,8 @@ const styles = `
 
 export function insta360UiCopy(locale: Locale) {
   return selectMessages(locale, {
-    en: { tools: "Panorama viewing tools", reset: "Reset view", canvas: "360 degree panorama; drag to look around and use the mouse wheel to zoom", photo: "photo · side-by-side dual fisheye", raw: "RAW photo · dual fisheye", proxyVideo: "proxy video · side-by-side dual fisheye", pairedVideo: "HD video · paired dual fisheye files", dualTrackVideo: "HD video · two fisheye tracks in one file", play: "Play", pause: "Pause", replay: "Replay", seek: "Seek video", volume: "Volume", ready: "Ready", staticPreview: "HEVC is unsupported: showing the embedded stitched panorama frame", playbackFailed: "Playback could not start." },
-    "zh-CN": { tools: "全景查看工具", reset: "重置视角", canvas: "360 度全景；拖动环视，使用滚轮缩放", photo: "照片 · 左右双鱼眼", raw: "RAW 照片 · 双鱼眼", proxyVideo: "代理视频 · 左右双鱼眼", pairedVideo: "高清视频 · 双文件双鱼眼", dualTrackVideo: "高清视频 · 单文件双鱼眼双轨", play: "播放", pause: "暂停", replay: "重播", seek: "视频进度", volume: "音量", ready: "就绪", staticPreview: "不支持 HEVC：当前读取已拼接全景帧", playbackFailed: "无法开始播放。" },
+    en: { tools: "Panorama viewing tools", reset: "Reset view", canvas: "360 degree panorama; drag to look around and use the mouse wheel to zoom", photo: "photo · side-by-side dual fisheye", raw: "RAW photo · dual fisheye", proxyVideo: "proxy video · side-by-side dual fisheye", pairedVideo: "HD video · paired dual fisheye files", dualTrackVideo: "HD video · two fisheye tracks in one file", play: "Play", pause: "Pause", replay: "Replay", seek: "Seek video", volume: "Volume", ready: "Ready", staticPreview: "HEVC is unsupported: showing the embedded stitched panorama frame", playbackFailed: "Playback could not start.", degradedTitle: "This browser cannot decode this 360° video", degradedDetail: "Showing the parsed file details instead of interactive 360° playback.", degradedDevice: "Device", degradedResolution: "Resolution", degradedLayout: "Layout", degradedCodec: "Video codec", degradedContainer: "Container", degradedAudio: "Audio", degradedNoAudio: "No audio track", degradedPerLens: "per lens", degradedChannels: "channels" },
+    "zh-CN": { tools: "全景查看工具", reset: "重置视角", canvas: "360 度全景；拖动环视，使用滚轮缩放", photo: "照片 · 左右双鱼眼", raw: "RAW 照片 · 双鱼眼", proxyVideo: "代理视频 · 左右双鱼眼", pairedVideo: "高清视频 · 双文件双鱼眼", dualTrackVideo: "高清视频 · 单文件双鱼眼双轨", play: "播放", pause: "暂停", replay: "重播", seek: "视频进度", volume: "音量", ready: "就绪", staticPreview: "不支持 HEVC：当前读取已拼接全景帧", playbackFailed: "无法开始播放。", degradedTitle: "当前浏览器无法解码此 360° 视频", degradedDetail: "已改为显示解析到的文件信息，当前无法播放 360° 视频。", degradedDevice: "设备", degradedResolution: "分辨率", degradedLayout: "布局", degradedCodec: "视频编码", degradedContainer: "容器", degradedAudio: "音频", degradedNoAudio: "无音频轨", degradedPerLens: "每镜头", degradedChannels: "声道" },
   });
 }
 
@@ -259,4 +266,54 @@ export function showStaticPreview(elements: Insta360ViewerElements, locale: Loca
   elements.status.textContent = message;
   elements.status.title = message;
   elements.play?.parentElement?.remove();
+}
+
+function audioSummary(inspection: Insta360VideoInspection, copy: Insta360UiCopy) {
+  const track = inspection.media.audioTracks[0];
+  if (!track) return copy.degradedNoAudio;
+  const channels = track.channels ? ` · ${track.channels} ${copy.degradedChannels}` : "";
+  const sampleRate = track.sampleRate ? ` · ${track.sampleRate / 1000} kHz` : "";
+  return `${track.codec}${channels}${sampleRate}`;
+}
+
+/** Degraded view shown when the browser cannot decode the video and no embedded preview frame is present. */
+export function showDegradedVideoPreview(
+  elements: Insta360ViewerElements,
+  inspection: Insta360VideoInspection,
+  locale: Locale,
+) {
+  const copy = insta360UiCopy(locale);
+  const panel = document.createElement("div");
+  panel.className = "anyfile-insta360-viewer__degraded";
+  panel.setAttribute("role", "note");
+  const title = document.createElement("h2");
+  title.textContent = copy.degradedTitle;
+  const detail = document.createElement("p");
+  detail.textContent = copy.degradedDetail;
+  const list = document.createElement("dl");
+  const addRow = (label: string, value: string) => {
+    const term = document.createElement("dt");
+    term.textContent = label;
+    const description = document.createElement("dd");
+    description.textContent = value;
+    list.append(term, description);
+  };
+  const layoutLabel = inspection.layout === "paired-files" ? copy.pairedVideo
+    : inspection.layout === "dual-track" ? copy.dualTrackVideo : copy.proxyVideo;
+  const resolution = inspection.layout === "sbs"
+    ? `${inspection.width} × ${inspection.height}`
+    : `${inspection.width} × ${inspection.height} (${copy.degradedPerLens})`;
+  addRow(copy.degradedDevice, inspection.device);
+  addRow(copy.degradedResolution, resolution);
+  addRow(copy.degradedLayout, layoutLabel);
+  addRow(copy.degradedCodec, inspection.media.videoTracks[0]?.codec ?? "—");
+  addRow(copy.degradedContainer, inspection.media.container);
+  addRow(copy.degradedAudio, audioSummary(inspection, copy));
+  panel.append(title, detail, list);
+  elements.viewport.replaceChildren(panel);
+  elements.reset.disabled = true;
+  elements.play?.parentElement?.remove();
+  elements.status.dataset.kind = "notice";
+  elements.status.textContent = copy.degradedTitle;
+  elements.status.title = copy.degradedTitle;
 }
